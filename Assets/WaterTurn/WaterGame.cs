@@ -66,11 +66,18 @@ namespace WaterTurn
                     image.sprite = sprite;
         }
 
-        static Sprite PortalIdleFrame()
+        internal static Sprite PortalIdleFrame()
         {
             var firstFrame = PortalSprite;
             int frame = (int)(Time.unscaledTimeAsDouble * PortalFramesPerSecond % PortalIdleFrameCount);
             return portalFrames[frame] ?? firstFrame;
+        }
+
+        internal static Sprite PortalFlashFrame(float progress)
+        {
+            var idle = PortalIdleFrame();
+            int frame = Mathf.Clamp((int)(progress * PortalFlashFrameCount), 0, PortalFlashFrameCount - 1);
+            return portalFrames[PortalIdleFrameCount + frame] ?? idle;
         }
 
         GameHud hud;
@@ -305,7 +312,7 @@ namespace WaterTurn
                 var button = hud.levelButtons[i];
                 if (button == null) continue;
                 levels.Add(button);
-                button.onClick.AddListener(() => WaterFx.GoToLevel(target));
+                button.onClick.AddListener(() => NavigateToLevel(target));
             }
         }
 
@@ -956,14 +963,16 @@ namespace WaterTurn
             }
         }
 
-        /// <summary>Settlement: soften the room, pop the card, then iris back to the cave.</summary>
+        /// <summary>Show the result and continue to the next room or return at the chapter end.</summary>
         IEnumerator ClearSequence()
         {
             if (leaving) yield break;
             leaving = true;
+            int advance = GameSession.NextLevelAfterClear(index);
             yield return new WaitForSecondsRealtime(.35f);
             string title = index >= Campaign.VisibleLevels ? "隐藏关完成"
-                : index == Campaign.VisibleLevels - 1 ? "全部通关" : "过关";
+                : index == Campaign.VisibleLevels - 1 ? "全部通关"
+                : advance < 0 ? "章节完成" : "过关";
             var lines = new List<string>
             {
                 "步数   " + history.Count,
@@ -972,15 +981,15 @@ namespace WaterTurn
                     : "水路   已接通",
                 current.Pearl >= 0 ? "珍珠   " + (position.Pearl ? "1 / 1" : "0 / 1") : "评价   从容通过",
             };
-            if (GameSession.InJellyRunChain)
+            if (index < Campaign.VisibleLevels)
             {
-                int next = GameSession.NextRunLevel(index);
-                lines[2] = "本章   " + ((index % 4) + 1) + " / 4   ·   " +
-                           (next >= 0 ? "下一关 " + (next + 1).ToString("00") : "章节完成");
+                int positionInChapter = index % Campaign.LevelsPerChapter + 1;
+                lines[2] = $"本章   {positionInChapter} / {Campaign.LevelsPerChapter}   ·   " +
+                           (advance >= 0 ? $"下一关 {advance + 1:00}" : "章节完成");
             }
-            yield return WaterFx.Instance.ShowClearCard(title, (index + 1).ToString("00") + "  " + current.Name, lines);
+            yield return WaterFx.Instance.ShowClearCard(title, (index + 1).ToString("00") + "  " + current.Name,
+                lines, advance >= 0 ? 1.8f : 15f);
 
-            int advance = GameSession.NextRunLevel(index);
             if (advance >= 0)
             {
                 WaterFx.GoToLevel(advance);
@@ -1072,7 +1081,7 @@ namespace WaterTurn
                     ? "隐藏关完成！回声沉入水底。"
                     : index == Campaign.VisibleLevels - 1
                         ? "通关！全部二十关已完成。"
-                        : "到达出口，已解锁下一关。";
+                        : GameSession.NextLevelAfterClear(index) >= 0 ? "到达出口，即将进入下一关。" : "本章完成，即将返回地图。";
                 StartCoroutine(ClearSequence());
             }
             else if (Puzzle.OnGate(current, position) || fatal)
@@ -1090,10 +1099,10 @@ namespace WaterTurn
                     result.Fish == current.Exit ? "先收集珍珠，出口才会开启。" :
                     boxMotion != null ? "箱子已穿过传送门，留意另一端的水路。" :
                     !SameBoxes(source, result) ? "箱子已移位，留意新的水路。" : "水已落定。";
-            if (won && index == unlocked && index < Campaign.VisibleLevels - 1)
+            if (won && index == unlocked && index < Campaign.VisibleLevels)
             {
-                unlocked++;
-                PlayerPrefs.SetInt(Progress, unlocked);
+                unlocked = Mathf.Min(index + 1, Campaign.VisibleLevels - 1);
+                PlayerPrefs.SetInt(Progress, index + 1);
                 PlayerPrefs.Save();
             }
             Paint(result, result, result.Turn * 90f, 1);
@@ -1331,12 +1340,11 @@ namespace WaterTurn
                     current.Sensor >= 0 && !current.HasInvertedGate ? "   ·   青色为感应格" : "") +
                 (current.Pearl < 0 ? "" : "   ·   金色小格为珍珠");
             undo.interactable = history.Count > 0;
-            // Clearing a chamber always returns to the tidal cave, so the panel
-            // never offers a direct jump to the next one.
+            // The clear sequence handles automatic chapter progression.
             next.gameObject.SetActive(false);
             for (int i = 0; i < levels.Count; i++)
             {
-                levels[i].interactable = i <= unlocked;
+                levels[i].interactable = i <= unlocked && GameSession.HasChapterKnowledge(Campaign.Chapter(i));
                 levels[i].targetGraphic.color = i == index ? new Color32(60, 118, 121, 255) : Slate;
             }
         }
@@ -1424,12 +1432,21 @@ namespace WaterTurn
         void Advance()
         {
             if (!won || index + 1 >= Campaign.VisibleLevels) return;
-            WaterFx.GoToLevel(index + 1);
+            NavigateToLevel(index + 1);
+        }
+
+        void NavigateToLevel(int target)
+        {
+            if (leaving) return;
+            if (GameSession.HasChapterKnowledge(Campaign.Chapter(target)))
+                WaterFx.GoToLevel(target);
+            else
+                WaterFx.GoToHub(index);
         }
 
         void Restart()
         {
-            if (dying) return;
+            if (dying || leaving) return;
             if (LevelManager.Instance == null)
             {
                 if (!busy) Load();
@@ -1439,7 +1456,7 @@ namespace WaterTurn
 
         void ReturnToHub()
         {
-            if (dying) return;
+            if (dying || leaving) return;
             WaterFx.GoToHub(index);
         }
 

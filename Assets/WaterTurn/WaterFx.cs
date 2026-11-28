@@ -591,7 +591,7 @@ namespace WaterTurn
         /// fades the result lines in one at a time. Returns once the player
         /// confirms (button, Enter/Space/Esc or a click).
         /// </summary>
-        public IEnumerator ShowClearCard(string title, string subtitle, IList<string> lines)
+        public IEnumerator ShowClearCard(string title, string subtitle, IList<string> lines, float confirmTimeout)
         {
             yield return CaptureBackdrop();
 
@@ -648,7 +648,7 @@ namespace WaterTurn
             }
 
             float waited = 0f;
-            while (!confirmed && waited < 15f)
+            while (!confirmed && waited < confirmTimeout)
             {
                 if (ConfirmPressed()) confirmed = true;
                 waited += Dt;
