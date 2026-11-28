@@ -1217,8 +1217,7 @@ namespace WaterTurn
                                      (advance >= 0 ? $"下一关 {advance + 1:00}" : "章节完成"));
             }
             string action = advance >= 0 ? "进入下一关"
-                : GameSession.InChapterRun ? "回到潮汐大厅"
-                : GameSession.FromJellyRun ? "回到果冻潮池" : "回到潮汐洞穴";
+                : GameSession.InChapterRun ? "回到潮汐大厅" : "回到潮汐洞穴";
             yield return WaterFx.Instance.ShowClearCard(title, (index + 1).ToString("00") + "  " + current.Name,
                 stats, action, advance >= 0 ? 1.8f : 15f);
 
@@ -1233,7 +1232,6 @@ namespace WaterTurn
                     GameSession.ReturnChapter = GameSession.ChapterRunChapter;
                     GameSession.EndChapterRun();
                 }
-                else GameSession.EndRun();
                 WaterFx.GoToHub(index);
             }
         }
@@ -1327,7 +1325,6 @@ namespace WaterTurn
             if (won)
             {
                 GameSession.LastCompletedLevel = index;
-                GameSession.RecordRunLevelCleared(index);
                 if (index == 0)
                 {
                     PlayerPrefs.SetInt(GameSession.HiddenUnlockedKey, 1);

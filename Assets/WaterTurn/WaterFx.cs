@@ -363,14 +363,7 @@ namespace WaterTurn
             fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterLevel(level)));
         }
 
-        /// <summary>Iris in → black hold → load the jelly-run chapter hub.</summary>
-        public static void GoToJellyRun(int entrance)
-        {
-            var fx = Instance;
-            if (fx.transitioning) return;
-            fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterJellyRun(entrance)));
-        }
-
+        /// <summary>Iris in → black hold → load the hub.</summary>
         public static void GoToHub(int fromLevel)
         {
             var fx = Instance;

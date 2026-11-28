@@ -323,7 +323,6 @@ namespace WaterTurn.EditorTools
         static void EnsureBuildSettings()
         {
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
-            scenes.RemoveAll(scene => scene.path == "Assets/Scenes/JellyRun.unity");
             int hubIndex = scenes.FindIndex(scene => scene.path == HubScenePath);
             if (hubIndex >= 0) scenes[hubIndex] = new EditorBuildSettingsScene(HubScenePath, true);
             else scenes.Insert(0, new EditorBuildSettingsScene(HubScenePath, true));

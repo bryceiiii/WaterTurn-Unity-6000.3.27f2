@@ -1,10 +1,14 @@
-using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UI;
 
 namespace WaterTurn
 {
-    public static class JellyRunUi
+    /// <summary>
+    /// Small helpers for building uGUI hierarchies from code. Used by the hub
+    /// views (chapter pearl overlay, tide heart, room prompt) so they can lay
+    /// out panels without dragging in a prefab per element.
+    /// </summary>
+    public static class HubUi
     {
         static Font font;
 
@@ -86,26 +90,6 @@ namespace WaterTurn
             }
             var rect = NewRect(parent, name, Vector2.zero, new Vector2(10f, 10f));
             return rect.gameObject.AddComponent<T>();
-        }
-
-        /// <summary>World-space (canvas-local) rect of any UI element under the world root.</summary>
-        public static JellyRunData.RectF GameRect(RectTransform world, RectTransform target)
-        {
-            if (world == null || target == null) return new JellyRunData.RectF(0, 0, 1, 1);
-            var corners = new Vector3[4];
-            target.GetWorldCorners(corners);
-            Vector2 a = GamePoint(world, corners[0]);
-            Vector2 b = GamePoint(world, corners[2]);
-            return new JellyRunData.RectF(
-                Mathf.Min(a.x, b.x), Mathf.Min(a.y, b.y),
-                Mathf.Abs(b.x - a.x), Mathf.Abs(b.y - a.y));
-        }
-
-        public static Vector2 GamePoint(RectTransform world, Vector3 worldPosition)
-        {
-            if (world == null) return worldPosition;
-            Vector3 local = world.InverseTransformPoint(worldPosition);
-            return new Vector2(local.x, -local.y);
         }
     }
 }

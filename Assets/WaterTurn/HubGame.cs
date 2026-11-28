@@ -486,8 +486,6 @@ namespace WaterTurn
             ActionButton(hud, "R 重置", 651, 646, 109, ResetRoom);
             hint = ActionButton(hud, "H 提示", 769, 646, 109, Hint);
             ForgeUi.Label(hud, "↓ 重力方向", 19, Muted, TextAnchor.MiddleCenter, 888, 646, 147, 42);
-            ActionButton(hud, "果冻潮池", 1044, 646, 193,
-                () => { if (!busy) WaterFx.GoToJellyRun(-1); });
             upperMatte = BuildMatte(canvas.transform, true);
             lowerMatte = BuildMatte(canvas.transform, false);
             var titleFrame = ForgeUi.Node(canvas.transform, "Cinematic title");

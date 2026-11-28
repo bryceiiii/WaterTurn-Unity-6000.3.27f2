@@ -108,8 +108,7 @@ desktop.ini
 # 像素素材实验的本地合成/对比图与脚本（不纳入版本库）
 /Preview/puny/
 
-# JellyRun 像素素材实验：本地合成图与未进入场景的下载素材包
-# 注：Pixel-16px Underwater/tileset 被 JellyRunTiles.cs 运行时加载，保留
+# 本地合成的对比图与未采用的素材包（不纳入版本库）
 /AgentScripts/*.png
 /Assets/[Ss]creenshots/
 /Assets/Resources/ManualArt/underwater-diving-files/

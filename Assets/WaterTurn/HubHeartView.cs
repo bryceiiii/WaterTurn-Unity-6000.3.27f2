@@ -19,24 +19,24 @@ namespace WaterTurn
 
         public void Build(Transform parent, Vector2 position, float cell, string label)
         {
-            root = JellyRunUi.NewRect(parent, "TideHeart", position, Vector2.one * (cell * 1.7f));
+            root = HubUi.NewRect(parent, "TideHeart", position, Vector2.one * (cell * 1.7f));
             group = root.gameObject.AddComponent<CanvasGroup>();
             group.blocksRaycasts = false;
             group.interactable = false;
 
-            glow = JellyRunUi.NewImage(root, "HeartGlow", Vector2.zero,
-                Vector2.one * (cell * 2.1f), JellyRunArt.Glow,
+            glow = HubUi.NewImage(root, "HeartGlow", Vector2.zero,
+                Vector2.one * (cell * 2.1f), HubArt.Glow,
                 new Color(0.30f, 0.95f, 0.94f, .16f));
-            outerRing = JellyRunUi.NewImage(root, "HeartRing", Vector2.zero,
-                Vector2.one * (cell * .62f), JellyRunArt.Ring,
+            outerRing = HubUi.NewImage(root, "HeartRing", Vector2.zero,
+                Vector2.one * (cell * .62f), HubArt.Ring,
                 new Color(0.45f, 0.96f, 0.94f, .72f));
-            innerRing = JellyRunUi.NewImage(root, "HeartInner", Vector2.zero,
-                Vector2.one * (cell * .38f), JellyRunArt.Ring,
+            innerRing = HubUi.NewImage(root, "HeartInner", Vector2.zero,
+                Vector2.one * (cell * .38f), HubArt.Ring,
                 new Color(0.90f, 1f, 1f, .82f));
-            pearl = JellyRunUi.NewImage(root, "HeartCore", Vector2.zero,
-                Vector2.one * (cell * .20f), JellyRunArt.Pearl, Color.white);
+            pearl = HubUi.NewImage(root, "HeartCore", Vector2.zero,
+                Vector2.one * (cell * .20f), HubArt.Pearl, Color.white);
 
-            caption = JellyRunUi.NewText(root, "HeartCaption", label, 13,
+            caption = HubUi.NewText(root, "HeartCaption", label, 13,
                 new Color(0.70f, 0.98f, 0.96f, .94f), TextAnchor.MiddleCenter,
                 new Vector2(0f, -cell * .64f), new Vector2(cell * 1.8f, 22f));
             caption.fontStyle = FontStyle.Bold;

@@ -5,9 +5,8 @@ using UnityEngine.UI;
 namespace WaterTurn
 {
     /// <summary>
-    /// The chapter pearl shown after a hub room is solved. It deliberately
-    /// borrows the pearl, beam and four-pip language used by JellyRun without
-    /// depending on that scene's platforming controller.
+    /// The chapter pearl shown after a hub room is solved. It borrows the
+    /// pearl, beam and four-pip language of the hub's tide hearts.
     /// </summary>
     public sealed class HubChapterPearlView : MonoBehaviour
     {
@@ -109,7 +108,7 @@ namespace WaterTurn
         {
             if (root != null) return;
             Transform parent = owner != null && owner.hud != null ? owner.hud.transform : transform;
-            root = JellyRunUi.NewRect(parent, "ChapterPearlOverlay", Vector2.zero, new Vector2(1280f, 800f));
+            root = HubUi.NewRect(parent, "ChapterPearlOverlay", Vector2.zero, new Vector2(1280f, 800f));
             root.SetAsLastSibling();
             group = root.gameObject.AddComponent<CanvasGroup>();
 
@@ -117,39 +116,39 @@ namespace WaterTurn
             dim.color = new Color(0.01f, 0.035f, 0.045f, .72f);
             dim.raycastTarget = false;
 
-            var panel = JellyRunUi.NewImage(root, "Panel", new Vector2(0f, -18f), new Vector2(760f, 430f),
+            var panel = HubUi.NewImage(root, "Panel", new Vector2(0f, -18f), new Vector2(760f, 430f),
                 null, new Color32(10, 34, 40, 246));
-            JellyRunUi.NewImage(panel.transform, "TopLine", new Vector2(0f, 198f), new Vector2(680f, 2f),
+            HubUi.NewImage(panel.transform, "TopLine", new Vector2(0f, 198f), new Vector2(680f, 2f),
                 null, new Color(120 / 255f, 239 / 255f, 234 / 255f, .35f));
 
-            glow = JellyRunUi.NewImage(panel.transform, "Glow", new Vector2(0f, 18f), new Vector2(250f, 250f),
-                JellyRunArt.Glow, new Color(1f, 1f, 1f, .25f));
-            ring = JellyRunUi.NewImage(panel.transform, "Ring", new Vector2(0f, 18f), new Vector2(104f, 104f),
-                JellyRunArt.Ring, new Color(120 / 255f, 239 / 255f, 234 / 255f, .92f));
-            pearl = JellyRunUi.NewImage(panel.transform, "Pearl", new Vector2(0f, 18f), new Vector2(48f, 48f),
-                JellyRunArt.Pearl, Color.white);
+            glow = HubUi.NewImage(panel.transform, "Glow", new Vector2(0f, 18f), new Vector2(250f, 250f),
+                HubArt.Glow, new Color(1f, 1f, 1f, .25f));
+            ring = HubUi.NewImage(panel.transform, "Ring", new Vector2(0f, 18f), new Vector2(104f, 104f),
+                HubArt.Ring, new Color(120 / 255f, 239 / 255f, 234 / 255f, .92f));
+            pearl = HubUi.NewImage(panel.transform, "Pearl", new Vector2(0f, 18f), new Vector2(48f, 48f),
+                HubArt.Pearl, Color.white);
             pearl.rectTransform.localRotation = Quaternion.Euler(0f, 0f, 45f);
 
-            title = JellyRunUi.NewText(panel.transform, "Title", "", 30,
+            title = HubUi.NewText(panel.transform, "Title", "", 30,
                 new Color32(236, 255, 251, 255), TextAnchor.MiddleCenter,
                 new Vector2(0f, 138f), new Vector2(690f, 42f));
             title.fontStyle = FontStyle.Bold;
-            range = JellyRunUi.NewText(panel.transform, "Range", "", 17,
+            range = HubUi.NewText(panel.transform, "Range", "", 17,
                 new Color(0.72f, 0.9f, 0.9f, .92f), TextAnchor.MiddleCenter,
                 new Vector2(0f, 100f), new Vector2(680f, 28f));
 
             for (int i = 0; i < pips.Length; i++)
             {
-                pips[i] = JellyRunUi.NewImage(panel.transform, "Pip " + i,
+                pips[i] = HubUi.NewImage(panel.transform, "Pip " + i,
                     new Vector2(-48f + i * 32f, -78f), new Vector2(14f, 14f),
-                    JellyRunArt.Circle, new Color(1f, 1f, 1f, .18f));
+                    HubArt.Circle, new Color(1f, 1f, 1f, .18f));
             }
 
-            prompt = JellyRunUi.NewText(panel.transform, "Prompt", "", 18,
+            prompt = HubUi.NewText(panel.transform, "Prompt", "", 18,
                 new Color32(255, 208, 132, 255), TextAnchor.MiddleCenter,
                 new Vector2(0f, -150f), new Vector2(680f, 32f));
             prompt.fontStyle = FontStyle.Bold;
-            JellyRunUi.NewText(panel.transform, "Back", "Esc 返回中央大厅", 13,
+            HubUi.NewText(panel.transform, "Back", "Esc 返回中央大厅", 13,
                 new Color(0.65f, 0.76f, 0.76f, .72f), TextAnchor.MiddleCenter,
                 new Vector2(0f, -184f), new Vector2(680f, 24f));
 

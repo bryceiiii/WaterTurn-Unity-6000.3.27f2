@@ -292,12 +292,12 @@ namespace WaterTurn
         void EnsurePrompt()
         {
             if (promptRoot != null || hud == null) return;
-            promptRoot = JellyRunUi.NewRect(hud.transform, "HubHeartPrompt",
+            promptRoot = HubUi.NewRect(hud.transform, "HubHeartPrompt",
                 new Vector2(-220f, -280f), new Vector2(540f, 58f));
             promptRoot.gameObject.AddComponent<CanvasGroup>().blocksRaycasts = false;
 
-            promptGlow = JellyRunUi.NewImage(promptRoot, "PromptGlow", Vector2.zero,
-                new Vector2(600f, 110f), JellyRunArt.Glow,
+            promptGlow = HubUi.NewImage(promptRoot, "PromptGlow", Vector2.zero,
+                new Vector2(600f, 110f), HubArt.Glow,
                 new Color(0.30f, 0.95f, 0.91f, .12f));
             promptGlow.transform.SetAsFirstSibling();
 
@@ -305,13 +305,13 @@ namespace WaterTurn
             panel.color = new Color(0.035f, 0.12f, 0.14f, .96f);
             panel.raycastTarget = false;
 
-            var key = JellyRunUi.NewImage(promptRoot, "Keycap", new Vector2(-218f, 0f),
+            var key = HubUi.NewImage(promptRoot, "Keycap", new Vector2(-218f, 0f),
                 new Vector2(42f, 42f), null, new Color32(120, 239, 234, 255));
-            JellyRunUi.NewText(key.transform, "Letter", "E", 20,
+            HubUi.NewText(key.transform, "Letter", "E", 20,
                 new Color32(6, 32, 36, 255), TextAnchor.MiddleCenter,
                 Vector2.zero, new Vector2(42f, 42f)).fontStyle = FontStyle.Bold;
 
-            promptText = JellyRunUi.NewText(promptRoot, "Prompt", "", 17,
+            promptText = HubUi.NewText(promptRoot, "Prompt", "", 17,
                 new Color32(220, 255, 250, 255), TextAnchor.MiddleLeft,
                 new Vector2(34f, 0f), new Vector2(440f, 44f));
             promptText.fontStyle = FontStyle.Bold;
@@ -357,7 +357,7 @@ namespace WaterTurn
                 var position = new Vector2(
                     (x - (width - 1) * .5f) * board.cell,
                     ((height - 1) * .5f - y) * board.cell + labelOffset);
-                doorLabels[i] = JellyRunUi.NewText(board.room, "HubDoorLabel " + i, "", 14,
+                doorLabels[i] = HubUi.NewText(board.room, "HubDoorLabel " + i, "", 14,
                     Color.white, TextAnchor.MiddleCenter, position, new Vector2(board.cell * 1.35f, 24f));
                 doorLabels[i].fontStyle = FontStyle.Bold;
             }
