@@ -99,6 +99,10 @@ namespace WaterTurn
         Camera view;
         Sprite water, crate, fish, pearl, gate, sensor, membrane;
         SpriteRenderer channelFish, rideWater;
+        Sprite[] fishSwimR, fishSwimL, fishIdleR, fishIdleL, fishBubbleR, fishBubbleL;
+        float fishAnim, fishIdleAnim, fishOnceClock, fishOnceWait;
+        bool fishIdle, fishOnceActive;
+        FishFacing fishFacing = FishFacing.Right;
         Transform world;
         [SerializeField, HideInInspector] SpriteRenderer backdrop;
         [SerializeField, HideInInspector] Transform generated;
@@ -175,6 +179,15 @@ namespace WaterTurn
             sensor = Resources.Load<Sprite>("Art/Ground/timed_sensor_button");
             pearl = Resources.Load<Sprite>("Art/Ground/pearl_pixel");
             membrane = Resources.Load<Sprite>("Art/Ground/membrane_bridge");
+            // The hall fish used to be one static swim frame; give it the same
+            // swim / idle / bubble sets the other hosts use. It stays side-on and
+            // mirrored with flipX, so only the left/right sets are needed.
+            fishSwimR = FishArt.Swim(FishFacing.Right);
+            fishSwimL = FishArt.Swim(FishFacing.Left);
+            fishIdleR = FishArt.Idle(FishFacing.Right);
+            fishIdleL = FishArt.Idle(FishFacing.Left);
+            fishBubbleR = FishArt.Bubble(FishFacing.Right);
+            fishBubbleL = FishArt.Bubble(FishFacing.Left);
         }
 
         void OnDestroy()
@@ -589,6 +602,82 @@ namespace WaterTurn
             }
         }
 
+        /// <summary>
+        /// The hall / chamber fish: swim frames while a move is playing, idle hover
+        /// (with the occasional bubble) while it rests. Both renderers are kept on
+        /// the same frame so a room transition never pops.
+        /// </summary>
+        void AnimateHallFish(float dt)
+        {
+            var visible = inChamber ? (Room != null ? Room.Fish : null) : channelFish;
+            if (visible == null) return;
+
+            bool idle = !busy && !WaterFx.Busy && passageFocus == null;
+            if (idle && !fishIdle)
+            {
+                fishIdleAnim = 0f;
+                fishOnceActive = false;
+                fishOnceClock = 0f;
+                ResetHallFishOnce();
+            }
+            else if (!idle && fishIdle)
+            {
+                fishOnceActive = false;
+                fishOnceClock = 0f;
+            }
+            fishIdle = idle;
+
+            fishFacing = visible.flipX ? FishFacing.Left : FishFacing.Right;
+
+            int frame;
+            Sprite[] set;
+            if (idle)
+            {
+                if (fishOnceActive)
+                {
+                    fishOnceClock += dt;
+                    set = fishFacing == FishFacing.Left ? fishBubbleL : fishBubbleR;
+                    frame = FishArt.OnceFrameAt(fishOnceClock, FishArt.BubbleSeconds);
+                    if (fishOnceClock >= FishArt.BubbleTotalSeconds)
+                    {
+                        fishIdleAnim = FishArt.IdleFrameStart(FishArt.BubbleReturnIdleFrame);
+                        fishOnceActive = false;
+                        ResetHallFishOnce();
+                    }
+                }
+                else
+                {
+                    fishIdleAnim += dt;
+                    frame = FishArt.IdleFrameAt(fishIdleAnim);
+                    set = fishFacing == FishFacing.Left ? fishIdleL : fishIdleR;
+                    fishOnceWait -= dt;
+                    // Start only on idle frame 0: bubble_0 is that exact pose.
+                    if (fishOnceWait <= 0f && FishArt.IdleFrameAt(fishIdleAnim) == 0)
+                    {
+                        fishOnceActive = true;
+                        fishOnceClock = 0f;
+                    }
+                }
+            }
+            else
+            {
+                fishAnim += dt;
+                frame = FishArt.FrameAt(fishAnim);
+                set = fishFacing == FishFacing.Left ? fishSwimL : fishSwimR;
+            }
+
+            if (set == null || set.Length == 0) return;
+            var sprite = set[Mathf.Clamp(frame, 0, set.Length - 1)];
+            channelFish.sprite = sprite;
+            if (Room != null && Room.Fish != null) Room.Fish.sprite = sprite;
+        }
+
+        /// <summary>3–5 s between bubbles while the hall fish hovers.</summary>
+        void ResetHallFishOnce()
+        {
+            fishOnceWait = UnityEngine.Random.Range(3f, 5f);
+        }
+
         IEnumerator SwimChannel(Vector2Int destination)
         {
             busy = true;
@@ -816,6 +905,8 @@ namespace WaterTurn
             foreach (var room in rooms)
                 foreach (int cell in room.PortalCells)
                     room.Mechanisms[cell].sprite = WaterGame.PortalIdleFrame();
+
+            AnimateHallFish(Time.unscaledDeltaTime);
 
             var keys = Keyboard.current;
             if (keys == null || busy || WaterFx.Busy) return;

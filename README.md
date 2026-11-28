@@ -42,9 +42,10 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 ## 小鱼美术
 
-旧洞穴、`WaterTurnHub` 房间和每关棋盘上的鱼棋子，共用同一套像素素材（48×48，四方向游动 / 待机 / 吐泡泡 / 打瞌睡 + 四方向跳跃 + 死亡）：
+旧洞穴、宫门大厅、`WaterTurnHub` 房间和每关棋盘上的鱼棋子，共用同一套像素素材（48×48，四方向游动 / 待机 / 吐泡泡 / 打瞌睡 + 四方向跳跃 + 死亡）：
 
 - `Assets/Resources/Art/Fish/swim_{right,left,up,down}_0..3.png` · 四方向游动，每帧 110 ms。洞穴里按游动方向切换朝向并循环播放；关卡里只在移动/转房间的那一下播放。
+- 宫门大厅（`HubGame`）的鱼也从原来的单张静态帧换成了动态：移动时播 swim，停下播 idle，待机 3–5 s 偶尔吐一次泡泡（大厅的鱼是侧视 + `flipX` 镜像，所以只用左右两套，不做打瞌睡）。
 - `Assets/Resources/Art/Fish/idle_{right,left,up,down}_0..5.png` · 四方向待机，6 帧约 1.44 s 循环（220 / 180 / 320 ×2）。洞穴里松开方向键、关卡里两次操作之间自动切到待机；状态切换时从头播，避免半帧起跳。
 - `Assets/Resources/Art/Fish/bubble_{right,left}_0..9.png` · 左右待机吐泡泡，10 帧 / 1.0 s 单次。左右待机 3–5 s 随机插播一次，播完回待机。
 - `Assets/Resources/Art/Fish/doze_{up,down}_0..11.png` · 上下待机打瞌睡，12 帧 / 2.21 s 单次（闭眼约 1.4 s）。上下待机 6–10 s 随机插播一次。
