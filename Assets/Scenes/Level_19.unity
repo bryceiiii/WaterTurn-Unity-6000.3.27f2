@@ -235,11 +235,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaterTurn.LevelDefinition
   levelIndex: 18
   levelName: "泉眼换乘"
-  hint: "泉眼的水不会移动，可以在这里换到另一股水。先开闸，再顺箭头进右侧水道取珠，拿到珍珠后再回出口。"
+  hint: "泉眼的水不会移动，可以在这里换乘。留一格水压住按钮，再顺箭头进右侧水道取珠，最后到达出口。"
   rows:
   - '#########'
-  - '#.S#.##E#'
-  - '#~...##.#'
+  - '#..#.##E#'
+  - '#~s..##.#'
   - '##o~..#.#'
   - '#P~#.>D.#'
   - '####~.#K#'
@@ -578,8 +578,8 @@ MonoBehaviour:
   crates: []
   gate: {fileID: 9600000156}
   gateFrame: {fileID: 9600000160}
-  sensor: {fileID: 9600000164}
-  timedSensorButton: {fileID: 0}
+  sensor: {fileID: 0}
+  timedSensorButton: {fileID: 9600000164}
   pearl: {fileID: 9600000168}
 --- !u!1001 &9600000001
 PrefabInstance:
@@ -2254,7 +2254,7 @@ PrefabInstance:
     - target: {fileID: 6360554155784227384, guid: db5f51d9d93b46149b689a3a2806bfb6, type: 3}
       propertyPath: m_Sprite
       value:
-      objectReference: {fileID: -3260442744861728127, guid: cbb0961724d63574990644f6fd18ef9a, type: 3}
+      objectReference: {fileID: -2683533541935687579, guid: cbb0961724d63574990644f6fd18ef9a, type: 3}
     - target: {fileID: 6360554155784227384, guid: db5f51d9d93b46149b689a3a2806bfb6, type: 3}
       propertyPath: m_Color.b
       value: 0.74
@@ -3456,7 +3456,7 @@ PrefabInstance:
     - target: {fileID: 6360554155784227384, guid: db5f51d9d93b46149b689a3a2806bfb6, type: 3}
       propertyPath: m_Sprite
       value:
-      objectReference: {fileID: -2683533541935687579, guid: cbb0961724d63574990644f6fd18ef9a, type: 3}
+      objectReference: {fileID: -3260442744861728127, guid: cbb0961724d63574990644f6fd18ef9a, type: 3}
     - target: {fileID: 6360554155784227384, guid: db5f51d9d93b46149b689a3a2806bfb6, type: 3}
       propertyPath: m_Color.b
       value: 0.74
@@ -10649,7 +10649,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: -89.45991797, y: 89.45991797}
+  m_AnchoredPosition: {x: -89.45991797, y: 44.72995899}
   m_SizeDelta: {x: 38.02046514, y: 38.02046514}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &9600000163

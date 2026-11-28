@@ -369,8 +369,8 @@ MonoBehaviour:
   crates: []
   gate: {fileID: 9600000138}
   gateFrame: {fileID: 9600000142}
-  sensor: {fileID: 9600000146}
-  timedSensorButton: {fileID: 0}
+  sensor: {fileID: 0}
+  timedSensorButton: {fileID: 9600000146}
   pearl: {fileID: 0}
 --- !u!1001 &942174468
 PrefabInstance:
@@ -545,11 +545,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaterTurn.LevelDefinition
   levelIndex: 17
   levelName: "空水探刺"
-  hint: "空水能流过地刺，载鱼的水不能。先想好让哪一块水去开门，再带鱼绕开地刺。"
+  hint: "空水能流过地刺，载鱼的水不能。留一格水压住按钮，让闸门尖刺收起，再带鱼绕开地刺。"
   rows:
   - '########'
   - '##...#.#'
-  - '#.S..#.#'
+  - '#.s..#.#'
   - '#~#..#.#'
   - '#P.G~D.#'
   - '###~~#E#'
