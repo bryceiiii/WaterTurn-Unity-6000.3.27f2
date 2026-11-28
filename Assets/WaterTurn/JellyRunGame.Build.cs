@@ -501,6 +501,14 @@ namespace WaterTurn
                 jumpU = FishArt.Jump(FishFacing.Up),
                 jumpD = FishArt.Jump(FishFacing.Down),
                 death = FishArt.Death(),
+                idleR = FishArt.Idle(FishFacing.Right),
+                idleL = FishArt.Idle(FishFacing.Left),
+                idleU = FishArt.Idle(FishFacing.Up),
+                idleD = FishArt.Idle(FishFacing.Down),
+                bubbleR = FishArt.Bubble(FishFacing.Right),
+                bubbleL = FishArt.Bubble(FishFacing.Left),
+                dozeU = FishArt.Doze(FishFacing.Up),
+                dozeD = FishArt.Doze(FishFacing.Down),
             };
             var root = WorldNode("Fish", fishPos.x, fishPos.y, 44f, 44f);
             fishView.root = root;
@@ -802,6 +810,7 @@ namespace WaterTurn
             Sprite sprite = null;
             if (dead)
             {
+                onceActive = false;
                 float p = Mathf.Clamp01(deadTimer / DeathSeconds);
                 int frame = Mathf.Clamp(Mathf.FloorToInt(p * 6f), 0, 5);
                 if (fishView.death != null && fishView.death.Length > frame) sprite = fishView.death[frame];
@@ -813,11 +822,75 @@ namespace WaterTurn
             else
             {
                 animClock += dt;
-                Sprite[] set = inJelly ? FramesForSwim(facing) : FramesForJump(facing);
-                if (set != null && set.Length > 0)
+                // Resting in jelly with no input: hover on the idle set instead of
+                // paddling the swim loop in place.
+                bool idle = inJelly && fishVel.magnitude < 24f;
+                if (idle && !wasIdle)
                 {
-                    int frame = Mathf.FloorToInt(animClock / .11f) % set.Length;
-                    sprite = set[Mathf.Max(0, frame)];
+                    idleClock = 0f;
+                    onceFacing = facing;
+                    ResetOnceTimer();
+                }
+                else if (!idle && wasIdle)
+                {
+                    // Jumping / swimming off interrupts a bubble or doze.
+                    onceActive = false;
+                    onceClock = 0f;
+                    ResetOnceTimer();
+                }
+                wasIdle = idle;
+                if (idle)
+                {
+                    if (!onceActive && onceFacing != facing)
+                    {
+                        onceFacing = facing;
+                        ResetOnceTimer();
+                    }
+
+                    if (onceActive)
+                    {
+                        onceClock += dt;
+                        bool bubble = SideOnce(onceFacing);
+                        Sprite[] onceSet = bubble ? FramesForBubble(onceFacing) : FramesForDoze(onceFacing);
+                        int onceFrame = FishArt.OnceFrameAt(onceClock,
+                            bubble ? FishArt.BubbleSeconds : FishArt.DozeSeconds);
+                        if (onceSet != null && onceSet.Length > 0)
+                            sprite = onceSet[Mathf.Clamp(onceFrame, 0, onceSet.Length - 1)];
+                        if (onceClock >= (bubble ? FishArt.BubbleTotalSeconds : FishArt.DozeTotalSeconds))
+                        {
+                            idleClock = FishArt.IdleFrameStart(
+                                bubble ? FishArt.BubbleReturnIdleFrame : FishArt.DozeReturnIdleFrame);
+                            onceActive = false;
+                            ResetOnceTimer();
+                        }
+                    }
+                    else
+                    {
+                        idleClock += dt;
+                        Sprite[] idleSet = FramesForIdle(facing);
+                        if (idleSet != null && idleSet.Length > 0)
+                        {
+                            int frame = FishArt.IdleFrameAt(idleClock);
+                            sprite = idleSet[Mathf.Clamp(frame, 0, idleSet.Length - 1)];
+                        }
+                        nextOnce -= dt;
+                        // Only start on idle frame 0: bubble_0 / doze_0 are that pose.
+                        if (nextOnce <= 0f && FishArt.IdleFrameAt(idleClock) == 0)
+                        {
+                            onceActive = true;
+                            onceClock = 0f;
+                            onceFacing = facing;
+                        }
+                    }
+                }
+                else
+                {
+                    Sprite[] set = inJelly ? FramesForSwim(facing) : FramesForJump(facing);
+                    if (set != null && set.Length > 0)
+                    {
+                        int frame = Mathf.FloorToInt(animClock / .11f) % set.Length;
+                        sprite = set[Mathf.Max(0, frame)];
+                    }
                 }
                 float speed = fishVel.magnitude;
                 float tilt = Mathf.Clamp(Mathf.Atan2(fishVel.y, Mathf.Max(70f, Mathf.Abs(fishVel.x))) * .8f, -1f, 1f);
@@ -857,6 +930,37 @@ namespace WaterTurn
                 case FishFacing.Up: return fishView.swimU;
                 case FishFacing.Down: return fishView.swimD;
                 default: return fishView.swimR;
+            }
+        }
+
+        /// <summary>Sideways facings bubble; up/down doze.</summary>
+        static bool SideOnce(FishFacing f) => f == FishFacing.Left || f == FishFacing.Right;
+
+        /// <summary>3–5 s between bubbles, 6–10 s between dozes.</summary>
+        void ResetOnceTimer()
+        {
+            bool vertical = !SideOnce(facing);
+            nextOnce = UnityEngine.Random.Range(vertical ? 6f : 3f, vertical ? 10f : 5f);
+        }
+
+        Sprite[] FramesForBubble(FishFacing f)
+        {
+            return f == FishFacing.Left ? fishView.bubbleL : fishView.bubbleR;
+        }
+
+        Sprite[] FramesForDoze(FishFacing f)
+        {
+            return f == FishFacing.Up ? fishView.dozeU : fishView.dozeD;
+        }
+
+        Sprite[] FramesForIdle(FishFacing f)
+        {
+            switch (f)
+            {
+                case FishFacing.Left: return fishView.idleL;
+                case FishFacing.Up: return fishView.idleU;
+                case FishFacing.Down: return fishView.idleD;
+                default: return fishView.idleR;
             }
         }
 

@@ -93,9 +93,20 @@ namespace WaterTurn
         readonly List<Bubble> bubbles = new List<Bubble>();
 
         Vector2 fishPos, fishVel;
-        float fishBob, bubbleClock, fishAnim;
+        float fishBob, bubbleClock, fishAnim, fishIdleAnim;
         FishFacing fishFacing = FishFacing.Right, fishShown = (FishFacing)(-1);
+        bool fishIdle, fishShownIdle;
         int fishFrame = -1;
+
+        // One-off idle flourishes: bubbles while facing sideways, a doze while
+        // facing up/down. Both start on idle frame 0 and hand back to the idle
+        // frame their last pose matches, so neither end pops.
+        float fishOnceClock, fishOnceWait;
+        bool fishOnceActive;
+        FishFacing fishOnceFacing = (FishFacing)(-1);
+
+        /// <summary>Below this speed the fish stops swimming and hovers.</summary>
+        const float IdleSpeed = 14f;
         bool pearlTaken, level1Cleared, hiddenUnlocked, hiddenCleared, traveling;
         bool justCompletedFirst, gatesStartOpen;
         float toastTimer, promptAlpha;
@@ -106,6 +117,7 @@ namespace WaterTurn
         static void Boot()
         {
             if (SceneManager.GetActiveScene().name != GameSession.HubScene) return;
+            if (FindFirstObjectByType<HubWorldController>() != null) return;
             if (FindFirstObjectByType<HubGame>() == null)
                 new GameObject("TidalHollow").AddComponent<HubGame>();
         }
@@ -157,6 +169,9 @@ namespace WaterTurn
             solid = MakeSolid();
             ellipse = MakeEllipse(64);
             fishSwim = FishArt.Swim(FishFacing.Right);
+            FishArt.Idle(FishFacing.Right);   // the hub fish hovers from the first frame
+            FishArt.Bubble(FishFacing.Right); // preload both one-off sets (33 sprites)
+            FishArt.Doze(FishFacing.Up);
             leafSprite = MakeLeaf();
             glowSprite = MakeGlow(128);
             ringSprite = MakeRing(128, 0.045f);
@@ -1212,16 +1227,82 @@ namespace WaterTurn
 
             float speed = fishVel.magnitude;
             if (speed > 8f) fishFacing = FishArt.FacingOf(fishVel, fishFacing);
-            fishBob = Mathf.Sin(Time.unscaledTime * 2.4f) * 1.2f;
+
+            bool idle = speed < IdleSpeed;
+            // The idle frames already float 1px, so the extra root bob is halved
+            // while hovering instead of doubling the motion.
+            fishBob = Mathf.Sin(Time.unscaledTime * 2.4f) * (idle ? .6f : 1.2f);
             fishRoot.anchoredPosition = fishPos + new Vector2(0, fishBob);
 
-            fishAnim += dt;
-            int frame = FishArt.FrameAt(fishAnim);
-            if (fishSpriteImage != null && (frame != fishFrame || fishFacing != fishShown))
+            if (idle && !fishIdle)
+            {
+                fishIdleAnim = 0f;
+                fishOnceFacing = fishFacing;
+                ResetFishOnce();
+            }
+            else if (!idle && fishIdle)
+            {
+                // Swimming off interrupts a bubble/doze at once and restarts the wait.
+                fishOnceActive = false;
+                fishOnceClock = 0f;
+                ResetFishOnce();
+            }
+            fishIdle = idle;
+
+            int frame;
+            Sprite[] frames;
+            if (idle)
+            {
+                if (!fishOnceActive && fishOnceFacing != fishFacing)
+                {
+                    fishOnceFacing = fishFacing;
+                    ResetFishOnce();
+                }
+
+                if (fishOnceActive)
+                {
+                    fishOnceClock += dt;
+                    bool bubble = SideIdle(fishOnceFacing);
+                    frames = bubble ? FishArt.Bubble(fishOnceFacing) : FishArt.Doze(fishOnceFacing);
+                    frame = FishArt.OnceFrameAt(fishOnceClock,
+                        bubble ? FishArt.BubbleSeconds : FishArt.DozeSeconds);
+                    if (fishOnceClock >= (bubble ? FishArt.BubbleTotalSeconds : FishArt.DozeTotalSeconds))
+                    {
+                        fishIdleAnim = FishArt.IdleFrameStart(
+                            bubble ? FishArt.BubbleReturnIdleFrame : FishArt.DozeReturnIdleFrame);
+                        fishOnceActive = false;
+                        ResetFishOnce();
+                    }
+                }
+                else
+                {
+                    fishIdleAnim += dt;
+                    frame = FishArt.IdleFrameAt(fishIdleAnim);
+                    frames = FishArt.Idle(fishFacing);
+                    fishOnceWait -= dt;
+                    // Start only on idle frame 0 — bubble_0 / doze_0 are that exact
+                    // pose, so entering the flourish never jumps.
+                    if (fishOnceWait <= 0f && FishArt.IdleFrameAt(fishIdleAnim) == 0)
+                    {
+                        fishOnceActive = true;
+                        fishOnceClock = 0f;
+                        fishOnceFacing = fishFacing;
+                    }
+                }
+            }
+            else
+            {
+                fishAnim += dt;
+                frame = FishArt.FrameAt(fishAnim);
+                frames = FishArt.Swim(fishFacing);
+            }
+
+            if (fishSpriteImage != null &&
+                (frame != fishFrame || fishFacing != fishShown || idle != fishShownIdle))
             {
                 fishFrame = frame;
                 fishShown = fishFacing;
-                var frames = FishArt.Swim(fishFacing);
+                fishShownIdle = idle;
                 if (frames != null && frames.Length > 0)
                     fishSpriteImage.sprite = frames[Mathf.Clamp(frame, 0, frames.Length - 1)];
             }
@@ -1232,6 +1313,17 @@ namespace WaterTurn
                 bubbleClock = 0.18f;
                 SpawnTrailBubble();
             }
+        }
+
+        /// <summary>Sideways facings idle with bubbles, up/down with a doze.</summary>
+        static bool SideIdle(FishFacing facing) =>
+            facing == FishFacing.Left || facing == FishFacing.Right;
+
+        /// <summary>3–5 s between bubble bursts, 6–10 s between dozes.</summary>
+        void ResetFishOnce()
+        {
+            bool vertical = !SideIdle(fishFacing);
+            fishOnceWait = UnityEngine.Random.Range(vertical ? 6f : 3f, vertical ? 10f : 5f);
         }
 
         void AnimateValves(float dt)

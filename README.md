@@ -20,17 +20,18 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 - 提示求解器会绕开闸门格（栅栏本来就走不过去），所以 H 给出的路线不会把鱼送死；要自己赌一把时，游戏不会阻止。
 - 珍珠要由鱼亲自收集。撤销会同时恢复朝向、水、箱子、闸门和珍珠状态。
 
-## 序章 · 潮汐洞穴
+## 大世界 · 潮汐大厅
 
-`Assets/Scenes/WaterTurnHub.unity` 是新的初始场景，也是一个很短的探索关：
+`Assets/Scenes/WaterTurnHub.unity` 现在是“中央大厅 + 五个章节机关房”，不再使用自由游动或独立水块谜题：
 
-- 一座被海水淹没的旧矿道：五个石室由蜿蜒的两格宽水渠相连，周围还有干涸的侧道、岩洞和碎石。小鱼只能在水里游，干燥的洞底只是布景。
-- 五座石室每座四面各有一个潮心，共 **20 个关卡入口（01–20）**；潮心按通关进度逐个点亮，不再只有三个入口。右上角的“关卡 x / 20”显示当前可达数量。
-- 潮汐珍珠沉在东南石室。游过去碰到它，西北石室的“第一关”潮心才会苏醒。
-- 镜头会平滑跟随小鱼：默认 1.2 倍，可用鼠标滚轮或 `+` / `-` 在 1.06–2.2 倍之间缩放；靠近地图边缘时自动停住，不会露出地图外的空白。
-- 游到发光海草旁按 E / 空格，海草会把小鱼送进对应的关卡。第一关需要珍珠唤醒；之后按 01→20 的顺序逐个解锁。
-- 第一关通关后，东北、西南两扇石门同时打开，露出第 5–8 关与第 13–16 关的潮心；隐藏关“静水回声”也在这时开启。它是第 21 张地图，不在 20 关的编号列表里，只能从洞穴进入。
-- 关卡结算后按 Esc 或点“回洞穴”回到序章；小鱼会从**刚才那一关的潮心旁边**游出来，而不是回到中央起点。进度、珍珠和石门状态都存在 PlayerPrefs 里。
+- 中央大厅本身是一张可顺时针、逆时针旋转的正式棋盘，鱼、水、门和机关使用与关卡完全相同的规则。
+- 中央大厅连接五个章节机关房。第一道门完成中央序章后开启，后续章节门在前一章四关全部通过后开启；已开启的门可以反复回访。
+- 每个章节房先呈现一个短机制谜题，依次预览移动、传送与木箱、隔栅与薄膜、闸门与感应格、综合机制；门旁标签会显示章节和锁定状态。
+- 到达章节房潮心后按 E / Enter 启动本章四关连续挑战。结算卡继续后自动进入下一关，第四关后回到中央大厅并解锁下一章。
+- 中途退出时返回中央大厅；再次交互同一潮心会从该章第一个未通关关卡继续。完成整章后再次交互则从本章第一关重玩。
+- 隐藏关“静水回声”仍从中央大厅隐藏水道进入；第一关完成后开启，完成后返回大厅。
+- 新增存档键 `WaterTurn.Hub.Prologue.v1` 和 `WaterTurn.Hub.Rooms.v1`。已有 `LevelsCleared >= 1` 的存档会自动跳过新序章并推导已解开的章节房，不改写原有 `LevelsCleared`、隐藏关和珍珠状态。
+- 编辑器菜单 `WaterTurn/Hub World/重建大世界` 重建中央大厅与五个章节房；`校验大世界` 检查房间可解、门映射和 20 关章节映射。
 
 洞穴美术使用了以下免费像素素材，具体许可见 `Assets/Resources/Art/Cave/CREDITS.md`：
 
@@ -41,12 +42,17 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 ## 小鱼美术
 
-洞穴里自由游动的小鱼和每关棋盘上的鱼棋子，现在共用同一套像素素材（48×48，四方向游动 + 四方向跳跃）：
+旧洞穴、`WaterTurnHub` 房间、每关棋盘上的鱼棋子和果冻潮池里的主角，共用同一套像素素材（48×48，四方向游动 / 待机 / 吐泡泡 / 打瞌睡 + 四方向跳跃 + 死亡）：
 
-- `Assets/Resources/Art/Fish/swim_{right,left,up,down}_0..3.png` · 四方向游动，每帧 110 ms。洞穴里按游动方向切换朝向并循环播放；关卡里播放右向循环。
+- `Assets/Resources/Art/Fish/swim_{right,left,up,down}_0..3.png` · 四方向游动，每帧 110 ms。洞穴里按游动方向切换朝向并循环播放；关卡里只在移动/转房间的那一下播放。
+- `Assets/Resources/Art/Fish/idle_{right,left,up,down}_0..5.png` · 四方向待机，6 帧约 1.44 s 循环（220 / 180 / 320 ×2）。洞穴里松开方向键、关卡里两次操作之间、果冻潮池里泡着不动时自动切到待机；状态切换时从头播，避免半帧起跳。
+- `Assets/Resources/Art/Fish/bubble_{right,left}_0..9.png` · 左右待机吐泡泡，10 帧 / 1.0 s 单次。左右待机 3–5 s 随机插播一次，播完回待机。
+- `Assets/Resources/Art/Fish/doze_{up,down}_0..11.png` · 上下待机打瞌睡，12 帧 / 2.21 s 单次（闭眼约 1.4 s）。上下待机 6–10 s 随机插播一次。
+- 两组一次性动画都只在对应朝向播（泡泡只吃左右、瞌睡只吃上下），并且从待机第 0 帧切入、播完接回最后一张图对应的待机帧（泡泡接 idle 第 3 帧、瞌睡接第 5 帧）——进出都不跳帧；移动 / 跳跃 / 死亡会立即打断并重置计时。
 - `Assets/Resources/Art/Fish/Jump/jump_{right,left,up,down}_0..3.png` · 跳跃四段（100 / 70 / 130 / 90 ms），已导入备用，暂时没有接进玩法。
 - `Assets/Resources/Art/Fish/death_0..5.png` · 死亡六帧（90 / 120 / 150 / 180 / 220 / 320 ms）：受击 → 抽搐 → 翻肚 → 漂浮 → 下沉 → 没入暗处，只画了右向，左向由 Image 水平翻转。
 - 导入规则沿用 `Assets/Editor/PixelArtImport.cs`：Point 过滤、无压缩、16 PPU、Center 轴心、48×48 不裁边，因此每帧重心一致，切换方向不会跳。
+- 待机帧里已经画进 1px 浮沉，所以洞穴里悬停时额外的整体浮动减半，避免两套起伏叠加成“抖”。
 - 换素材时保持 48×48 画布、文件名不变即可，`Assets/WaterTurn/FishArt.cs` 会按名字加载。
 
 ## 关卡水面
@@ -113,9 +119,9 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 重建这四张场景：菜单 `WaterTurn/第二章/重建 05-08 场景`（只动 `Level_05..08`，其它关不受影响）；菜单 `WaterTurn/第二章/校验 05-08 盘面` 会用 `Puzzle.Solve` 打印每关的最少转/步和路线。07/08 的规则模拟器在 `AgentScripts/wt_ch78.py`（含单向阀、时效感应格、排水口三套规则的独立实现），07 的盘面体检台在 `AgentScripts/wt_07.py`（可解 / par / 局面数 / 阀换墙 / 阀换地板 / 有没有水停在阀格），盘面搜索与「机制承重」筛选在 `AgentScripts/wt_hunt3.py`（把机制换成墙后必须无解才收）。
 
-## 手动调整大厅
+## 旧 Hub 编辑工具（保留，不进入主流程）
 
-大厅的入口和镜头现在可以在 Unity 里直接调，不必改代码：
+以下 `TidalHollow / HubGame / HubPortalAnchor` 工具仍保留在工程里供旧内容参考，但新的 `WaterTurnHub` 使用 `HubWorldController` 与 `HubRoomView`，不会再自动创建旧 Hub：
 
 - **拖动关卡入口**：打开 `WaterTurnHub`，在 Hierarchy 里展开 `TidalHollow/Level Entrances`。`Portal 01` … `Portal 20`、`Hidden Portal` 都是可拖动的空物体，Scene 视图里会显示编号、关卡名和潮心颜色。移动后重新 Play，潮心会出现在新位置。
 - **改入口信息**：选中锚点，在 Inspector 的 `HubPortalAnchor` 上改 `level`、`title`、`subtitle`、`activeColor`、`haloColor`、`compact`；`title/subtitle` 留空会自动读取关卡编号和 `Campaign` 关名。
@@ -128,28 +134,32 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 ## 果冻潮池 · JellyRun 横版 demo
 
-这是一个与“潮汐洞穴 / 二十关解谜”并行的独立横版场景，玩法与美术来自 `Docs/waterturn-fish-run.html`，但把原来的“收集 20 颗珍珠”改成了 **5 处潮心 × 每处连续 4 关**。
+这是一个保留在工程里的独立实验场景，当前不进入 `WaterTurnHub` 主线，也已从 Build Settings 的主场景列表移除。玩法与美术来自 `Docs/waterturn-fish-run.html`，把原来的“收集 20 颗珍珠”改成了 **5 处潮心 × 每处连续 4 关**。
 
-- 打开 `Assets/Scenes/JellyRun.unity` 直接 Play；也可以在潮汐洞穴右下角点“果冻潮池 · 5 处关卡入口 ▶”或按 `J` 进入。
+- 在编辑器里打开 `Assets/Scenes/JellyRun.unity` 后可直接 Play；正式主流程不会跳转到该场景。
 - **A / D、← / →** 水里游动、空中微调；**W / S、↑ / ↓** 上浮 / 下潜蓄力；**Space** 跃出果冻，空中再按一次是二段跳；**E** 站在潮心石台上进入章节；**R** 回最近水池；**H** 帮助；**M** 静音；**Esc** 回潮汐洞穴。
 - 五处潮心分别对应 **潮池 01–04 / 断桥 05–08 / 水闸 09–12 / 尖刺走廊 13–16 / 终章 17–20**。站上石台、靠近潮心按 `E` 才会进入；跳跃、下落擦过不会触发。进入后连打 4 关：通关结算后自动进入下一关，第 4 关后回到同一处潮心。中途 `Esc` 回本场景，再进入从本章第一个未通关的关卡继续。
 - 水闸竖井左侧那面石墙顶已从 y=300 降到 y=480：潜到水面或蓄满力从池底都能跳上墙顶 / 跳进竖井；井底阀门现在有可见的轮盘和“阀门”标签，落入井中会涨潮把你托到出口高度。
 - 20 个关卡位全部通过后，终点漩涡变金色并开启；结算显示用时、失误、20/20、5/5。JellyRun 的完成度独立保存在 `WaterTurn.JellyRun.Cleared.v1`，不依赖旧存档的 `LevelsCleared`。
 - 入口石台位置：潮池 (600,580)、断桥 (2575,684)、水闸 (3905,644)、尖刺走廊 (5055,684)、终章 (7265,174)；编辑器菜单 `WaterTurn/JellyRun/校验入口布局与场景` 会检查 5 处入口、20 关映射、最小间距和场景预制体引用。
-- 场景美术（洞窟、岩体、果冻、尖刺、锯片、闸门、机关、潮心、终点）现在是 `Assets/Prefabs/JellyRun` 下的预制体实例，摆在 `JellyRun.unity` 的 `JellyRunCanvas/World` 下：可以直接在 Scene 里拖动位置、缩放尺寸、增删对象，Play 时物理从场景里的 RectTransform 读取。HUD、视差背景、小鱼动画、粒子和音效仍是运行时生成。小鱼使用工程已有的 `FishArt` 48×48 像素帧（Swim / Jump / Death），与 Hub、关卡里的鱼是同一套素材。
+- 场景美术（洞窟、岩体、果冻、尖刺、锯片、闸门、机关、潮心、终点）现在是 `Assets/Prefabs/JellyRun` 下的预制体实例，摆在 `JellyRun.unity` 的 `JellyRunCanvas/World` 下：可以直接在 Scene 里拖动位置、缩放尺寸、增删对象，Play 时物理从场景里的 RectTransform 读取。HUD、视差背景、小鱼动画、粒子和音效仍是运行时生成。小鱼使用工程已有的 `FishArt` 48×48 像素帧（Swim / Idle / Jump / Death），与 Hub、关卡里的鱼是同一套素材。
 - 场景编辑流程：改完后直接 Play；需要回到 HTML 数据时用 `WaterTurn/JellyRun/重建场景（覆盖手动修改）`。`WaterTurn/JellyRun/校验入口布局与场景` 会同时检查 5 处潮心、20 关映射、预制体数量和缺失引用；`刷新场景美术` 可在停止 Play 后重建程序化贴图。注意：重建会覆盖场景里的手动修改。
 - 与 `runScence` 分支里旧的“20 段连续走廊”原型无关，不合并、不覆盖。
 
 ## 工程入口
 
-- `Assets/WaterTurn/HubGame.cs` · 序章洞穴：程序化绘制的水潭、岩石、海草传送门、石门和可自由游动的小鱼（精灵来自 `Art/Fish`）。
+- `Assets/WaterTurn/HubWorldController.cs` · 中央大厅与五个章节房的房间图、门跳转、旧存档迁移和回程。
+- `Assets/WaterTurn/HubRoomView.cs` / `HubRooms.cs` · Hub 房间绑定、门标签、章节机关房数据与章节进度计算。
+- `Assets/WaterTurn/HubChapterPearlView.cs` · 章节潮心的珍珠外观、四颗关卡进度点和 E / Enter 连续挑战入口。
+- `Assets/Editor/HubWorldSceneBuilder.cs` · 重建和校验 `WaterTurnHub` 大世界的编辑器工具。
+- `Assets/WaterTurn/HubGame.cs` / `HubPuzzle.cs` · 旧自由游动 Hub 实现，仅保留作历史参考；新 Hub 场景不会再自动启动它。
 - `Assets/WaterTurn/JellyRunGame.cs` / `.Build.cs` / `.Scene.cs` / `.Hud.cs` · 果冻潮池横版场景：物理、五处潮心、章节链、HUD、镜头；`.Scene.cs` 负责从场景预制体绑定物理数据。
 - `Assets/WaterTurn/JellyRunData.cs` · 复刻自 HTML 的关卡表、入口石台和布局校验，作为首次烘焙的模板。
 - `Assets/WaterTurn/JellyRunArt.cs` / `JellyRunGraphic.cs` / `JellyRunAudio.cs` · 程序化美术、果冻网格、音效。
 - `Assets/WaterTurn/JellyRun*View.cs` / `JellyRunLevelBoard.cs` / `JellyRunSpawn.cs` · 可在 Scene 里编辑的视图组件：Floor / Ledge / Spike / Jelly / Entrance / Saw / Door / Switch / Portal / Valve / Spawn。
 - `Assets/Editor/JellyRunSceneBaker.cs` · 菜单 `WaterTurn/JellyRun/烘焙场景与预制体`，从 HTML 数据生成预制体和场景实例。
 - `Assets/Editor/JellyRunSceneTools.cs` · 菜单 `重建场景（覆盖手动修改）`、`校验入口布局与场景`、`清空入口进度`。
-- `Assets/WaterTurn/FishArt.cs` · 小鱼四方向游动、跳跃、死亡帧的加载与帧计时；`FishArt.Jump` 已用于果冻潮池，并修正了 `Resources/Art/Fish/Jump` 子目录路径。
+- `Assets/WaterTurn/FishArt.cs` · 小鱼四方向游动、待机、跳跃、死亡帧的加载与帧计时；`FishArt.Jump` 已用于果冻潮池，并修正了 `Resources/Art/Fish/Jump` 子目录路径。
 - `Assets/WaterTurn/WaterFx.cs` · 光圈转场、死亡闪白/冲击环/菱形碎裂/像素碎片、通关云朵卡片与失焦背景。
 - `Assets/WaterTurn/HubPortalAnchor.cs` · 可拖动的关卡入口锚点；Scene 视图 Gizmos 显示编号、关名和颜色。
 - `Assets/Editor/HubAuthoringTools.cs` · 创建/重置/删除入口锚点的编辑器菜单。

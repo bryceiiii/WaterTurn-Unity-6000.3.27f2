@@ -58,6 +58,13 @@ namespace WaterTurn
         Vector2 checkpoint;
         FishFacing facing = FishFacing.Right;
         float animClock;
+        float idleClock;
+        bool wasIdle;
+
+        // One-off idle flourishes (bubbles sideways, doze up/down).
+        float onceClock, nextOnce;
+        bool onceActive;
+        FishFacing onceFacing = (FishFacing)(-1);
 
         Vector2 cam;
 
@@ -175,6 +182,8 @@ namespace WaterTurn
             public RectTransform root, imageRect, chargeRect, hintRect;
             public Image image, glow, charge, hint;
             public Sprite[] swimR, swimL, swimU, swimD, jumpR, jumpL, jumpU, jumpD, death;
+            public Sprite[] idleR, idleL, idleU, idleD;
+            public Sprite[] bubbleR, bubbleL, dozeU, dozeD;
         }
 
         sealed class Particle

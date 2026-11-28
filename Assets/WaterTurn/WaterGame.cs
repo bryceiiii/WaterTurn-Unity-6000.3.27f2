@@ -1,3 +1,4 @@
+using Array = System.Array;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -16,6 +17,11 @@ namespace WaterTurn
     /// </summary>
     public sealed class WaterGame : MonoBehaviour
     {
+        public bool hubMode;
+        public event System.Action<int> HubFocusChanged;
+        public event System.Action<int> HubInteractionRequested;
+        public event System.Action HubExitRequested;
+
         const string Progress = "WaterTurn.ChapterProgress.v1";
         static readonly Color Slate = new Color32(39, 59, 69, 255);
         static readonly Color Teal = new Color32(120, 239, 234, 255);
@@ -82,8 +88,16 @@ namespace WaterTurn
         Sprite waterGlowSprite;
         RectTransform waterGlowLayer;
         Image[] waterGlows;
-        float fishAnim;
+        float fishAnim, fishIdleAnim;
+        bool fishIdle, fishShownIdle;
         int fishFrame = -1;
+
+        // One-off idle flourishes: bubbles while facing sideways, a doze while
+        // facing up/down. Both start on idle frame 0 and hand back to the idle
+        // frame their last pose matches, so neither end pops.
+        float fishOnceClock, fishOnceWait;
+        bool fishOnceActive;
+        FishFacing fishOnceFacing = (FishFacing)(-1);
         Sprite[] waterFrames, foamFrames;
         Sprite[][] waterVariants;
         int[] waterMasks;
@@ -139,6 +153,12 @@ namespace WaterTurn
         float cell;
         bool busy, won, dying;
         Position position;
+        bool inputLocked;
+        int[] hubDoorCells = Array.Empty<int>();
+        int hubSpawnCell = -1;
+        string hubHeadline = "";
+        string hubHint = "";
+        string hubMechanism = "";
 
         const float BoardFrameLeft = 57f;
         const float BoardFrameWidth = 694f;
@@ -189,7 +209,10 @@ namespace WaterTurn
                 new[] {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial"}, 28);
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
             hud.ApplySkin(font, MakeRounded());
-            FishArt.Swim(fishFacing);   // loads all four sets up front
+            FishArt.Swim(fishFacing);   // loads all four swim sets up front
+            FishArt.Idle(fishFacing);   // and the idle hovers, so the first one does not hitch
+            FishArt.Bubble(fishFacing); // preload both one-off sets (33 sprites)
+            FishArt.Doze(fishFacing);
             LoadArt();
             LoadSplashAudio();
             EnsureTurnButtons();
@@ -307,6 +330,85 @@ namespace WaterTurn
                 levels.Add(button);
                 button.onClick.AddListener(() => WaterFx.GoToLevel(target));
             }
+        }
+
+        public void ConfigureHub(int[] doorCells, int spawnCell, string headline, string hint, string mechanism)
+        {
+            hubMode = true;
+            hubDoorCells = doorCells ?? Array.Empty<int>();
+            hubSpawnCell = spawnCell;
+            hubHeadline = headline ?? "";
+            hubHint = hint ?? "";
+            hubMechanism = mechanism ?? "";
+        }
+
+        public void SetInputLocked(bool locked)
+        {
+            inputLocked = locked;
+            if (locked)
+            {
+                CancelUndoHold();
+            }
+        }
+
+        public void SetHubStatus(string message)
+        {
+            if (hud != null && hud.status != null) hud.status.text = message;
+        }
+
+        /// <summary>
+        /// 静水大厅：整片水面都是泉眼，转房间只会把地图转过去，水格一格都不会动。
+        /// 这种房间不再提供转动按钮，重力提示也换成"静水"——不然玩家会以为按钮坏了。
+        /// </summary>
+        bool StillWaterRoom => hubMode && current != null && current.SpringCount > 8;
+
+        void ApplyStillWaterHud()
+        {
+            bool still = StillWaterRoom;
+            if (hud == null) return;
+            if (hud.turn != null) hud.turn.interactable = !still;
+            if (hud.turnLeft != null) hud.turnLeft.interactable = !still;
+            foreach (var label in hud.GetComponentsInChildren<Text>(true))
+            {
+                if (label.text != null && label.text.StartsWith("重力"))
+                {
+                    // 静水大厅没有重力方向可言，那行字直接收起来，省得误导。
+                    label.text = still ? "" : "重力  ↓";
+                    label.gameObject.SetActive(!still);
+                    break;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 静水大厅是一整张洞穴地图，右侧面板连着开关一起收起，盘面自己占满窗口；
+        /// 这里只管面板，不动盘面的位置与缩放（那是场景烘焙时摆好的）。
+        /// </summary>
+        void ApplyStillWaterPanel()
+        {
+            panelHidden = true;
+            if (sidePanel != null) sidePanel.gameObject.SetActive(false);
+            if (sideGroup != null)
+            {
+                sideGroup.alpha = 0f;
+                sideGroup.interactable = false;
+                sideGroup.blocksRaycasts = false;
+            }
+            if (hud != null && hud.panelToggle != null) hud.panelToggle.gameObject.SetActive(false);
+        }
+
+        bool IsHubFocusCell()
+        {
+            return hubMode && position != null && Array.IndexOf(hubDoorCells, position.Fish) >= 0;
+        }
+
+        void NotifyHubFocus()
+        {
+            if (!hubMode) return;
+            int focus = position != null && Array.IndexOf(hubDoorCells, position.Fish) >= 0
+                ? position.Fish
+                : -1;
+            HubFocusChanged?.Invoke(focus);
         }
 
         static void AddUndoPointerEvent(EventTrigger trigger, EventTriggerType type, System.Action<PointerEventData> handle)
@@ -536,16 +638,92 @@ namespace WaterTurn
         void AnimateFish()
         {
             if (fishImage == null || dying) return;
-            fishAnim += Time.unscaledDeltaTime;
-            int frame = FishArt.FrameAt(fishAnim);
-            // The four swim sets are separate drawings, so a change of facing has
-            // to repaint even when the frame index itself did not move.
-            if (frame == fishFrame && fishFacing == fishShown) return;
+            // Between moves the fish hovers on its idle set; the swim loop only
+            // runs while the room/step animation is actually carrying it.
+            bool idle = !busy;
+            float dt = Time.unscaledDeltaTime;
+            if (idle && !fishIdle)
+            {
+                fishIdleAnim = 0f;
+                fishOnceFacing = fishFacing;
+                ResetFishOnce();
+            }
+            else if (!idle && fishIdle)
+            {
+                // Moving or turning interrupts a bubble/doze and restarts the wait.
+                fishOnceActive = false;
+                fishOnceClock = 0f;
+                ResetFishOnce();
+            }
+            fishIdle = idle;
+
+            int frame;
+            Sprite[] frames;
+            if (idle)
+            {
+                if (!fishOnceActive && fishOnceFacing != fishFacing)
+                {
+                    fishOnceFacing = fishFacing;
+                    ResetFishOnce();
+                }
+
+                if (fishOnceActive)
+                {
+                    fishOnceClock += dt;
+                    bool bubble = SideIdle(fishOnceFacing);
+                    frames = bubble ? FishArt.Bubble(fishOnceFacing) : FishArt.Doze(fishOnceFacing);
+                    frame = FishArt.OnceFrameAt(fishOnceClock,
+                        bubble ? FishArt.BubbleSeconds : FishArt.DozeSeconds);
+                    if (fishOnceClock >= (bubble ? FishArt.BubbleTotalSeconds : FishArt.DozeTotalSeconds))
+                    {
+                        fishIdleAnim = FishArt.IdleFrameStart(
+                            bubble ? FishArt.BubbleReturnIdleFrame : FishArt.DozeReturnIdleFrame);
+                        fishOnceActive = false;
+                        ResetFishOnce();
+                    }
+                }
+                else
+                {
+                    fishIdleAnim += dt;
+                    frame = FishArt.IdleFrameAt(fishIdleAnim);
+                    frames = FishArt.Idle(fishFacing);
+                    fishOnceWait -= dt;
+                    // Start only on idle frame 0 — bubble_0 / doze_0 are that exact
+                    // pose, so entering the flourish never jumps.
+                    if (fishOnceWait <= 0f && FishArt.IdleFrameAt(fishIdleAnim) == 0)
+                    {
+                        fishOnceActive = true;
+                        fishOnceClock = 0f;
+                        fishOnceFacing = fishFacing;
+                    }
+                }
+            }
+            else
+            {
+                fishAnim += dt;
+                frame = FishArt.FrameAt(fishAnim);
+                frames = FishArt.Swim(fishFacing);
+            }
+
+            // The four sets per direction are separate drawings, so a change of
+            // facing (or of set) has to repaint even when the index did not move.
+            if (frame == fishFrame && fishFacing == fishShown && idle == fishShownIdle) return;
             fishFrame = frame;
             fishShown = fishFacing;
-            var frames = FishArt.Swim(fishFacing);
+            fishShownIdle = idle;
             if (frames != null && frames.Length > 0)
                 fishImage.sprite = frames[Mathf.Clamp(frame, 0, frames.Length - 1)];
+        }
+
+        /// <summary>Sideways facings idle with bubbles, up/down with a doze.</summary>
+        static bool SideIdle(FishFacing facing) =>
+            facing == FishFacing.Left || facing == FishFacing.Right;
+
+        /// <summary>3–5 s between bubble bursts, 6–10 s between dozes.</summary>
+        void ResetFishOnce()
+        {
+            bool vertical = !SideIdle(fishFacing);
+            fishOnceWait = UnityEngine.Random.Range(vertical ? 6f : 3f, vertical ? 10f : 5f);
         }
 
         /// <summary>
@@ -570,15 +748,27 @@ namespace WaterTurn
             AnimateTimedSensor();
             AnimateLinkedGate();
             var keyboard = Keyboard.current;
-            if (dying || leaving) return;
-            if (keyboard?.escapeKey.wasPressedThisFrame == true) { ReturnToHub(); return; }
+            if (dying || leaving || inputLocked) return;
+            if (keyboard?.escapeKey.wasPressedThisFrame == true)
+            {
+                if (hubMode) HubExitRequested?.Invoke();
+                else ReturnToHub();
+                return;
+            }
             if (keyboard?.rKey.wasPressedThisFrame == true) { Restart(); return; }
             UpdateUndoHold(keyboard);
             if (keyboard == null || keyboard.zKey.isPressed || keyboard.zKey.wasPressedThisFrame) return;
             if (keyboard.hKey.wasPressedThisFrame) { Hint(); return; }
             if (keyboard.tabKey.wasPressedThisFrame) { ToggleSidePanel(); return; }
+            if (hubMode && IsHubFocusCell() &&
+                (keyboard.eKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
+            {
+                HubInteractionRequested?.Invoke(position.Fish);
+                return;
+            }
             if (keyboard.qKey.wasPressedThisFrame) Play(Move.TurnLeft);
-            else if (keyboard.spaceKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame) Play(Move.Turn);
+            else if (keyboard.spaceKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame)
+                Play(Move.Turn);
             else if (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame) Play(Move.Up);
             else if (keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame) Play(Move.Right);
             else if (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame) Play(Move.Down);
@@ -625,6 +815,14 @@ namespace WaterTurn
             history.Clear();
             busy = won = false;
             position = Puzzle.Begin(current);
+            inputLocked = false;
+            if (hubMode && hubSpawnCell >= 0 && position != null)
+            {
+                int rider = Array.IndexOf(position.Water, hubSpawnCell);
+                if (rider >= 0)
+                    position = new Position(position.Water, rider, position.Boxes,
+                        position.Turn, position.Gate, position.Pearl);
+            }
 
             SetHeader();
             if (position == null)
@@ -676,9 +874,13 @@ namespace WaterTurn
             leaving = dying = false;
             if (fish != null) fish.localScale = Vector3.one;
             Paint(position, position, position.Turn * 90f, 1);
-            hud.status.text = "把鱼送到黑色圆角出口。";
+            hud.status.text = hubMode ? "游到潮心旁，按 E / Enter 共鸣。" : "把鱼送到黑色圆角出口。";
             Refresh();
-            ApplySidePanelHidden();
+            if (hubMode) ApplyStillWaterHud();
+            if (hubMode && StillWaterRoom) ApplyStillWaterPanel();
+            else if (hubMode) ApplySidePanelShown();
+            else ApplySidePanelHidden();
+            NotifyHubFocus();
         }
 
         /// <summary>
@@ -824,6 +1026,8 @@ namespace WaterTurn
                 {
                     // 泉眼：画在水面之上的一圈石沿 + 中央水眼。它就是"钉住的水格"，
                     // 房间转它也不挪窝，所以必须让玩家一眼认出这不是普通的一滩水。
+                    // 湖水（泉眼成片）例外：一格一个石沿会把整片湖铺成棋盘。
+                    if (current.SpringCount > 8) continue;
                     Vector2 center = Point(p);
                     float thickness = Mathf.Max(2f, cell * .06f);
                     float span = cell * .86f;
@@ -922,6 +1126,24 @@ namespace WaterTurn
             if (panelToggleLabel != null) panelToggleLabel.text = "显示面板 ◀";
         }
 
+        void ApplySidePanelShown()
+        {
+            panelHidden = false;
+            if (sidePanel == null) return;
+            sidePanel.gameObject.SetActive(true);
+            sidePanel.anchoredPosition = new Vector2(SidePanelShownX, SidePanelTop);
+            if (sideGroup != null)
+            {
+                sideGroup.alpha = 1f;
+                sideGroup.interactable = true;
+                sideGroup.blocksRaycasts = true;
+            }
+            boardFrame.sizeDelta = new Vector2(BoardFrameWidth, BoardFrameHeight);
+            boardCenter.anchoredPosition = new Vector2(BoardCenterShownX, BoardCenterY);
+            boardCenter.localScale = Vector3.one;
+            if (panelToggleLabel != null) panelToggleLabel.text = "隐藏面板 ▶";
+        }
+
         /// <summary>
         /// Gates and grates both kill. A gate kills when the fish ends up standing on
         /// it (swimming in, or a turn carrying it there); a grate kills the moment a
@@ -939,6 +1161,13 @@ namespace WaterTurn
             StartCoroutine(PlayDeathAnimation());
             Vector2 screen = fish != null ? (Vector2)fish.position : Vector2.zero;
             yield return WaterFx.Instance.DeathBlast(screen);
+            if (hubMode)
+            {
+                dying = false;
+                Load();
+                yield return WaterFx.Open(.4f);
+                yield break;
+            }
             WaterFx.RestartLevelUnderBlack();
         }
 
@@ -972,13 +1201,16 @@ namespace WaterTurn
                     : ("水路", "已接通"),
                 current.Pearl >= 0 ? ("珍珠", position.Pearl ? "1 / 1" : "0 / 1") : ("评价", "从容通过"),
             };
-            int advance = GameSession.NextRunLevel(index);
-            if (GameSession.InJellyRunChain)
+            int advance = GameSession.InJellyRunChain
+                ? GameSession.NextRunLevel(index)
+                : GameSession.InChapterRun ? GameSession.NextChapterLevel(index) : -1;
+            if (GameSession.InJellyRunChain || GameSession.InChapterRun)
             {
                 stats[2] = ("本章", ((index % 4) + 1) + " / 4   ·   " +
                     (advance >= 0 ? "下一关 " + (advance + 1).ToString("00") : "章节完成"));
             }
             string action = advance >= 0 ? "进入下一关"
+                : GameSession.InChapterRun ? "回到潮汐大厅"
                 : GameSession.FromJellyRun ? "回到果冻潮池" : "回到潮汐洞穴";
             yield return WaterFx.Instance.ShowClearCard(title, (index + 1).ToString("00") + "  " + current.Name, stats, action);
 
@@ -988,13 +1220,24 @@ namespace WaterTurn
             }
             else
             {
-                GameSession.EndRun();
+                if (GameSession.InChapterRun)
+                {
+                    GameSession.ReturnChapter = GameSession.ChapterRunChapter;
+                    GameSession.EndChapterRun();
+                }
+                else GameSession.EndRun();
                 WaterFx.GoToHub(index);
             }
         }
 
         void SetHeader()
         {
+            if (hubMode)
+            {
+                hud.headline.text = string.IsNullOrEmpty(hubHeadline) ? "潮汐大厅" : hubHeadline;
+                hud.instructions.text = hubHint;
+                return;
+            }
             hud.headline.text = index >= Campaign.VisibleLevels
                 ? "EX  " + current.Name
                 : (index + 1).ToString("00") + "  " + current.Name;
@@ -1004,6 +1247,8 @@ namespace WaterTurn
         void Play(Move move)
         {
             if (won || busy || dying || position == null) return;
+            // 静水大厅：转动没有意义（水一格都不会动），直接忽略，免得把地图转歪。
+            if (StillWaterRoom && (move == Move.Turn || move == Move.TurnLeft)) return;
             var portalPaths = current.HasPortal ? new List<PortalTransit>[position.Water.Length] : null;
             Position result = Puzzle.Apply(current, position, move, out Block block, portalPaths, out var boxTransit);
             var boxMotion = boxTransit.HasValue ? new BoxPortalMotion(boxTransit.Value) : null;
@@ -1055,6 +1300,20 @@ namespace WaterTurn
             yield return SlideBoard(source, result, angle, SlideDuration(mostTransits), portalPaths, boxMotion: boxMotion);
             history.Push((source, portalPaths, boxMotion));
             position = result;
+            if (hubMode)
+            {
+                busy = false;
+                Paint(position, position, position.Turn * 90f, 1);
+                Refresh();
+                int doorIndex = Array.IndexOf(hubDoorCells, position.Fish);
+                if (doorIndex >= 0)
+                {
+                    hud.status.text = "潮心就在旁边。按 E / Enter 共鸣。";
+                }
+                else hud.status.text = "水已落定。";
+                NotifyHubFocus();
+                yield break;
+            }
             won = Puzzle.Won(current, result);
             busy = false;
             if (won)
@@ -1318,6 +1577,19 @@ namespace WaterTurn
 
         void Refresh()
         {
+            if (hubMode)
+            {
+                hud.readout.text = "步数 " + history.Count;
+                hud.mechanism.text = hubMechanism;
+                undo.interactable = history.Count > 0;
+                next.gameObject.SetActive(false);
+                for (int i = 0; i < levels.Count; i++)
+                {
+                    levels[i].interactable = false;
+                    levels[i].gameObject.SetActive(false);
+                }
+                return;
+            }
             string gateState = current.Sensor < 0 && current.Plates.Length == 0 && !current.HasLatch
                 ? "" : "   ·   " + (current.HasInvertedGate ? "逆闸" : "闸门") + (position.Gate ? "开" : "关");
             string pearlState = current.Pearl < 0 ? "" : "   ·   珍珠 " + (position.Pearl ? "1 / 1" : "0 / 1");
@@ -1346,6 +1618,8 @@ namespace WaterTurn
 
         void ToggleSidePanel()
         {
+            // 静水大厅是整屏地图，面板收起来了就不再让 Tab 把它拉回来。
+            if (StillWaterRoom) return;
             ShowSidePanel(panelHidden);
         }
 
@@ -1433,6 +1707,11 @@ namespace WaterTurn
         void Restart()
         {
             if (dying) return;
+            if (hubMode)
+            {
+                Load();
+                return;
+            }
             if (LevelManager.Instance == null)
             {
                 if (!busy) Load();
@@ -1443,6 +1722,11 @@ namespace WaterTurn
         void ReturnToHub()
         {
             if (dying) return;
+            if (hubMode)
+            {
+                HubExitRequested?.Invoke();
+                return;
+            }
             WaterFx.GoToHub(index);
         }
 

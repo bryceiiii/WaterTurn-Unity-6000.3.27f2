@@ -49,9 +49,21 @@ namespace WaterTurn
         /// </summary>
         public static int ReturnLevel = -1;
 
+        /// <summary>
+        /// Chapter whose pearl launched the current level chain. The hub reads
+        /// this once on return and places the fish by that chapter's door.
+        /// </summary>
+        public static int ReturnChapter = -1;
+
+        public static bool InChapterRun { get; private set; }
+        public static int ChapterRunChapter { get; private set; } = -1;
+
         public static void EnterHub(int fromLevel = -1)
         {
             ReturnLevel = fromLevel;
+            if (InChapterRun && fromLevel >= 0)
+                ReturnChapter = Mathf.Clamp(fromLevel / 4, 0, 4);
+            EndChapterRun();
             if (FromJellyRun)
             {
                 FromJellyRun = false;
@@ -65,6 +77,36 @@ namespace WaterTurn
             ChainChapter = -1;
             ChainLevel = -1;
             SceneManager.LoadScene(HubScene);
+        }
+
+        public static int ConsumeReturnChapter()
+        {
+            int chapter = ReturnChapter;
+            ReturnChapter = -1;
+            return chapter;
+        }
+
+        public static int BeginChapterRun(int chapter)
+        {
+            chapter = Mathf.Clamp(chapter, 0, 4);
+            InChapterRun = true;
+            ChapterRunChapter = chapter;
+            ReturnChapter = chapter;
+            return HubProgress.ChapterStartLevel(chapter);
+        }
+
+        public static int NextChapterLevel(int level)
+        {
+            if (!InChapterRun || ChapterRunChapter < 0) return -1;
+            int first = ChapterRunChapter * 4;
+            int last = Mathf.Min(first + 3, Campaign.VisibleLevels - 1);
+            return level >= first && level < last ? level + 1 : -1;
+        }
+
+        public static void EndChapterRun()
+        {
+            InChapterRun = false;
+            ChapterRunChapter = -1;
         }
 
         // ------------------------------------------------------- jelly run chain

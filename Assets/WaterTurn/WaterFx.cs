@@ -349,6 +349,9 @@ namespace WaterTurn
         public static IEnumerator Close(float seconds = IrisSeconds) =>
             Instance.IrisCloseRoutine(seconds);
 
+        public static IEnumerator Open(float seconds = IrisSeconds) =>
+            Instance.IrisOpenRoutine(seconds);
+
         /// <summary>True when a scene change is currently in flight.</summary>
         public static bool Busy => instance != null && instance.transitioning;
 

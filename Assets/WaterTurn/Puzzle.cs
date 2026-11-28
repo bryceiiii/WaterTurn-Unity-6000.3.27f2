@@ -75,6 +75,12 @@ namespace WaterTurn
         /// <summary>鱼一次能连穿几格薄膜；上限只是防止环状盘面死循环。</summary>
         public readonly int MembraneLimit;
 
+        /// <summary>
+        /// 泉眼 'o' 的格数。整片水面都是泉眼时（中央大厅的静水湖），水格
+        /// 不需要画石沿，也不需要允许转房间——那是「湖」，不是「房间」。
+        /// </summary>
+        public readonly int SpringCount;
+
         public bool HasPortal => Portal.Any(partner => partner >= 0);
         public bool HasLatch => Latch >= 0;
 
@@ -95,6 +101,7 @@ namespace WaterTurn
             Pearl = Tiles.IndexOf('K');
             HasMembrane = Tiles.IndexOf('M') >= 0;
             HasSpring = Tiles.IndexOf('o') >= 0;
+            SpringCount = Tiles.Count(c => c == 'o');
             HasInvertedGate = Tiles.IndexOf('d') >= 0;
             MembraneLimit = Width * Height;
 
