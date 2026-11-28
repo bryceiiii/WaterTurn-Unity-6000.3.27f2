@@ -389,6 +389,34 @@ namespace WaterTurn
             return arrow >= 0 && arrow != direction;
         }
 
+        // The outlet's first cell is full. Follow its row across the slope to the
+        // nearest free cell on either side, stopping at barriers and portal mouths.
+        static int PortalOverflow(Level level, Position p, HashSet<int> wet, int outlet,
+            int direction, bool gate, bool carriesFish)
+        {
+            int clockwise = (direction + 1) % 4;
+            int counterclockwise = (direction + 3) % 4;
+            int clockwiseCell = outlet, counterclockwiseCell = outlet;
+            while (clockwiseCell >= 0 || counterclockwiseCell >= 0)
+            {
+                clockwiseCell = PortalSideStep(level, p, clockwiseCell, clockwise, gate, carriesFish);
+                counterclockwiseCell = PortalSideStep(level, p, counterclockwiseCell, counterclockwise, gate, carriesFish);
+                if (clockwiseCell >= 0 && !wet.Contains(clockwiseCell)) return clockwiseCell;
+                if (counterclockwiseCell >= 0 && !wet.Contains(counterclockwiseCell)) return counterclockwiseCell;
+            }
+            return -1;
+        }
+
+        static int PortalSideStep(Level level, Position p, int from, int direction, bool gate, bool carriesFish)
+        {
+            if (from < 0) return -1;
+            int next = Step(level, from, direction);
+            if (!Free(level, next, gate) || p.HasBox(next) || level.Portal[next] >= 0
+                || ArrowBlocks(level, next, direction) || (carriesFish && level.Tiles[next] == 'G'))
+                return -1;
+            return next;
+        }
+
         static Position Fall(Level level, Position p, out Block block, List<PortalTransit>[] portalPaths = null)
         {
             block = Block.None;
@@ -431,7 +459,12 @@ namespace WaterTurn
                             // 门被箱子塞住（这一头或那一头）就不再送水。
                             if (p.HasBox(next) || p.HasBox(far)) break;
                             int outlet = Step(level, far, direction);
-                            if (!Free(level, outlet, gate) || wet.Contains(outlet) || p.HasBox(outlet)) break;
+                            if (!Free(level, outlet, gate) || p.HasBox(outlet)) break;
+                            if (wet.Contains(outlet))
+                            {
+                                outlet = PortalOverflow(level, p, wet, outlet, direction, gate, i == p.Rider);
+                                if (outlet < 0) break;
+                            }
                             if (portalPaths != null)
                                 (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(next, far));
                             cell = outlet;

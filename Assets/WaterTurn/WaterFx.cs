@@ -16,10 +16,9 @@ namespace WaterTurn
     ///   third of the way down the screen),
     /// · the death blast (cold flash + shock ring + diamond-grid dissolve + pixel
     ///   debris), and
-    /// · the clear card (teal cloud frame, backdrop darkened and softly blurred).
+    /// · the pixel-framed clear card over a darkened, softly blurred backdrop.
     ///
-    /// Everything is a runtime Mesh or a generated sprite: no prefab, no extra
-    /// art, no post-processing volume.
+    /// The canvas is built at runtime, with no prefab or post-processing volume.
     /// </summary>
     [DefaultExecutionOrder(-500)]
     public sealed class WaterFx : MonoBehaviour
@@ -64,10 +63,10 @@ namespace WaterTurn
         Texture2D blurTexture;
         RectTransform cardRoot;
         CanvasGroup cardGroup;
-        Text cardTitle, cardSubtitle;
-        readonly List<Text> cardLines = new List<Text>();
+        Text cardTitle, cardSubtitle, cardAction;
+        readonly (CanvasGroup group, Text label, Text value)[] cardRows =
+            new (CanvasGroup group, Text label, Text value)[3];
         bool confirmed;
-        Button cardButton;
 
         bool transitioning;
         bool pendingOpen;
@@ -210,77 +209,77 @@ namespace WaterTurn
             cardRoot = NewLayer("ClearCard");
             cardRoot.anchorMin = cardRoot.anchorMax = new Vector2(.5f, .5f);
             cardRoot.pivot = new Vector2(.5f, .5f);
-            cardRoot.sizeDelta = new Vector2(560, 380);
+            var frameSize = new Vector2(556, 376);
+            cardRoot.sizeDelta = frameSize;
             cardRoot.anchoredPosition = Vector2.zero;
             cardGroup = cardRoot.gameObject.AddComponent<CanvasGroup>();
             cardGroup.alpha = 0f;
             cardGroup.blocksRaycasts = false;
 
-            var cloudGo = new GameObject("Cloud", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            var cloud = (RectTransform)cloudGo.transform;
-            cloud.SetParent(cardRoot, false);
-            cloud.anchorMin = cloud.anchorMax = new Vector2(.5f, .5f);
-            cloud.pivot = new Vector2(.5f, .5f);
-            cloud.sizeDelta = new Vector2(560, 380);
-            var cloudImage = cloudGo.GetComponent<Image>();
-            cloudImage.sprite = MakeCloudSprite(560, 380, new Color32(118, 226, 232, 255),
-                new Color32(32, 96, 104, 255));
-            cloudImage.raycastTarget = true;
-
-            var panelGo = new GameObject("Panel", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
-            var panelRect = (RectTransform)panelGo.transform;
-            panelRect.SetParent(cardRoot, false);
-            panelRect.anchorMin = panelRect.anchorMax = new Vector2(.5f, .5f);
-            panelRect.pivot = new Vector2(.5f, .5f);
-            panelRect.sizeDelta = new Vector2(500, 320);
-            panelRect.anchoredPosition = Vector2.zero;
-            var panel = panelGo.GetComponent<Image>();
-            panel.color = new Color32(18, 30, 35, 246);
-            panel.sprite = MakeRoundedSprite();
-            panel.type = Image.Type.Sliced;
-            panel.raycastTarget = true;
+            var frame = Resources.Load<Sprite>("Art/ClearCard/panel");
+            CardImage("Shadow", new Vector2(4, -9), frameSize, new Color32(3, 14, 23, 125), frame);
+            CardImage("Frame", Vector2.zero, frameSize, Color.white, frame).raycastTarget = true;
+            CardImage("Stat Inlay", new Vector2(0, -6), new Vector2(468, 139), Color.white,
+                Resources.Load<Sprite>("Art/ClearCard/inlay"));
 
             var font = Font.CreateDynamicFontFromOSFont(
                 new[] {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial"}, 28);
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
-            cardTitle = NewText(cardRoot, "Title", "", 34, new Color32(240, 253, 252, 255),
-                new Vector2(0, 112), new Vector2(460, 52), TextAnchor.MiddleCenter, FontStyle.Bold, font);
-            cardSubtitle = NewText(cardRoot, "Subtitle", "", 16, new Color32(118, 226, 232, 255),
-                new Vector2(0, 78), new Vector2(460, 26), TextAnchor.MiddleCenter, FontStyle.Bold, font);
+            var accent = new Color32(133, 225, 228, 255);
+            cardTitle = NewText(cardRoot, "Title", "", 36, new Color32(242, 251, 251, 255),
+                new Vector2(0, 136), new Vector2(534, 49), TextAnchor.MiddleCenter, FontStyle.Bold, font);
+            cardSubtitle = NewText(cardRoot, "Subtitle", "", 17, accent,
+                new Vector2(0, 96), new Vector2(534, 27), TextAnchor.MiddleCenter, FontStyle.Bold, font);
 
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < cardRows.Length; i++)
             {
-                var line = NewText(cardRoot, "Stat " + i, "", 18, new Color32(214, 238, 235, 255),
-                    new Vector2(-10, 30 - i * 44), new Vector2(400, 30), TextAnchor.MiddleLeft,
-                    FontStyle.Normal, font);
-                cardLines.Add(line);
+                float y = 39 - i * 46;
+                if (i > 0)
+                    CardImage("Divider " + i, new Vector2(0, y + 24), new Vector2(426, 1),
+                        new Color32(50, 75, 88, 255));
+
+                var row = new GameObject("Stat " + i, typeof(RectTransform), typeof(CanvasGroup));
+                var rowRect = (RectTransform)row.transform;
+                rowRect.SetParent(cardRoot, false);
+                rowRect.anchoredPosition = new Vector2(0, y);
+                var label = NewText(rowRect, "Label", "", 17, new Color32(171, 195, 203, 255),
+                    new Vector2(-135, 0), new Vector2(150, 44), TextAnchor.MiddleLeft, FontStyle.Normal, font);
+                var value = NewText(rowRect, "Value", "", 18, i == cardRows.Length - 1
+                        ? accent : new Color32(234, 247, 248, 255),
+                    new Vector2(75, 0), new Vector2(270, 44), TextAnchor.MiddleRight, FontStyle.Bold, font);
+                cardRows[i] = (row.GetComponent<CanvasGroup>(), label, value);
             }
 
-            var buttonGo = new GameObject("Continue", typeof(RectTransform), typeof(CanvasRenderer),
-                typeof(Image), typeof(Button));
-            var buttonRect = (RectTransform)buttonGo.transform;
-            buttonRect.SetParent(cardRoot, false);
-            buttonRect.anchorMin = buttonRect.anchorMax = new Vector2(.5f, .5f);
-            buttonRect.pivot = new Vector2(.5f, .5f);
-            buttonRect.sizeDelta = new Vector2(250, 48);
-            buttonRect.anchoredPosition = new Vector2(0, -118);
-            var buttonImage = buttonGo.GetComponent<Image>();
-            buttonImage.sprite = MakeRoundedSprite();
-            buttonImage.type = Image.Type.Sliced;
-            buttonImage.color = new Color32(118, 226, 232, 255);
+            var buttonImage = CardImage("Continue", new Vector2(0, -119), new Vector2(264, 47), Color.white,
+                Resources.Load<Sprite>("Art/ClearCard/continue"));
             buttonImage.raycastTarget = true;
-            cardButton = buttonGo.GetComponent<Button>();
-            cardButton.targetGraphic = buttonImage;
-            cardButton.onClick.AddListener(() => confirmed = true);
-            NewText(buttonRect, "Label", "回到潮汐洞穴  ↵", 17, new Color32(14, 34, 38, 255),
-                Vector2.zero, new Vector2(230, 40), TextAnchor.MiddleCenter, FontStyle.Bold, font);
+            var button = buttonImage.gameObject.AddComponent<Button>();
+            button.targetGraphic = buttonImage;
+            button.onClick.AddListener(() => confirmed = true);
+            cardAction = NewText(buttonImage.rectTransform, "Label", "", 17, new Color32(16, 43, 55, 255),
+                new Vector2(0, 1), new Vector2(230, 40), TextAnchor.MiddleCenter, FontStyle.Bold, font);
 
-            NewText(cardRoot, "Hint", "Enter / 空格 / 点击继续", 12,
-                new Color32(150, 190, 190, 220), new Vector2(0, -152), new Vector2(300, 20),
+            NewText(cardRoot, "Hint", "Enter / 空格 / 点击继续", 13,
+                new Color32(164, 190, 200, 255), new Vector2(0, -163), new Vector2(300, 23),
                 TextAnchor.MiddleCenter, FontStyle.Normal, font);
 
             cardRoot.gameObject.SetActive(false);
+        }
+
+        Image CardImage(string name, Vector2 position, Vector2 size, Color color, Sprite sprite = null)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+            var rect = (RectTransform)go.transform;
+            rect.SetParent(cardRoot, false);
+            rect.sizeDelta = size;
+            rect.anchoredPosition = position;
+            var image = go.GetComponent<Image>();
+            image.color = color;
+            image.sprite = sprite;
+            image.type = sprite == null ? Image.Type.Simple : Image.Type.Sliced;
+            image.raycastTarget = false;
+            return image;
         }
 
         static Text NewText(Transform parent, string name, string value, int size, Color color,
@@ -587,11 +586,11 @@ namespace WaterTurn
         // ----------------------------------------------------------- clear card
 
         /// <summary>
-        /// Dims and softens the finished level, then pops the teal cloud card and
+        /// Dims and softens the finished level, then pops the pixel-framed clear card and
         /// fades the result lines in one at a time. Returns once the player
         /// confirms (button, Enter/Space/Esc or a click).
         /// </summary>
-        public IEnumerator ShowClearCard(string title, string subtitle, IList<string> lines, float confirmTimeout)
+        public IEnumerator ShowClearCard(string title, string subtitle, IList<(string label, string value)> stats, string action, float confirmTimeout)
         {
             yield return CaptureBackdrop();
 
@@ -599,14 +598,15 @@ namespace WaterTurn
             cardRoot.SetAsLastSibling();
             cardTitle.text = title;
             cardSubtitle.text = subtitle;
-            for (int i = 0; i < cardLines.Count; i++)
+            cardAction.text = action + "  ↵";
+            for (int i = 0; i < cardRows.Length; i++)
             {
-                bool used = lines != null && i < lines.Count;
-                cardLines[i].gameObject.SetActive(used);
-                cardLines[i].text = used ? lines[i] : "";
-                var color = cardLines[i].color;
-                color.a = 0f;
-                cardLines[i].color = color;
+                var row = cardRows[i];
+                bool used = i < stats.Count;
+                row.group.gameObject.SetActive(used);
+                if (!used) continue;
+                (row.label.text, row.value.text) = stats[i];
+                row.group.alpha = 0f;
             }
 
             confirmed = false;
@@ -632,16 +632,14 @@ namespace WaterTurn
             if (dimmer != null) dimmer.color = new Color(.03f, .07f, .08f, .58f);
             if (blurImage != null) blurImage.color = new Color(1f, 1f, 1f, .85f);
 
-            for (int i = 0; i < cardLines.Count; i++)
+            for (int i = 0; i < stats.Count && i < cardRows.Length; i++)
             {
-                if (!cardLines[i].gameObject.activeSelf) continue;
+                var group = cardRows[i].group;
                 float lineT = 0f;
                 while (lineT < .16f)
                 {
                     lineT += Dt;
-                    var color = cardLines[i].color;
-                    color.a = Mathf.Clamp01(lineT / .16f);
-                    cardLines[i].color = color;
+                    group.alpha = Mathf.Clamp01(lineT / .16f);
                     yield return null;
                 }
                 yield return new WaitForSecondsRealtime(.04f);
@@ -766,99 +764,6 @@ namespace WaterTurn
             texture.SetPixels32(pixels);
             texture.Apply();
             return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(.5f, .5f), 100f);
-        }
-
-        static Sprite MakeRoundedSprite()
-        {
-            const int size = 64;
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
-            var colors = new Color32[size * size];
-            for (int y = 0; y < size; y++)
-            for (int x = 0; x < size; x++)
-            {
-                float cornerX = Mathf.Max(0, Mathf.Abs(x - 31.5f) - 24);
-                float cornerY = Mathf.Max(0, Mathf.Abs(y - 31.5f) - 24);
-                if (cornerX * cornerX + cornerY * cornerY < 59)
-                    colors[y * size + x] = new Color32(255, 255, 255, 255);
-            }
-            texture.SetPixels32(colors);
-            texture.Apply();
-            return Sprite.Create(texture, new Rect(0, 0, size, size), new Vector2(.5f, .5f), 100f, 0,
-                SpriteMeshType.FullRect, new Vector4(9, 9, 9, 9));
-        }
-
-        /// <summary>
-        /// A rounded rectangle with a scalloped "cloud" edge: bumps are stamped
-        /// along the perimeter, then the rim is inked one pixel wide.
-        /// </summary>
-        static Sprite MakeCloudSprite(int width, int height, Color32 body, Color32 rim)
-        {
-            var inside = new bool[width * height];
-            const int inset = 22, rounding = 34, bump = 17, step = 29;
-
-            for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++)
-            {
-                float dx = Mathf.Max(0, Mathf.Abs(x - (width - 1) * .5f) - (width * .5f - inset - rounding));
-                float dy = Mathf.Max(0, Mathf.Abs(y - (height - 1) * .5f) - (height * .5f - inset - rounding));
-                if (dx * dx + dy * dy <= rounding * rounding &&
-                    x >= inset && x < width - inset && y >= inset && y < height - inset)
-                    inside[y * width + x] = true;
-            }
-
-            var centers = new List<Vector2Int>();
-            for (int x = inset + rounding; x <= width - inset - rounding; x += step)
-            {
-                centers.Add(new Vector2Int(x, inset));
-                centers.Add(new Vector2Int(x, height - 1 - inset));
-            }
-            for (int y = inset + rounding; y <= height - inset - rounding; y += step)
-            {
-                centers.Add(new Vector2Int(inset, y));
-                centers.Add(new Vector2Int(width - 1 - inset, y));
-            }
-            int corner = inset + rounding / 2;
-            centers.Add(new Vector2Int(corner, corner));
-            centers.Add(new Vector2Int(width - 1 - corner, corner));
-            centers.Add(new Vector2Int(corner, height - 1 - corner));
-            centers.Add(new Vector2Int(width - 1 - corner, height - 1 - corner));
-
-            foreach (var center in centers)
-            for (int y = center.y - bump; y <= center.y + bump; y++)
-            for (int x = center.x - bump; x <= center.x + bump; x++)
-            {
-                if (x < 0 || x >= width || y < 0 || y >= height) continue;
-                int dx = x - center.x, dy = y - center.y;
-                if (dx * dx + dy * dy <= bump * bump) inside[y * width + x] = true;
-            }
-
-            var edge = new bool[width * height];
-            for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++)
-            {
-                if (!inside[y * width + x]) continue;
-                bool rimPixel = x == 0 || y == 0 || x == width - 1 || y == height - 1;
-                if (rimPixel || !inside[y * width + x - 1] || !inside[y * width + x + 1] ||
-                    !inside[(y - 1) * width + x] || !inside[(y + 1) * width + x])
-                    edge[y * width + x] = true;
-            }
-
-            var pixels = new Color32[width * height];
-            for (int y = 0; y < height; y++)
-            for (int x = 0; x < width; x++)
-            {
-                int index = y * width + x;
-                if (edge[index]) pixels[index] = rim;
-                else if (inside[index]) pixels[index] = body;
-                else pixels[index] = new Color32(0, 0, 0, 0);
-            }
-
-            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
-            texture.wrapMode = TextureWrapMode.Clamp;
-            texture.filterMode = FilterMode.Bilinear;
-            texture.SetPixels32(pixels);
-            texture.Apply();
-            return Sprite.Create(texture, new Rect(0, 0, width, height), new Vector2(.5f, .5f), 100f);
         }
 
         sealed class Debris

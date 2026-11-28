@@ -973,22 +973,24 @@ namespace WaterTurn
             string title = index >= Campaign.VisibleLevels ? "隐藏关完成"
                 : index == Campaign.VisibleLevels - 1 ? "全部通关"
                 : advance < 0 ? "章节完成" : "过关";
-            var lines = new List<string>
+            var stats = new (string label, string value)[]
             {
-                "步数   " + history.Count,
+                ("步数", history.Count.ToString()),
                 current.Sensor >= 0 || current.Plates.Length > 0 || current.HasLatch
-                    ? (current.HasInvertedGate ? "逆闸   " : "闸门   ") + (position.Gate ? "已开" : "未开")
-                    : "水路   已接通",
-                current.Pearl >= 0 ? "珍珠   " + (position.Pearl ? "1 / 1" : "0 / 1") : "评价   从容通过",
+                    ? (current.HasInvertedGate ? "逆闸" : "闸门", position.Gate ? "已开" : "未开")
+                    : ("水路", "已接通"),
+                current.Pearl >= 0 ? ("珍珠", position.Pearl ? "1 / 1" : "0 / 1") : ("评价", "从容通过"),
             };
             if (index < Campaign.VisibleLevels)
             {
                 int positionInChapter = index % Campaign.LevelsPerChapter + 1;
-                lines[2] = $"本章   {positionInChapter} / {Campaign.LevelsPerChapter}   ·   " +
-                           (advance >= 0 ? $"下一关 {advance + 1:00}" : "章节完成");
+                stats[2] = ("本章", $"{positionInChapter} / {Campaign.LevelsPerChapter}   ·   " +
+                                     (advance >= 0 ? $"下一关 {advance + 1:00}" : "章节完成"));
             }
+            string action = advance >= 0 ? "进入下一关"
+                : GameSession.FromJellyRun ? "回到果冻潮池" : "回到潮汐洞穴";
             yield return WaterFx.Instance.ShowClearCard(title, (index + 1).ToString("00") + "  " + current.Name,
-                lines, advance >= 0 ? 1.8f : 15f);
+                stats, action, advance >= 0 ? 1.8f : 15f);
 
             if (advance >= 0)
             {
@@ -1191,8 +1193,9 @@ namespace WaterTurn
         void AnimateTimedSensor()
         {
             if (timedSensorButton == null) return;
+            float response = !authoredSensorButton && timedSensorTarget > timedSensorDepth ? .035f : .085f;
             timedSensorDepth = Mathf.SmoothDamp(timedSensorDepth, timedSensorTarget, ref timedSensorVelocity,
-                .085f, Mathf.Infinity, Time.unscaledDeltaTime);
+                response, Mathf.Infinity, Time.unscaledDeltaTime);
             var rect = timedSensorButton.rectTransform;
             rect.anchoredPosition = timedSensorCenter - timedSensorDown * (cell * .12f * (1f - timedSensorDepth));
             rect.localScale = Vector3.one * Mathf.Lerp(1f, .88f, timedSensorDepth);
@@ -1235,7 +1238,8 @@ namespace WaterTurn
                 var location = path == null
                     ? Vector2.Lerp(Point(source.Water[i]), Point(target.Water[i]), fraction)
                     : PortalPosition(source.Water[i], target.Water[i], path, progress, out scale, showFlash: true);
-                if (paintTimedSensor && (source.Water[i] == buttonCell || target.Water[i] == buttonCell))
+                // A timed button also reacts to water that slides across the cell without stopping.
+                if (paintTimedSensor && (!authoredSensorButton || source.Water[i] == buttonCell || target.Water[i] == buttonCell))
                 {
                     float distance = Vector2.Distance(location, timedSensorCenter);
                     float contact = 1f - Mathf.SmoothStep(0f, 1f, distance / (cell * .65f));

@@ -372,8 +372,8 @@ MonoBehaviour:
   crates: []
   gate: {fileID: 9600000138}
   gateFrame: {fileID: 9600000142}
-  sensor: {fileID: 9600000146}
-  timedSensorButton: {fileID: 0}
+  sensor: {fileID: 0}
+  timedSensorButton: {fileID: 9600000146}
   pearl: {fileID: 0}
 --- !u!1001 &1835304898
 PrefabInstance:
@@ -544,10 +544,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaterTurn.LevelDefinition
   levelIndex: 13
   levelName: "借水开闸"
-  hint: "出口在闸门后。让不载鱼的水沿左边落到按钮上，再换到能进入右侧水道的水块。"
+  hint: "水压住按钮时，闸门尖刺才会收起。留一格水压住按钮，再换乘能进入右侧水道的水块。"
   rows:
   - '########'
-  - '#.S..#E#'
+  - '#.s..#E#'
   - '#.#..#.#'
   - '#~#..#.#'
   - '#~.#~D.#'
