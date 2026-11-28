@@ -16,6 +16,7 @@ namespace WaterTurn
         public const string HiddenClearedKey = "WaterTurn.HiddenCleared.v1";
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
         public const string JellyRunClearedKey = "WaterTurn.JellyRun.Cleared.v1";
+        const string KnowledgeKey = "WaterTurn.ChapterKnowledge.v2";
 
         /// <summary>Last level requested, for anything that needs to log or resume it.</summary>
         public static int StartLevel = -1;
@@ -27,6 +28,17 @@ namespace WaterTurn
         public static int LastCompletedLevel = -1;
 
         public static int LevelsCleared => PlayerPrefs.GetInt(ProgressKey, 0);
+
+        public static bool HasChapterKnowledge(int chapter) =>
+            chapter >= Campaign.VisibleLevels / Campaign.LevelsPerChapter ||
+            LevelsCleared > chapter * Campaign.LevelsPerChapter ||
+            (PlayerPrefs.GetInt(KnowledgeKey, 0) & (1 << chapter)) != 0;
+
+        public static void RecordChapterKnowledge(int chapter)
+        {
+            PlayerPrefs.SetInt(KnowledgeKey, PlayerPrefs.GetInt(KnowledgeKey, 0) | (1 << chapter));
+            PlayerPrefs.Save();
+        }
 
         public static bool HiddenUnlocked =>
             PlayerPrefs.GetInt(HiddenUnlockedKey, 0) == 1 || LevelsCleared >= 1;
@@ -171,14 +183,13 @@ namespace WaterTurn
             PlayerPrefs.Save();
         }
 
-        /// <summary>Next level in the current chapter, or -1 if the chain is done.</summary>
-        public static int NextRunLevel(int level)
+        /// <summary>Continue within the current chapter, or return to the map at its end.</summary>
+        public static int NextLevelAfterClear(int level)
         {
-            if (!InJellyRunChain || ChainChapter < 0) return -1;
-            int first = ChainChapter * 4;
-            if (level < first || level > first + 3) return -1;
-            if (level >= Campaign.VisibleLevels - 1) return -1;
-            if (level % 4 == 3) return -1;
+            if (level < 0 || level >= Campaign.VisibleLevels - 1) return -1;
+            int chapter = Campaign.Chapter(level);
+            if (InJellyRunChain && chapter != ChainChapter) return -1;
+            if (Campaign.Chapter(level + 1) != chapter) return -1;
             return level + 1;
         }
 

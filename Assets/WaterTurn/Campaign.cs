@@ -4,9 +4,10 @@ namespace WaterTurn
     {
         /// <summary>The twenty numbered chambers. The extra level after them is the hub's secret.</summary>
         public const int VisibleLevels = 20;
+        public const int LevelsPerChapter = 4;
 
-        public static readonly string[] Chapters = {"01 / 换乘","02 / 塞与阀","03 / 隔栅","04 / 开闸","05 / 回潮","EX / 回声"};
-        public static int Chapter(int level) => level >= VisibleLevels ? 5 : level < 5 ? 0 : level < 9 ? 1 : level < 13 ? 2 : level < 17 ? 3 : 4;
+        public static readonly string[] Chapters = {"01 / 引水", "02 / 识阀", "03 / 换乘", "04 / 控闸", "05 / 推演", "EX / 回声"};
+        public static int Chapter(int level) => level >= VisibleLevels ? 5 : level / LevelsPerChapter;
 
         public static readonly Level[] Levels =
         {
