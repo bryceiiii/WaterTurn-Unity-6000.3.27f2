@@ -17,12 +17,18 @@ namespace WaterTurn
     /// </summary>
     public sealed class WaterGame : MonoBehaviour
     {
+<<<<<<< Updated upstream
+=======
+<<<<<<< HEAD
+=======
+>>>>>>> Stashed changes
         public bool hubMode;
         public event System.Action<int> HubFocusChanged;
         public event System.Action<int> HubInteractionRequested;
         public event System.Action HubExitRequested;
 
         const string Progress = "WaterTurn.ChapterProgress.v1";
+>>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
         static readonly Color Slate = new Color32(39, 59, 69, 255);
         static readonly Color Teal = new Color32(120, 239, 234, 255);
         static readonly Color Amber = new Color32(255, 193, 124, 255);
@@ -211,7 +217,7 @@ namespace WaterTurn
                 return;
             }
 
-            unlocked = Mathf.Clamp(PlayerPrefs.GetInt(Progress, 0), 0, Campaign.VisibleLevels - 1);
+            unlocked = Mathf.Min(GameSession.LevelsCleared, Campaign.VisibleLevels - 1);
             var font = Font.CreateDynamicFontFromOSFont(
                 new[] {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial"}, 28);
             if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
@@ -1325,6 +1331,15 @@ namespace WaterTurn
             if (won)
             {
                 GameSession.LastCompletedLevel = index;
+<<<<<<< Updated upstream
+=======
+<<<<<<< HEAD
+                GameSession.RecordRunLevelCleared(index);
+                GameSession.RecordCampaignLevelCleared(index);
+                unlocked = Mathf.Min(GameSession.LevelsCleared, Campaign.VisibleLevels - 1);
+=======
+>>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
+>>>>>>> Stashed changes
                 if (index == 0)
                 {
                     PlayerPrefs.SetInt(GameSession.HiddenUnlockedKey, 1);
@@ -1355,12 +1370,6 @@ namespace WaterTurn
                     result.Fish == current.Exit ? "先收集珍珠，出口才会开启。" :
                     boxMotion != null ? "箱子已穿过传送门，留意另一端的水路。" :
                     !SameBoxes(source, result) ? "箱子已移位，留意新的水路。" : "水已落定。";
-            if (won && index == unlocked && index < Campaign.VisibleLevels)
-            {
-                unlocked = Mathf.Min(index + 1, Campaign.VisibleLevels - 1);
-                PlayerPrefs.SetInt(Progress, index + 1);
-                PlayerPrefs.Save();
-            }
             Paint(result, result, result.Turn * 90f, 1);
             Refresh();
         }

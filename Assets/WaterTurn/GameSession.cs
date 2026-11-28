@@ -11,6 +11,8 @@ namespace WaterTurn
     {
         public const string HubScene = "WaterTurnHub";
         public const string ProgressKey = "WaterTurn.ChapterProgress.v1";
+        const string PalaceProgressKey = "WaterTurn.PalaceProgress.v1";
+        static bool inPalaceRun;
         public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
         public const string HiddenClearedKey = "WaterTurn.HiddenCleared.v1";
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
@@ -25,7 +27,27 @@ namespace WaterTurn
         /// </summary>
         public static int LastCompletedLevel = -1;
 
-        public static int LevelsCleared => PlayerPrefs.GetInt(ProgressKey, 0);
+        public static int LevelsCleared => Mathf.Clamp(PlayerPrefs.GetInt(ProgressKey, 0), 0, Campaign.VisibleLevels);
+
+        public static int PalaceLevelsCleared =>
+            Mathf.Clamp(PlayerPrefs.GetInt(PalaceProgressKey, 0), 0, Campaign.VisibleLevels);
+
+        public static int CurrentPalace => PalaceForProgress(PalaceLevelsCleared);
+
+        public static void BeginPalaceRun(int level)
+        {
+            inPalaceRun = level >= 0 && level < Campaign.VisibleLevels && level == PalaceLevelsCleared;
+        }
+
+        public static int PalaceForProgress(int cleared) => cleared >= Campaign.VisibleLevels
+            ? -1 : Campaign.Chapter(Mathf.Max(0, cleared));
+
+        public static void RecordCampaignLevelCleared(int level)
+        {
+            if (FromJellyRun || level < 0 || level >= Campaign.VisibleLevels) return;
+            if (level == LevelsCleared) PlayerPrefs.SetInt(ProgressKey, level + 1);
+            if (inPalaceRun && level == PalaceLevelsCleared) PlayerPrefs.SetInt(PalaceProgressKey, level + 1);
+        }
 
         public static bool HasChapterKnowledge(int chapter) =>
             chapter >= Campaign.VisibleLevels / Campaign.LevelsPerChapter ||
@@ -70,6 +92,7 @@ namespace WaterTurn
 
         public static void EnterHub(int fromLevel = -1)
         {
+            inPalaceRun = false;
             ReturnLevel = fromLevel;
             if (InChapterRun && fromLevel >= 0)
                 ReturnChapter = Mathf.Clamp(fromLevel / 4, 0, 4);
@@ -79,9 +102,25 @@ namespace WaterTurn
 
         public static int ConsumeReturnChapter()
         {
+<<<<<<< Updated upstream
             int chapter = ReturnChapter;
             ReturnChapter = -1;
             return chapter;
+=======
+<<<<<<< HEAD
+            inPalaceRun = false;
+            ReturnEntrance = entrance;
+            FromJellyRun = false;
+            InJellyRunChain = false;
+            ChainChapter = -1;
+            ChainLevel = -1;
+            SceneManager.LoadScene(JellyRunScene);
+=======
+            int chapter = ReturnChapter;
+            ReturnChapter = -1;
+            return chapter;
+>>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
+>>>>>>> Stashed changes
         }
 
         public static int BeginChapterRun(int chapter)

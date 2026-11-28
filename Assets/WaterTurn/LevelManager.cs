@@ -22,8 +22,8 @@ namespace WaterTurn
         public static string SceneName(int level) =>
             "Level_" + (Mathf.Clamp(level, 0, LevelCount - 1) + 1).ToString("00");
 
-        /// <summary>True while there is another numbered level to go to.</summary>
-        public bool HasNext => levelIndex + 1 < Campaign.VisibleLevels;
+        /// <summary>True while there is another level in the current chapter.</summary>
+        public bool HasNext => GameSession.NextLevelAfterClear(levelIndex) >= 0;
 
         void Awake()
         {
@@ -42,10 +42,11 @@ namespace WaterTurn
             SceneManager.LoadScene(SceneName(level));
         }
 
-        /// <summary>Next numbered level, or back to the hub after the last one.</summary>
+        /// <summary>Next level in the current chapter, or back to the map.</summary>
         public void NextLevel()
         {
-            if (HasNext) LoadLevel(levelIndex + 1);
+            int next = GameSession.NextLevelAfterClear(levelIndex);
+            if (next >= 0) LoadLevel(next);
             else ReturnToHub();
         }
 
