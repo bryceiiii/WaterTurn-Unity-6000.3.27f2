@@ -11,6 +11,8 @@ namespace WaterTurn
     {
         public const string HubScene = "WaterTurnHub";
         public const string ProgressKey = "WaterTurn.ChapterProgress.v1";
+        static bool inPalaceRun;
+        public static int PalaceLevelsCleared { get; private set; }
         public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
         public const string HiddenClearedKey = "WaterTurn.HiddenCleared.v1";
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
@@ -26,6 +28,26 @@ namespace WaterTurn
         public static int LastCompletedLevel = -1;
 
         public static int LevelsCleared => PlayerPrefs.GetInt(ProgressKey, 0);
+        public static int CurrentPalace => PalaceLevelsCleared == Campaign.VisibleLevels
+            ? -1 : Campaign.Chapter(PalaceLevelsCleared);
+
+        public static bool InPalaceRun => inPalaceRun;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        public static void RestartPalaceRoute()
+        {
+            inPalaceRun = false;
+            PalaceLevelsCleared = 0;
+        }
+
+        public static void BeginPalaceRun(int level) =>
+            inPalaceRun = level == PalaceLevelsCleared && level < Campaign.VisibleLevels;
+
+        public static void RecordPalaceClear(int level)
+        {
+            if (inPalaceRun && level == PalaceLevelsCleared && level < Campaign.VisibleLevels)
+                PalaceLevelsCleared = level + 1;
+        }
 
         public static bool HasChapterKnowledge(int chapter) =>
             chapter >= Campaign.VisibleLevels / Campaign.LevelsPerChapter ||
@@ -70,6 +92,7 @@ namespace WaterTurn
 
         public static void EnterHub(int fromLevel = -1)
         {
+            inPalaceRun = false;
             ReturnLevel = fromLevel;
             if (InChapterRun && fromLevel >= 0)
                 ReturnChapter = Mathf.Clamp(fromLevel / 4, 0, 4);
@@ -86,6 +109,7 @@ namespace WaterTurn
 
         public static int BeginChapterRun(int chapter)
         {
+            inPalaceRun = false;
             chapter = Mathf.Clamp(chapter, 0, 4);
             InChapterRun = true;
             ChapterRunChapter = chapter;
@@ -113,6 +137,7 @@ namespace WaterTurn
         public static int NextLevelAfterClear(int level)
         {
             if (level < 0 || level >= Campaign.VisibleLevels - 1) return -1;
+            if (inPalaceRun && level + 1 != PalaceLevelsCleared) return -1;
             int chapter = Campaign.Chapter(level);
             if (Campaign.Chapter(level + 1) != chapter) return -1;
             return level + 1;

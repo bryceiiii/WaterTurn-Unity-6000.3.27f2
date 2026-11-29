@@ -1325,6 +1325,7 @@ namespace WaterTurn
             if (won)
             {
                 GameSession.LastCompletedLevel = index;
+                GameSession.RecordPalaceClear(index);
                 if (index == 0)
                 {
                     PlayerPrefs.SetInt(GameSession.HiddenUnlockedKey, 1);
@@ -1615,7 +1616,8 @@ namespace WaterTurn
             next.gameObject.SetActive(false);
             for (int i = 0; i < levels.Count; i++)
             {
-                levels[i].interactable = i <= unlocked && GameSession.HasChapterKnowledge(Campaign.Chapter(i));
+                levels[i].interactable = GameSession.InPalaceRun ? i == index :
+                    i <= unlocked && GameSession.HasChapterKnowledge(Campaign.Chapter(i));
                 levels[i].targetGraphic.color = i == index ? new Color32(60, 118, 121, 255) : Slate;
             }
         }
@@ -1710,7 +1712,7 @@ namespace WaterTurn
 
         void NavigateToLevel(int target)
         {
-            if (leaving) return;
+            if (leaving || (GameSession.InPalaceRun && target != index)) return;
             if (GameSession.HasChapterKnowledge(Campaign.Chapter(target)))
                 WaterFx.GoToLevel(target);
             else
