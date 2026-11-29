@@ -18,16 +18,21 @@ namespace WaterTurn.EditorTools
 
         static readonly Vector2Int[] Cells =
         {
-            // 01-04 north-west
+            // 01-05 north-west
             new Vector2Int(5, 8), new Vector2Int(9, 8), new Vector2Int(5, 10), new Vector2Int(9, 10),
-            // 05-08 north-east
+            new Vector2Int(7, 12),
+            // 06-10 north-east
             new Vector2Int(35, 8), new Vector2Int(39, 8), new Vector2Int(35, 10), new Vector2Int(39, 10),
-            // 09-12 centre
+            new Vector2Int(37, 12),
+            // 11-15 centre
             new Vector2Int(20, 15), new Vector2Int(24, 15), new Vector2Int(20, 17), new Vector2Int(24, 17),
-            // 13-16 south-west
+            new Vector2Int(22, 19),
+            // 16-20 south-west
             new Vector2Int(5, 18), new Vector2Int(9, 18), new Vector2Int(5, 20), new Vector2Int(9, 20),
-            // 17-20 south-east
+            new Vector2Int(7, 22),
+            // 21-25 south-east
             new Vector2Int(35, 18), new Vector2Int(39, 18), new Vector2Int(35, 20), new Vector2Int(39, 20),
+            new Vector2Int(37, 22),
             // hidden
             new Vector2Int(7, 19)
         };

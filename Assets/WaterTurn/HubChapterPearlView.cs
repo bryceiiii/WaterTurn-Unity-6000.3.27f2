@@ -13,7 +13,7 @@ namespace WaterTurn
         RectTransform root;
         CanvasGroup group;
         Image glow, ring, pearl;
-        Image[] pips = new Image[4];
+        Image[] pips = new Image[Campaign.LevelsPerChapter];
         Text title, range, prompt;
         HubRoomView owner;
         int chapter = -1;
@@ -93,15 +93,16 @@ namespace WaterTurn
         {
             int cleared = HubProgress.ClearedInChapter(chapter);
             title.text = "第" + (chapter + 1) + "章 · " + Campaign.Chapters[chapter].Split('/')[1].Trim();
-            range.text = "关卡 " + (chapter * 4 + 1).ToString("00") + "–" +
-                         (chapter * 4 + 4).ToString("00") + "   ·   " + cleared + " / 4";
+            range.text = "关卡 " + (chapter * Campaign.LevelsPerChapter + 1).ToString("00") + "–" +
+                         (chapter * Campaign.LevelsPerChapter + Campaign.LevelsPerChapter).ToString("00") +
+                         "   ·   " + cleared + " / " + Campaign.LevelsPerChapter;
             for (int i = 0; i < pips.Length; i++)
             {
                 pips[i].color = i < cleared
                     ? new Color32(120, 239, 234, 255)
                     : new Color(1f, 1f, 1f, .18f);
             }
-            prompt.text = cleared >= 4 ? "E / Enter   重玩本章" : "E / Enter   继续本章";
+            prompt.text = cleared >= Campaign.LevelsPerChapter ? "E / Enter   重玩本章" : "E / Enter   继续本章";
         }
 
         void EnsureVisuals()
@@ -140,7 +141,7 @@ namespace WaterTurn
             for (int i = 0; i < pips.Length; i++)
             {
                 pips[i] = HubUi.NewImage(panel.transform, "Pip " + i,
-                    new Vector2(-48f + i * 32f, -78f), new Vector2(14f, 14f),
+                    new Vector2(-(pips.Length - 1) * 16f + i * 32f, -78f), new Vector2(14f, 14f),
                     HubArt.Circle, new Color(1f, 1f, 1f, .18f));
             }
 

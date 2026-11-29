@@ -118,7 +118,8 @@ namespace WaterTurn
                     chapter,
                     "第" + (chapter + 1) + "章 · " + RoomZones[chapter],
                     "先解开本章的机关房。到达潮心后，按 Enter 或 E 连续挑战 "
-                    + (chapter * 4 + 1).ToString("00") + "–" + (chapter * 4 + 4).ToString("00") + "。",
+                    + (chapter * Campaign.LevelsPerChapter + 1).ToString("00") + "–"
+                    + (chapter * Campaign.LevelsPerChapter + Campaign.LevelsPerChapter).ToString("00") + "。",
                     Campaign.Chapters[chapter],
                     RowsOf(level),
                     new[]
@@ -272,20 +273,20 @@ namespace WaterTurn
         {
             if (chapter < 0 || chapter >= HubRooms.Chapters.Length) return false;
             if (!PrologueDone) return chapter == 0;
-            return chapter == 0 || GameSession.LevelsCleared >= chapter * 4;
+            return chapter == 0 || GameSession.LevelsCleared >= chapter * Campaign.LevelsPerChapter;
         }
 
         public static int ClearedInChapter(int chapter)
         {
-            int first = Mathf.Clamp(chapter, 0, 4) * 4;
-            return Mathf.Clamp(GameSession.LevelsCleared - first, 0, 4);
+            int first = Mathf.Clamp(chapter, 0, 4) * Campaign.LevelsPerChapter;
+            return Mathf.Clamp(GameSession.LevelsCleared - first, 0, Campaign.LevelsPerChapter);
         }
 
         public static int ChapterStartLevel(int chapter)
         {
-            int first = Mathf.Clamp(chapter, 0, 4) * 4;
+            int first = Mathf.Clamp(chapter, 0, 4) * Campaign.LevelsPerChapter;
             int cleared = ClearedInChapter(chapter);
-            return cleared >= 4 ? first : first + cleared;
+            return cleared >= Campaign.LevelsPerChapter ? first : first + cleared;
         }
 
         public static void EnsureMigrated()
@@ -301,7 +302,7 @@ namespace WaterTurn
             int migrated = mask;
             for (int chapter = 0; chapter < HubRooms.Chapters.Length; chapter++)
             {
-                if (GameSession.LevelsCleared >= chapter * 4 + 1)
+                if (GameSession.LevelsCleared >= chapter * Campaign.LevelsPerChapter + 1)
                     migrated |= 1 << chapter;
             }
 

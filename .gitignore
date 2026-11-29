@@ -122,3 +122,6 @@ desktop.ini
 # packages-lock.json：会记录本机内嵌包 com.coplaydev.unity-mcp（该包本身已忽略），
 # 提交后换机器必然对不上，交给 Unity 各自解析。
 /Packages/packages-lock.json
+
+# 关卡场景重排前的原样备份（本地保留，不入库）
+Scenes_backup_*/

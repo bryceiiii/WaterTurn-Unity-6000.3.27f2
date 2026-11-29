@@ -10,7 +10,10 @@ namespace WaterTurn
     public static class GameSession
     {
         public const string HubScene = "WaterTurnHub";
-        public const string ProgressKey = "WaterTurn.ChapterProgress.v1";
+        // v2：关卡从「5 章 × 4 关」重排成「5 章 × 5 关」，旧的“已通关数”不再对应同一关
+        // （第 6 关以前是单向阀，现在是双向回流），所以换键名让进度归零重来。
+        // 章节知识位（KnowledgeKey）含义没变——还是 5 章——所以继续用 v2。
+        public const string ProgressKey = "WaterTurn.ChapterProgress.v2";
         static bool inPalaceRun;
         public static int PalaceLevelsCleared { get; private set; }
         public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
@@ -95,7 +98,7 @@ namespace WaterTurn
             inPalaceRun = false;
             ReturnLevel = fromLevel;
             if (InChapterRun && fromLevel >= 0)
-                ReturnChapter = Mathf.Clamp(fromLevel / 4, 0, 4);
+                ReturnChapter = Mathf.Clamp(fromLevel / Campaign.LevelsPerChapter, 0, 4);
             EndChapterRun();
             SceneManager.LoadScene(HubScene);
         }
@@ -120,8 +123,8 @@ namespace WaterTurn
         public static int NextChapterLevel(int level)
         {
             if (!InChapterRun || ChapterRunChapter < 0) return -1;
-            int first = ChapterRunChapter * 4;
-            int last = Mathf.Min(first + 3, Campaign.VisibleLevels - 1);
+            int first = ChapterRunChapter * Campaign.LevelsPerChapter;
+            int last = Mathf.Min(first + Campaign.LevelsPerChapter - 1, Campaign.VisibleLevels - 1);
             return level >= first && level < last ? level + 1 : -1;
         }
 
