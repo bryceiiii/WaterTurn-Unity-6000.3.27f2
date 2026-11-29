@@ -13,52 +13,42 @@ namespace WaterTurn
 {
     public sealed class HubGame : MonoBehaviour
     {
-        const float TurnTime = .37f;
-        const int LakeLeft = -9, LakeTop = 15, LakeWidth = 60, LakeHeight = 44;
-        static readonly Vector2 MapCenter = new Vector2(19, -7);
-
-        static readonly Vector2[] BasinCenters =
+        const float TurnTime = .23f;
+        const float FlowTime = .24f;
+        static readonly Vector2Int[] Locations =
         {
-            new Vector2(0, 0), new Vector2(16, 8), new Vector2(34, 3),
-            new Vector2(29, -17), new Vector2(8, -21), new Vector2(44, -15)
+            new Vector2Int(0, 0), new Vector2Int(14, 0), new Vector2Int(28, 0),
+            new Vector2Int(28, -16), new Vector2Int(14, -16)
         };
-        static readonly Vector2Int[] Landings =
+        static readonly Vector2Int[] SwimDirections =
         {
-            new Vector2Int(6, 0), new Vector2Int(16, 2), new Vector2Int(28, 3),
-            new Vector2Int(29, -11), new Vector2Int(8, -15), new Vector2Int(39, -15)
+            Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left
         };
-        static readonly Vector2Int ExpeditionStart = new Vector2Int(10, -3);
-        static readonly Vector2Int[] ApproachStarts =
+        static readonly Vector2Int[] GateOut =
         {
-            new Vector2Int(6, 0), new Vector2Int(11, 5), new Vector2Int(28, 3),
-            new Vector2Int(26, -21), new Vector2Int(3, -20), new Vector2Int(47, -12)
+            Vector2Int.up, Vector2Int.right, Vector2Int.right, Vector2Int.up, Vector2Int.left
         };
-        static readonly Vector2Int[] ApproachMouths =
+        static readonly Vector2 MapCenter = new Vector2(14, -4);
+        static readonly Vector2Int ArrivalPool = new Vector2Int(-4, 10);
+        const string SealsKey = "WaterTurn.OverworldTideSeals.v1";
+        static readonly Vector2Int[] SealCells =
         {
-            new Vector2Int(3, 0), new Vector2Int(11, 8), new Vector2Int(30, 1),
-            new Vector2Int(29, -21), new Vector2Int(3, -23), new Vector2Int(47, -15)
+            new Vector2Int(8, 13), new Vector2Int(23, 2), new Vector2Int(32, 4),
+            new Vector2Int(32, -5), new Vector2Int(25, -5),
+            new Vector2Int(14, -10), new Vector2Int(3, -10), new Vector2Int(8, -12)
         };
-        static readonly Level[] BasinBoards =
+        static readonly int[] SealChapter = { 1, 2, 2, 3, 3, 4, 4, 4 };
+        static readonly int[] GateSeals = { 0, 0b00000001, 0b00000110, 0b00011000, 0b11100000 };
+        static readonly Vector2Int[] SealFlow =
         {
-            new Level("初潮岩廊", "先换到旁边的活水，再旋转，让载鱼水块流进石门。",
-                "#####", "#E.~#", "###P#", "#####"),
-            new Level("双门回廊", "找到正对传送门的水块，再把它转到下游。",
-                "#########", "#~..#..##", "#~1.#..E#", "#P..#...#", "#~..#.2.#", "#~..#...#", "#########"),
-            new Level("薄膜回廊", "两边都有水时，鱼才能穿过薄膜换乘。",
-                "#######", "#.##E##", "#.##..#", "#..M.~#", "#~.#.~#", "#P~#.~#", "#######"),
-            new Level("感应水廊", "用另一股水压住感应板，载鱼的水就能越过闸口。",
-                "###########", "#.........#", "#.........#", "#s~.#.....#", "###......##", "#.###P..DE#", "###########"),
-            new Level("旧箱回廊", "推动木箱改变水路，再转向石门。",
-                "#########", "####E####", "#.##.#..#", "#.##.#2.#", "#.##.#..#", "#PB~~1..#", "#########"),
-            new Level("回声暗门", "先换到相邻水块，再把这股水送入暗门。",
-                "#####", "#E.~#", "###P#", "#####"),
+            Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.left,
+            Vector2Int.up, Vector2Int.down, Vector2Int.left, Vector2Int.right
         };
-
         static readonly Color[] PalaceStone =
         {
             new Color32(164, 185, 146, 255), new Color32(130, 171, 195, 255),
             new Color32(176, 152, 200, 255), new Color32(201, 173, 131, 255),
-            new Color32(187, 139, 146, 255), new Color32(203, 174, 132, 255)
+            new Color32(187, 139, 146, 255)
         };
 
         static readonly Color Ink = new Color32(12, 23, 37, 245);
@@ -67,59 +57,70 @@ namespace WaterTurn
         static readonly Color Paper = new Color32(235, 244, 248, 255);
         static readonly Color Muted = new Color32(161, 185, 201, 255);
         static readonly Color Aqua = new Color32(103, 225, 203, 255);
+        static readonly Color Warning = new Color32(255, 185, 133, 255);
         static readonly Color CaveWall = new Color32(99, 132, 139, 255);
         static readonly Color CaveFloor = new Color32(152, 167, 154, 255);
+        static readonly Color ChannelWater = new Color32(119, 183, 193, 107);
 
-        sealed class Basin
+        sealed class Chamber
         {
-            public int Index;
-            public Level Level;
-            public Transform Root;
-            public Position State, Initial;
-            public SpriteRenderer Fish, Gate;
-            public SpriteRenderer[] Water, Boxes, Tokens;
+            public readonly Level Level;
+            public readonly Transform Root;
             public readonly Stack<Position> History = new Stack<Position>();
+            public readonly List<int> PortalCells = new List<int>();
+            public readonly SpriteRenderer[] Water, Boxes, Mechanisms;
+            public readonly SpriteRenderer Fish;
+            public Position State;
+            public int WorldOffset;
+            public bool Dead;
 
-            public Vector2 Cell(int cell) => new Vector2(cell % Level.Width - (Level.Width - 1) * .5f,
-                (Level.Height - 1) * .5f - cell / Level.Width);
+            public Chamber(Level level, Transform root, SpriteRenderer[] water, SpriteRenderer[] boxes,
+                SpriteRenderer[] mechanisms, SpriteRenderer fish)
+            {
+                Level = level;
+                Root = root;
+                Water = water;
+                Boxes = boxes;
+                Mechanisms = mechanisms;
+                Fish = fish;
+                State = Puzzle.Begin(level);
+            }
+
+            public Vector2 Cell(int index) => new Vector2(index % Level.Width - (Level.Width - 1) * .5f,
+                (Level.Height - 1) * .5f - index / Level.Width);
         }
 
-        Basin activeBasin;
+        readonly Chamber[] rooms = new Chamber[Locations.Length];
+        readonly HashSet<Vector2Int> channels = new HashSet<Vector2Int>();
+        readonly HashSet<Vector2Int> currentOnly = new HashSet<Vector2Int>();
+        readonly SpriteRenderer[] seals = new SpriteRenderer[SealCells.Length];
+        readonly SpriteRenderer[] mouths = new SpriteRenderer[Locations.Length];
+        readonly Button[] levelButtons = new Button[Campaign.LevelsPerChapter];
         Camera view;
-<<<<<<< HEAD
-        Sprite water, fish, pearl, sensor, membrane;
-        Sprite boulder, rubble;
-=======
         Sprite water, crate, fish, pearl, gate, sensor, membrane;
         SpriteRenderer channelFish, rideWater;
         Sprite[] fishSwimR, fishSwimL, fishIdleR, fishIdleL, fishBubbleR, fishBubbleL;
         float fishAnim, fishIdleAnim, fishOnceClock, fishOnceWait;
         bool fishIdle, fishOnceActive;
         FishFacing fishFacing = FishFacing.Right;
-<<<<<<< Updated upstream
-=======
->>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
->>>>>>> Stashed changes
         Transform world;
         [SerializeField, HideInInspector] SpriteRenderer backdrop;
         [SerializeField, HideInInspector] Transform generated;
         [SerializeField, HideInInspector] Sprite solid;
-        Image objective;
-        Button overviewButton;
-        Text title, goal, status;
-        int worldTurn;
-        int currentPalace = -1;
-        int openLanding = -1;
+        Image entrances, objective;
+        Button dockAction, undo, hint, hidden, overviewButton;
+        Text title, goal, status, steps, clearance;
+        int active, worldTurn, stage, chargedSeals;
         Image upperMatte, lowerMatte;
         Text sceneTitle;
         CanvasGroup hudGroup;
         float cinematic;
-        float nextUndo;
-        readonly List<SpriteRenderer> guideLights = new List<SpriteRenderer>();
-        bool busy, overview;
+        Vector2Int channelCell;
+        bool busy, overview, inChamber;
         Vector2? passageFocus;
-        Vector2? rotationFocus;
+        float nextUndo;
         Vector2 cameraVelocity;
+        Chamber Room => rooms[active];
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -131,7 +132,7 @@ namespace WaterTurn
 
         void OnEnable()
         {
-            if (activeBasin != null) return;
+            if (rooms[0] != null) return;
             if (generated != null)
             {
                 generated.gameObject.SetActive(false);
@@ -150,33 +151,34 @@ namespace WaterTurn
             int returned = GameSession.ReturnLevel;
             GameSession.ReturnLevel = -1;
             GameSession.LastCompletedLevel = -1;
-            currentPalace = GameSession.CurrentPalace;
-            openLanding = currentPalace >= 0 ? currentPalace : CanEnterHidden() ? BasinBoards.Length - 1 : -1;
+            chargedSeals = PlayerPrefs.GetInt(SealsKey, 0);
             LoadArt();
-            BuildWorld(returned);
+            BuildWorld();
             BuildHud();
-            title.text = "潮汐洞穴";
-            RefreshGuidance();
+            int suggested = Campaign.Chapter(Mathf.Clamp(returned >= 0 ? returned : GameSession.LevelsCleared,
+                0, Campaign.VisibleLevels - 1));
+            while (!CanVisit(suggested)) suggested--;
+            active = suggested;
+            channelCell = returned < 0 && !GameSession.HasChapterKnowledge(0) ? ArrivalPool : Dock(suggested);
+            channelFish.transform.localPosition = (Vector2)channelCell;
+            worldTurn = (EntryTurn(suggested) + 1) % 4;
+            SetWorldAngle(-90 * worldTurn);
             FocusCamera(CameraTarget());
-            if (currentPalace > 0 && returned == currentPalace * Campaign.LevelsPerChapter - 1)
-                StartCoroutine(RevealPalace(activeBasin));
+            stage = GameSession.HasChapterKnowledge(suggested) ? Mathf.Min(suggested + 1, rooms.Length - 1) : suggested;
+            DescribeChannel();
         }
+
         void LoadArt()
         {
             solid = Sprite.Create(Texture2D.whiteTexture, new Rect(0, 0, Texture2D.whiteTexture.width,
                 Texture2D.whiteTexture.height), Vector2.one * .5f, 1);
             water = ForgeBoard.BrushSprite('~');
+            crate = ForgeBoard.BrushSprite('B');
             fish = ForgeBoard.BrushSprite('P');
+            gate = Resources.Load<Sprite>("Art/Ground/sensor_gate_frame");
             sensor = Resources.Load<Sprite>("Art/Ground/timed_sensor_button");
             pearl = Resources.Load<Sprite>("Art/Ground/pearl_pixel");
             membrane = Resources.Load<Sprite>("Art/Ground/membrane_bridge");
-<<<<<<< Updated upstream
-=======
-<<<<<<< HEAD
-            boulder = Resources.Load<Sprite>("Art/Props/rock_boulder_00");
-            rubble = Resources.Load<Sprite>("Art/Props/rock_debris_02");
-=======
->>>>>>> Stashed changes
             // The hall fish used to be one static swim frame; give it the same
             // swim / idle / bubble sets the other hosts use. It stays side-on and
             // mirrored with flipX, so only the left/right sets are needed.
@@ -186,10 +188,6 @@ namespace WaterTurn
             fishIdleL = FishArt.Idle(FishFacing.Left);
             fishBubbleR = FishArt.Bubble(FishFacing.Right);
             fishBubbleL = FishArt.Bubble(FishFacing.Left);
-<<<<<<< Updated upstream
-=======
->>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
->>>>>>> Stashed changes
         }
 
         void OnDestroy()
@@ -198,354 +196,109 @@ namespace WaterTurn
             if (solid != null) Destroy(solid);
         }
 
-        void BuildWorld(int returned)
+        void BuildWorld()
         {
             view = Camera.main;
             if (view == null) view = new GameObject("Map Camera").AddComponent<Camera>();
             view.orthographic = true;
-            view.orthographicSize = CloseZoom();
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = Ink;
             view.transform.rotation = Quaternion.identity;
             Sprite bg = Resources.Load<Sprite>("Art/Background/bg_board");
             if (bg != null) backdrop = SpriteAt(view.transform, "Cave backdrop", bg, Vector2.zero, 1,
-                new Color32(53, 67, 76, 255), -98);
+                new Color32(84, 112, 123, 255), -98);
 
-            BuildCavern();
-            BuildBasin();
-        }
-        void BuildCavern()
-        {
-            // This is the dry cave rock underneath all six pools, not a walkable floor.
-            for (int y = -28; y <= 14; y += 2)
-                for (int x = -8; x <= 50; x += 2)
-                {
-                    var cell = new Vector2(x, y);
-                    float nearest = float.MaxValue;
-                    foreach (Vector2 center in BasinCenters)
-                        nearest = Mathf.Min(nearest, Vector2.Distance(cell, center));
-                    float edge = 8.2f + .8f * Mathf.Sin(x * .72f + y * .47f);
-                    float cave = Mathf.Clamp01(1 - nearest / edge) * .24f;
-                    bool shelf = Mathf.Abs(x - 15) < 3 && Mathf.Abs(y + 7) < 5;
-                    if (nearest >= edge && !shelf) continue;
-                    SpriteAt(world, "Cavern bedrock", shelf ? boulder : ForgeTerrain.WallPreview, cell,
-                        shelf ? 2.6f : 2.03f, Color.Lerp(Ink, CaveWall, shelf ? .62f : cave), -9);
-                }
-        }
-
-        static int MapIndex(Vector2Int at) => (LakeTop - at.y) * LakeWidth + at.x - LakeLeft;
-
-        static void CutSpring(char[] cells, params (int x, int y)[] points)
-        {
-            for (int i = 1; i < points.Length; i++)
+            BuildChannels();
+            for (int i = 0; i < rooms.Length; i++)
             {
-                var at = new Vector2Int(points[i - 1].x, points[i - 1].y);
-                var end = new Vector2Int(points[i].x, points[i].y);
-                var step = new Vector2Int(Math.Sign(end.x - at.x), Math.Sign(end.y - at.y));
-                for (; at != end; at += step) cells[MapIndex(at)] = 'o';
-                cells[MapIndex(end)] = 'o';
+                rooms[i] = BuildChamber(i, BoardFor(i));
+                rooms[i].Fish.enabled = false;
+            }
+            rideWater = SpriteAt(world, "Fish's water", water, Vector2.zero, 1.02f, Paper, 4);
+            channelFish = SpriteAt(world, "Fish in channels", fish, Vector2.zero, .85f, Paper, 9);
+        }
+
+        static Vector2Int Dock(int chapter) => Locations[chapter] + GateOut[chapter] * 5;
+        static Vector2 Mouth(int chapter) => (Vector2)Dock(chapter) - (Vector2)GateOut[chapter] * .88f;
+        static int EntryTurn(int chapter) => (6 - Array.IndexOf(SwimDirections, -GateOut[chapter])) % 4;
+
+        void BuildChannels()
+        {
+            Carve((-4, 10), (-4, 8), (-2, 8), (-2, 10), (0, 10), (0, 8));
+            Carve((0, 5), (0, 8), (5, 8), (5, 11), (10, 11), (10, 8), (15, 8), (15, 11),
+                (20, 11), (20, 8), (25, 8), (25, 10), (30, 10), (30, 7), (35, 7), (35, 4),
+                (37, 4), (37, 0), (33, 0));
+            Carve((37, 0), (37, -4), (35, -4), (35, -8), (30, -8), (30, -7), (28, -7), (28, -11));
+            Carve((28, -7), (24, -7), (24, -9), (21, -9), (21, -6), (17, -6), (17, -8), (12, -8),
+                (12, -6), (7, -6));
+            Carve((7, -6), (7, -2), (9, -2), (9, 2), (7, 2), (7, 6), (5, 6), (5, 8));
+            Carve((19, 0), (21, 0), (21, 4), (23, 4), (23, 8));
+            Carve((21, 0), (21, -4), (23, -4), (23, -7), (24, -7));
+            Carve((7, -6), (5, -6), (5, -10), (7, -10), (7, -13), (5, -13), (5, -16), (9, -16));
+
+            // The approach to each seal is a spillway. It takes the full water block, not a swim input.
+            Carve((8, 11), (8, 13));
+            Carve((23, 4), (23, 2));
+            Carve((35, 4), (32, 4));
+            Carve((35, -5), (32, -5));
+            Carve((25, -7), (25, -5));
+            Carve((14, -8), (14, -10));
+            Carve((5, -10), (3, -10));
+            Carve((7, -12), (8, -12));
+            for (int i = 0; i < SealCells.Length; i++)
+            {
+                currentOnly.Add(SealCells[i]);
+                Vector2Int lip = SealCells[i] - SealFlow[i];
+                if (i != 7) currentOnly.Add(lip);
+            }
+            currentOnly.Add(new Vector2Int(5, 9));
+            currentOnly.Add(new Vector2Int(21, 2));
+            currentOnly.Add(new Vector2Int(24, -8));
+            currentOnly.Add(new Vector2Int(-3, 8));
+            currentOnly.Add(new Vector2Int(-1, 10));
+
+            var banks = new HashSet<Vector2Int>();
+            foreach (var cell in channels)
+            {
+                foreach (var direction in SwimDirections)
+                    if (!channels.Contains(cell + direction)) banks.Add(cell + direction);
+                SpriteAt(world, "Flooded cave floor", ForgeTerrain.Floor, cell, 1.035f, CaveFloor, -4);
+                SpriteAt(world, "Shallows", water, cell, 1.035f,
+                    currentOnly.Contains(cell) ? new Color32(97, 167, 166, 195) : ChannelWater, -3);
+                if (currentOnly.Contains(cell) && Array.IndexOf(SealCells, cell) < 0)
+                    SpriteAt(world, "Spillway ribs", membrane, cell, .77f, new Color32(142, 207, 187, 150), -1);
+            }
+            Sprite lowerLedge = ForgeTerrain.Wall(new[] { "#", "." }, 0, 0);
+            foreach (var cell in banks)
+            {
+                if (AtMouth(cell)) continue;
+                bool ledge = channels.Contains(cell + Vector2Int.down);
+                SpriteAt(world, "Cave wall", ledge ? lowerLedge : ForgeTerrain.WallPreview,
+                    cell, 1.04f, CaveWall, -5);
+            }
+            for (int i = 0; i < Locations.Length; i++) BuildPalaceGate(i);
+            for (int i = 0; i < seals.Length; i++)
+            {
+                SpriteAt(world, "Tide seal plinth", sensor, SealCells[i], .86f, PalaceStone[SealChapter[i]], 0);
+                seals[i] = SpriteAt(world, "Tide seal", pearl, SealCells[i], .52f, Muted, 1);
+                Vector2 symbol = (Vector2)SealCells[i] - new Vector2(SealFlow[i].y, -SealFlow[i].x) * .71f;
+                Mark(world, symbol, PalaceSigil(SealChapter[i]), PalaceStone[SealChapter[i]]);
             }
         }
 
-        static Level BuildMapLevel(int chapter)
-        {
-            char[] cells = new char[LakeWidth * LakeHeight];
-            for (int i = 0; i < cells.Length; i++) cells[i] = '#';
-            CutSpring(cells, (6, 0), (6, -3), (12, -3), (12, 1), (20, 1), (20, -3), (25, -3), (25, 3), (28, 3));
-            CutSpring(cells, (16, 1), (16, 2));
-            CutSpring(cells, (25, -3), (25, -8), (29, -8), (29, -11));
-            CutSpring(cells, (12, -3), (12, -8), (8, -8), (8, -15));
-            CutSpring(cells, (8, -12), (19, -12), (19, -8), (25, -8));
-            CutSpring(cells, (29, -8), (35, -8), (35, -15), (39, -15));
-            CutSpring(cells, (10, -4), (12, -4));
-            CutSpring(cells, (11, 0), (13, 0));
-            CutSpring(cells, (20, -4), (23, -4), (23, -3));
-            CutSpring(cells, (32, -7), (35, -7));
-            CutSpring(cells, (8, -14), (10, -14), (10, -13));
-            cells[MapIndex(new Vector2Int(10, -13))] = 'G';
-            cells[MapIndex(new Vector2Int(34, -7))] = 'G';
-            cells[MapIndex(new Vector2Int(22, -4))] = 'G';
-
-            if (chapter < 0)
-            {
-                cells[0] = 'P';
-                cells[LakeWidth - 1] = 'E';
-            }
-            else
-            {
-                switch (chapter)
-                {
-                    case 0: CutSpring(cells, (6, 0), (3, 0)); break;
-                    case 1: CutSpring(cells, (16, 2), (11, 2), (11, 8)); break;
-                    case 2: CutSpring(cells, (28, 3), (28, 1), (30, 1)); break;
-                    case 3: CutSpring(cells, (29, -11), (23, -11), (23, -21), (29, -21)); break;
-                    case 4: CutSpring(cells, (8, -15), (3, -15), (3, -23)); break;
-                    case 5: CutSpring(cells, (39, -15), (39, -11), (47, -11), (47, -15)); break;
-                }
-                Level approach = BasinBoards[chapter];
-                Vector2 center = BasinCenters[chapter];
-                int left = (int)center.x - approach.Width / 2;
-                int top = (int)center.y + approach.Height / 2;
-                for (int y = 0; y < approach.Height; y++)
-                    for (int x = 0; x < approach.Width; x++)
-                        cells[MapIndex(new Vector2Int(left + x, top - y))] = approach.Tiles[y * approach.Width + x];
-                switch (chapter)
-                {
-                    case 0: cells[MapIndex(new Vector2Int(2, 0))] = 'M'; break;
-                    case 1: cells[MapIndex(new Vector2Int(12, 8))] = 'M'; break;
-                    case 2: cells[MapIndex(new Vector2Int(31, 1))] = 'M'; break;
-                    case 3: cells[MapIndex(new Vector2Int(29, -20))] = 'M'; break;
-                    case 4:
-                        cells[MapIndex(new Vector2Int(4, -23))] = 'M';
-                        break;
-                    case 5: cells[MapIndex(new Vector2Int(46, -15))] = 'M'; break;
-                }
-            }
-            var rows = new string[LakeHeight];
-            for (int y = 0; y < LakeHeight; y++) rows[y] = new string(cells, y * LakeWidth, LakeWidth);
-            string hint = chapter >= 0 ? BasinBoards[chapter].Hint : "五座宫殿已通关。";
-            return new Level("潮汐洞穴", hint, rows);
-        }
-
-        static Position MapStart(Level level, int chapter)
-        {
-            Position settled = Puzzle.Begin(level);
-            int start = MapIndex(chapter >= 0 ? ApproachStarts[chapter] : ExpeditionStart);
-            return new Position(settled.Water, Array.IndexOf(settled.Water, start), settled.Boxes, settled.Turn,
-                settled.Gate, settled.Pearl);
-        }
-
-        void BuildBasin()
-        {
-            int index = openLanding;
-            Level level = BuildMapLevel(index);
-            Position initial = MapStart(level, index);
-            var root = new GameObject(level.Name).transform;
-            root.SetParent(world, false);
-            root.localPosition = new Vector2(LakeLeft + (LakeWidth - 1) * .5f, LakeTop - (LakeHeight - 1) * .5f);
-            var basin = new Basin
-            {
-                Index = index, Level = level, Root = root, State = initial, Initial = initial,
-                Water = new SpriteRenderer[level.Start.Water.Length], Boxes = new SpriteRenderer[level.Start.Boxes.Length],
-                Tokens = new SpriteRenderer[level.Tiles.Length],
-                Fish = SpriteAt(root, "Basin fish", fish, Vector2.zero, .85f, Paper, 9)
-            };
-            activeBasin = basin;
-            var rows = new string[level.Height];
-            for (int y = 0; y < level.Height; y++) rows[y] = level.Tiles.Substring(y * level.Width, level.Width);
-            for (int i = 0; i < level.Tiles.Length; i++)
-            {
-                char tile = level.Tiles[i];
-                Vector2 at = basin.Cell(i);
-                int x = i % level.Width, y = i / level.Width;
-                if (tile == '#' && (x == 0 || x == level.Width - 1 || y == 0 || y == level.Height - 1 ||
-                    (rows[y][x - 1] == '#' && rows[y][x + 1] == '#' && rows[y - 1][x] == '#' && rows[y + 1][x] == '#')))
-                    continue;
-                Sprite ground = tile == '#' ? ForgeTerrain.Wall(rows, i % level.Width, i / level.Width) : ForgeTerrain.Floor;
-                SpriteAt(root, "Open cave masonry", ground, at, 1.02f, tile == '#' ? CaveWall : CaveFloor, 0);
-                Sprite token = tile switch
-                {
-                    'S' or 's' or 'X' or 'D' or 'd' => sensor,
-                    'M' or 'G' => membrane,
-                    'K' => pearl,
-                    '1' or '2' => WaterGame.PortalSprite,
-                    _ => null
-                };
-                if (token != null)
-                    basin.Tokens[i] = SpriteAt(root, "Basin mechanism", token, at, .80f,
-                        tile == 'G' ? new Color32(179, 119, 104, 255) : Paper, 5);
-                if (tile == 'G') Mark(root, at, "╫", new Color32(221, 162, 142, 255));
-                if (tile == '>') Mark(root, at, "→", Aqua);
-                if (tile == 'o' && (x * 31 + y * 17) % 7 == 0)
-                    BuildCaveFringe(root, at);
-            }
-            for (int i = 0; i < basin.Water.Length; i++)
-                basin.Water[i] = SpriteAt(root, "Water block", water, Vector2.zero, 1.02f, Paper, 3);
-            for (int i = 0; i < basin.Boxes.Length; i++)
-                basin.Boxes[i] = SpriteAt(root, "Crate", ForgeBoard.BrushSprite('B'), Vector2.zero, .87f, Paper, 6);
-            DrawBasin(basin);
-            if (index >= 0)
-            {
-                BuildPalaceGate(basin);
-                BuildApproachLights(basin);
-            }
-        }
-
-        void BuildApproachLights(Basin basin)
-        {
-            Vector2Int start = ApproachStarts[basin.Index];
-            Vector2Int target = ApproachMouths[basin.Index];
-            var queue = new Queue<Vector2Int>();
-            var parent = new Dictionary<Vector2Int, Vector2Int> { [start] = start };
-            queue.Enqueue(start);
-            Vector2Int[] offsets = { Vector2Int.up, Vector2Int.right, Vector2Int.down, Vector2Int.left };
-            while (queue.Count > 0 && !parent.ContainsKey(target))
-            {
-                Vector2Int cell = queue.Dequeue();
-                foreach (Vector2Int offset in offsets)
-                {
-                    Vector2Int next = cell + offset;
-                    int index = MapIndex(next);
-                    if (index < 0 || index >= basin.Level.Tiles.Length || basin.Level.Tiles[index] != 'o' ||
-                        parent.ContainsKey(next)) continue;
-                    parent[next] = cell;
-                    queue.Enqueue(next);
-                }
-            }
-            if (!parent.ContainsKey(target)) return;
-            for (Vector2Int cell = target; cell != start; cell = parent[cell])
-            {
-                Vector2 point = basin.Cell(MapIndex(cell)) + new Vector2(.29f, .29f);
-                bool atMouth = cell == target;
-                guideLights.Add(SpriteAt(basin.Root, "Trail lantern", pearl, point, atMouth ? .39f : .23f,
-                    PalaceStone[basin.Index], 6));
-            }
-            Mark(basin.Root, basin.Cell(MapIndex(target)) + new Vector2(0, .52f), PalaceSigil(basin.Index), Paper, 7);
-        }
-
-        void RefreshGuidance()
-        {
-            var basin = activeBasin;
-            if (basin.Index < 0)
-            {
-                goal.text = basin.Level.Hint;
-                return;
-            }
-            float distance = Vector2.Distance(basin.Cell(basin.State.Fish), basin.Cell(MapIndex(ApproachMouths[basin.Index])));
-            bool near = basin.Level.Tiles[basin.State.Fish] != 'o' || distance <= 1.5f;
-            goal.text = near ? basin.Level.Hint : "沿岩边的小灯，找到通往宫门的水路。";
-        }
-
-        void DrawBasin(Basin basin)
-        {
-            for (int i = 0; i < basin.Water.Length; i++)
-            {
-                basin.Water[i].transform.localPosition = basin.Cell(basin.State.Water[i]);
-                basin.Water[i].color = basin.Level.Tiles[basin.State.Water[i]] == 'o' ?
-                    new Color32(102, 159, 164, 152) : Paper;
-                Size(basin.Water[i], 1.02f);
-            }
-            for (int i = 0; i < basin.Boxes.Length; i++)
-                basin.Boxes[i].transform.localPosition = basin.Cell(basin.State.Boxes[i]);
-            basin.Fish.transform.localPosition = basin.Cell(basin.State.Fish);
-            Size(basin.Fish, .85f);
-            for (int i = 0; i < basin.Tokens.Length; i++)
-            {
-                var token = basin.Tokens[i];
-                if (token == null) continue;
-                char tile = basin.Level.Tiles[i];
-                if (tile == 'K') token.enabled = !basin.State.Pearl;
-                if (tile == 'D' || tile == 'd') token.color = basin.State.Gate ? Aqua : Muted;
-                if (tile == 'S' || tile == 's') token.color = Array.IndexOf(basin.State.Water, i) >= 0 ? Aqua : Paper;
-                if (tile == '1' || tile == '2') token.sprite = WaterGame.PortalSprite;
-            }
-        }
-
-        void BuildCaveFringe(Transform root, Vector2 at)
-        {
-            SpriteAt(root, "Spring bank pebbles", rubble, at + new Vector2(.27f, -.3f), .38f,
-                new Color32(108, 145, 124, 255), 4);
-            SpriteAt(root, "Spring bud", pearl, at + new Vector2(.32f, -.19f), .12f,
-                new Color32(128, 217, 172, 210), 4);
-        }
-
-        void ResetBasin()
-        {
-            var basin = activeBasin;
-            if (busy || overview) return;
-            basin.State = basin.Initial;
-            basin.History.Clear();
-            worldTurn = 0;
-            world.localRotation = Quaternion.identity;
-            world.localPosition = Vector3.zero;
-            basin.Root.localRotation = Quaternion.identity;
-            DrawBasin(basin);
-            RefreshGuidance();
-            status.text = "已回到洞穴起点。";
-        }
-
-        void UndoBasin()
-        {
-            if (busy || overview || WaterFx.Busy || activeBasin.History.Count == 0) return;
-            var basin = activeBasin;
-            Position previous = basin.History.Pop();
-            Vector3 screenFocus = basin.Fish.transform.position;
-            Vector3 pivot = world.InverseTransformPoint(basin.Root.TransformPoint(basin.Cell(previous.Fish)));
-            worldTurn = previous.Turn;
-            RotateAround(-90 * worldTurn, pivot, screenFocus);
-            basin.State = previous;
-            DrawBasin(basin);
-            RefreshGuidance();
-            status.text = "已撤回一步";
-        }
-        IEnumerator PlayBasin(Basin basin, Move move, Position next, List<PortalTransit>[] paths)
-        {
-            busy = true;
-            Position from = basin.State;
-            basin.History.Push(from);
-            if (move == Move.Turn || move == Move.TurnLeft) yield return RotateWorld(move);
-            const float settleTime = .17f;
-            for (float elapsed = 0; elapsed < settleTime; elapsed += Time.unscaledDeltaTime)
-            {
-                float t = Mathf.SmoothStep(0, 1, elapsed / settleTime);
-                for (int i = 0; i < basin.Water.Length; i++)
-                {
-                    if (from.Water[i] == next.Water[i] && i != next.Rider) continue;
-                    Vector2 a = basin.Cell(from.Water[i]);
-                    Vector2 b = basin.Cell(next.Water[i]);
-                    var path = paths?[i];
-                    Vector2 point = Vector2.Lerp(a, b, t);
-                    float scale = 1;
-                    if (path != null && path.Count > 0)
-                    {
-                        float leg = t * (path.Count + 1);
-                        int segment = Mathf.Min((int)leg, path.Count);
-                        float u = leg - segment;
-                        if (segment > 0) a = basin.Cell(path[segment - 1].Exit);
-                        if (segment < path.Count) b = basin.Cell(path[segment].Entrance);
-                        point = Vector2.Lerp(a, b, u);
-                        if (segment > 0) scale = Mathf.Min(scale, .08f + u * 3);
-                        if (segment < path.Count) scale = Mathf.Min(scale, .08f + (1 - u) * 3);
-                    }
-                    basin.Water[i].transform.localPosition = point;
-                    Size(basin.Water[i], 1.02f * scale);
-                    if (i == next.Rider)
-                    {
-                        basin.Fish.transform.localPosition = from.Rider == next.Rider ? point :
-                            Vector2.Lerp(basin.Cell(from.Fish), point, t);
-                        Size(basin.Fish, .85f * scale);
-                    }
-                }
-                yield return null;
-            }
-            basin.State = next;
-            DrawBasin(basin);
-            RefreshGuidance();
-            busy = false;
-            if (!Puzzle.Won(basin.Level, next)) yield break;
-            if (basin.Index < 0) yield break;
-            if (basin.Index < BasinBoards.Length - 1)
-                GameSession.RecordChapterKnowledge(basin.Index);
-            int level = basin.Index == BasinBoards.Length - 1 ? Campaign.VisibleLevels : GameSession.PalaceLevelsCleared;
-            yield return EnterPalace(basin, level);
-        }
         static string PalaceSigil(int chapter) => chapter switch
         {
             0 => "◇", 1 => "△", 2 => "◆", 3 => "✦", _ => "◎"
         };
 
-        void BuildPalaceGate(Basin basin)
+        void BuildPalaceGate(int chapter)
         {
-            var facade = new GameObject("Palace gate " + (basin.Index + 1)).transform;
-            facade.SetParent(basin.Root, false);
-            facade.localPosition = basin.Cell(basin.Level.Exit);
-            if (basin.Index == BasinBoards.Length - 1)
-            {
-                basin.Gate = SpriteAt(facade, "Echo seal", WaterGame.PortalSprite, Vector2.zero, .77f, PalaceStone[basin.Index], 6);
-                return;
-            }
-            facade.localScale = Vector3.one * .58f;
-            Color stone = PalaceStone[basin.Index];
+            var facade = new GameObject("Palace gate " + (chapter + 1)).transform;
+            facade.SetParent(world, false);
+            facade.localPosition = Mouth(chapter);
+            Vector2 outward = GateOut[chapter];
+            facade.localRotation = Quaternion.Euler(0, 0, Vector2.SignedAngle(Vector2.up, outward));
+            Color stone = PalaceStone[chapter];
             Color shadow = Color.Lerp(stone, Ink, .68f);
             Sprite block = ForgeTerrain.WallPreview;
             GateStone(facade, "Recess", solid, new Vector2(0, -.24f), new Vector2(1.38f, 1.62f), Ink, 2);
@@ -566,22 +319,9 @@ namespace WaterTurn
                 GateStone(facade, "Moss seam", membrane, new Vector2(side * 1.2f, -.58f),
                     new Vector2(.27f, .73f), new Color32(112, 139, 90, 196), 5);
             }
-            basin.Gate = SpriteAt(facade, "Tidal seal", WaterGame.PortalSprite,
-                new Vector2(0, -.16f), .85f, Aqua, 6);
-            Mark(facade, new Vector2(0, 1.23f), (basin.Index + 1).ToString("00"), Aqua, 7);
-        }
-
-        IEnumerator RevealPalace(Basin basin)
-        {
-            status.text = "下一座宫殿已出现，按 Tab 查看路线。";
-            Transform arch = basin.Gate.transform.parent;
-            Vector3 scale = arch.localScale;
-            for (float elapsed = 0; elapsed < .68f; elapsed += Time.unscaledDeltaTime)
-            {
-                arch.localScale = scale * Mathf.SmoothStep(.1f, 1, elapsed / .68f);
-                yield return null;
-            }
-            arch.localScale = scale;
+            mouths[chapter] = SpriteAt(facade, "Tidal seal", WaterGame.PortalSprite,
+                new Vector2(0, -.16f), .85f, CanVisit(chapter) ? Aqua : Muted, 6);
+            Mark(facade, new Vector2(0, 1.23f), PalaceSigil(chapter), Aqua, 7);
         }
 
         Transform GateStone(Transform facade, string name, Sprite sprite, Vector2 position, Vector2 size, Color color, int order)
@@ -590,6 +330,87 @@ namespace WaterTurn
             Vector2 bounds = piece.sprite.bounds.size;
             piece.transform.localScale = new Vector3(size.x / bounds.x, size.y / bounds.y, 1);
             return piece.transform;
+        }
+
+        static bool AtMouth(Vector2Int cell)
+        {
+            for (int i = 0; i < Locations.Length; i++)
+                if (cell == Dock(i) - GateOut[i]) return true;
+            return false;
+        }
+
+        void AddChannel(Vector2Int from, Vector2Int to)
+        {
+            var direction = new Vector2Int(Math.Sign(to.x - from.x), Math.Sign(to.y - from.y));
+            for (Vector2Int cell = from; cell != to; cell += direction) channels.Add(cell);
+            channels.Add(to);
+        }
+
+        void Carve(params (int x, int y)[] points)
+        {
+            for (int i = 1; i < points.Length; i++)
+                AddChannel(new Vector2Int(points[i - 1].x, points[i - 1].y), new Vector2Int(points[i].x, points[i].y));
+        }
+
+        Chamber BuildChamber(int chapter, Level level)
+        {
+            var root = new GameObject(level.Name).transform;
+            root.SetParent(world, false);
+            root.localPosition = (Vector2)Locations[chapter];
+            var mechanisms = new SpriteRenderer[level.Tiles.Length];
+            var drops = new SpriteRenderer[level.Start.Water.Length];
+            var boxes = new SpriteRenderer[level.Start.Boxes.Length];
+            var room = new Chamber(level, root, drops, boxes, mechanisms,
+                SpriteAt(root, "Fish", fish, Vector2.zero, .83f, Paper, 7));
+            room.WorldOffset = EntryTurn(chapter);
+            string[] rows = new string[level.Height];
+            for (int y = 0; y < level.Height; y++)
+                rows[y] = level.Tiles.Substring(y * level.Width, level.Width);
+            for (int i = 0; i < level.Tiles.Length; i++)
+            {
+                char type = level.Tiles[i];
+                Vector2 at = room.Cell(i);
+                Sprite ground = type == '#' ? ForgeTerrain.Wall(rows, i % level.Width, i / level.Width) : ForgeTerrain.Floor;
+                SpriteAt(root, "Masonry", ground, at, 1.015f,
+                    type == '#' ? CaveWall : CaveFloor, 0);
+                switch (type)
+                {
+                    case 'E':
+                        SpriteAt(root, "Exit", ForgeBoard.BrushSprite('E'), at, .94f, Color.white, 4);
+                        break;
+                    case '1':
+                    case '2':
+                        mechanisms[i] = SpriteAt(root, "Portal", WaterGame.PortalSprite, at, .9f, Color.white, 3);
+                        room.PortalCells.Add(i);
+                        break;
+                    case 'D':
+                    case 'd':
+                        mechanisms[i] = SpriteAt(root, "Gate", gate, at, .94f, Paper, 5);
+                        Mark(root, at, type == 'd' ? "−" : "+", Paper);
+                        break;
+                    case 'S':
+                    case 's':
+                    case 'X':
+                        mechanisms[i] = SpriteAt(root, "Plate", sensor, at, .74f,
+                            type == 'X' ? Warning : Aqua, 2);
+                        Mark(root, at, type == 'X' ? "X" : "•", Ink);
+                        break;
+                    case 'M': SpriteAt(root, "Membrane", membrane, at, .92f, Paper, 4); break;
+                    case 'G': Mark(root, at, "▲▲", Warning); break;
+                    case 'o': Mark(root, at, "◎", Paper); break;
+                    case 'K': mechanisms[i] = SpriteAt(root, "Pearl", pearl, at, .56f, Warning, 5); break;
+                    case '^': Mark(root, at, "↑", Warning); break;
+                    case '>': Mark(root, at, "→", Warning); break;
+                    case 'v': Mark(root, at, "↓", Warning); break;
+                    case '<': Mark(root, at, "←", Warning); break;
+                }
+            }
+            for (int i = 0; i < drops.Length; i++)
+                drops[i] = SpriteAt(root, "Water", water, Vector2.zero, 1.015f, Color.white, 3);
+            for (int i = 0; i < boxes.Length; i++)
+                boxes[i] = SpriteAt(root, "Crate", crate, Vector2.zero, .88f, Color.white, 6);
+            DrawState(room, room.State);
+            return room;
         }
 
         SpriteRenderer SpriteAt(Transform parent, string label, Sprite sprite, Vector2 at, float size,
@@ -648,30 +469,21 @@ namespace WaterTurn
             hud.anchoredPosition = Vector2.zero;
             hud.sizeDelta = scaler.referenceResolution;
             hudGroup = hud.gameObject.AddComponent<CanvasGroup>();
-            overviewButton = ActionButton(hud, "潮汐图 · Tab", 1098, 24, 148, ToggleOverview);
-            var emblem = ForgeUi.Box(hud, "Progress pearl", Aqua, 34, 27, 20, 20);
-            emblem.sprite = pearl;
-            emblem.preserveAspect = true;
-            string palaceLabel;
-            if (currentPalace >= 0)
+            overviewButton = ActionButton(hud, "潮汐图 · Tab", 41, 29, 148, ToggleOverview);
+
+            objective = ForgeUi.Box(hud, "Objective", Glass, 24, 109, 278, 366);
+            title = ForgeUi.Label(hud, "", 26, Paper, TextAnchor.MiddleLeft, 44, 132, 237, 44);
+            goal = ForgeUi.Label(hud, "", 19, Muted, TextAnchor.UpperLeft, 44, 194, 237, 125);
+            status = ForgeUi.Label(hud, "", 18, Aqua, TextAnchor.UpperLeft, 44, 321, 237, 104);
+            steps = ForgeUi.Label(hud, "", 16, Muted, TextAnchor.MiddleLeft, 44, 433, 237, 26);
+
+            entrances = ForgeUi.Box(hud, "Entrances", Glass, 1000, 109, 256, 366);
+            clearance = ForgeUi.Label(hud, "", 20, Paper, TextAnchor.MiddleCenter, 1017, 124, 222, 41);
+            for (int i = 0; i < levelButtons.Length; i++)
             {
-                int first = currentPalace * Campaign.LevelsPerChapter + 1;
-                palaceLabel = $"第 {currentPalace + 1} 座宫殿  ·  {first:00}–{first + Campaign.LevelsPerChapter - 1:00} 关";
+                int offset = i;
+                levelButtons[i] = ActionButton(hud, "", 1017, 171 + i * 50, 222, () => EnterLevel(offset));
             }
-<<<<<<< HEAD
-            else palaceLabel = openLanding >= 0 ? "五座已通关  ·  回声暗门" : "五座宫殿已通关";
-            ForgeUi.Label(hud, palaceLabel, 18, Paper, TextAnchor.MiddleLeft, 64, 22, 270, 31);
-            objective = ForgeUi.Box(hud, "Objective", Glass, 25, 69, 256, 132);
-            title = ForgeUi.Label(hud, "", 23, Paper, TextAnchor.MiddleLeft, 36, 75, 234, 34);
-            goal = ForgeUi.Label(hud, "", 15, Muted, TextAnchor.UpperLeft, 36, 113, 234, 48);
-            status = ForgeUi.Label(hud, "", 15, Aqua, TextAnchor.UpperLeft, 36, 166, 234, 33);
-            ActionButton(hud, "Q ↶", 31, 655, 69, () => Play(Move.TurnLeft));
-            ActionButton(hud, "E ↷", 106, 655, 69, () => Play(Move.Turn));
-            ActionButton(hud, "R 重置", 181, 655, 86, ResetBasin);
-            ActionButton(hud, "Z 撤回", 273, 655, 88, UndoBasin);
-            ActionButton(hud, "果冻潮池", 1108, 655, 138,
-                () => { if (!busy) WaterFx.GoToJellyRun(-1); });
-=======
             dockAction = ActionButton(hud, "F 返回水道", 1017, 379, 222, UseDock);
             hidden = ActionButton(hud, "隐藏关 · 回声", 1017, 429, 222,
                 () => { if (!busy && GameSession.HiddenUnlocked) StartCoroutine(EnterLevelScene(Campaign.VisibleLevels)); });
@@ -687,10 +499,6 @@ namespace WaterTurn
             ActionButton(hud, "R 重置", 651, 646, 109, ResetRoom);
             hint = ActionButton(hud, "H 提示", 769, 646, 109, Hint);
             ForgeUi.Label(hud, "↓ 重力方向", 19, Muted, TextAnchor.MiddleCenter, 888, 646, 147, 42);
-<<<<<<< Updated upstream
-=======
->>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
->>>>>>> Stashed changes
             upperMatte = BuildMatte(canvas.transform, true);
             lowerMatte = BuildMatte(canvas.transform, false);
             var titleFrame = ForgeUi.Node(canvas.transform, "Cinematic title");
@@ -719,11 +527,9 @@ namespace WaterTurn
             return button;
         }
 
-        static bool CanEnterHidden() => GameSession.PalaceLevelsCleared >= Campaign.VisibleLevels &&
-            GameSession.HiddenUnlocked && !GameSession.HiddenCleared;
+        bool CanVisit(int chapter) => chapter == 0 ||
+            (GameSession.HasChapterKnowledge(chapter - 1) && (chargedSeals & GateSeals[chapter]) == GateSeals[chapter]);
 
-<<<<<<< HEAD
-=======
         int AtDock()
         {
             for (int i = 0; i < rooms.Length; i++)
@@ -895,60 +701,105 @@ namespace WaterTurn
             world.localRotation = rotation;
             world.localPosition = (Vector3)MapCenter - rotation * (Vector3)MapCenter;
         }
->>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
 
         IEnumerator RotateWorld(Move move)
         {
             float start = -90 * worldTurn;
             float delta = move == Move.Turn ? -90 : 90;
-            rotationFocus = CameraTarget();
-            Vector3 focus = activeBasin.Fish.transform.position;
-            Vector3 pivot = world.InverseTransformPoint(focus);
             for (float elapsed = 0; elapsed < TurnTime; elapsed += Time.unscaledDeltaTime)
             {
-                RotateAround(start + delta * Mathf.SmoothStep(0, 1, elapsed / TurnTime), pivot, focus);
+                SetWorldAngle(start + delta * Mathf.SmoothStep(0, 1, elapsed / TurnTime));
                 yield return null;
             }
             worldTurn = (worldTurn + (move == Move.Turn ? 1 : 3)) % 4;
-            RotateAround(-90 * worldTurn, pivot, focus);
-            rotationFocus = null;
+            SetWorldAngle(-90 * worldTurn);
         }
 
-        void RotateAround(float angle, Vector3 pivot, Vector3 focus)
+        IEnumerator TurnWaterway(Move move)
         {
-            world.localRotation = Quaternion.Euler(0, 0, angle);
-            world.position += focus - world.TransformPoint(pivot);
+            busy = true;
+            yield return RotateWorld(move);
+            Vector2Int gravity = SwimDirections[(6 - worldTurn) % 4];
+            Vector2Int landing = channelCell;
+            while (channels.Contains(landing + gravity)) landing += gravity;
+            if (landing != channelCell) yield return SwimChannel(landing);
+            int chapter = AtDock();
+            int seal = Array.IndexOf(SealCells, channelCell);
+            bool charged = seal >= 0 && SealFlow[seal] == gravity && ChargeSeal(seal);
+            if (chapter >= 0 && gravity == -GateOut[chapter] && CanVisit(chapter))
+            {
+                yield return TraversePassage(chapter, true);
+                yield break;
+            }
+            busy = false;
+            DescribeChannel();
+            if (charged) status.text = "潮印已点亮。相同徽记的宫门正在响应。";
         }
 
-        Vector2 CameraTarget() => passageFocus ?? rotationFocus ?? (Vector2)activeBasin.Fish.transform.position;
+        bool SealReady(int index)
+        {
+            int chapter = SealChapter[index];
+            int earlier = GateSeals[chapter] & ((1 << index) - 1);
+            return GameSession.HasChapterKnowledge(chapter - 1) && (chargedSeals & earlier) == earlier;
+        }
+
+        bool ChargeSeal(int index)
+        {
+            int bit = 1 << index;
+            if (!SealReady(index) || (chargedSeals & bit) != 0) return false;
+            chargedSeals |= bit;
+            PlayerPrefs.SetInt(SealsKey, chargedSeals);
+            PlayerPrefs.Save();
+            return true;
+        }
+
+        void DescribeChannel()
+        {
+            int chapter = AtDock();
+            int seal = Array.IndexOf(SealCells, channelCell);
+            title.text = chapter >= 0 ? PalaceSigil(chapter) + "  水下宫门" : seal >= 0 ? "潮印" : "";
+            goal.text = chapter >= 0 || seal >= 0 ? "" : stage > 0 && !CanVisit(stage)
+                ? "已点亮的潮印会引向下一个。留意岩壁上的 " + PalaceSigil(stage) + "。" : "";
+            if (channelCell == ArrivalPool) goal.text = "方向键游动。青色落水口只能靠旋转通过。";
+            status.text = "";
+            if (chapter >= 0)
+            {
+                int turns = (EntryTurn(chapter) - worldTurn + 4) % 4;
+                status.text = chapter > 0 && !GameSession.HasChapterKnowledge(chapter - 1) ? "上一座宫殿的知识锁还未解开。" :
+                    !CanVisit(chapter) ? "找到相同徽记的潮印，按亮起的顺序让水压住它们。" : turns switch
+                {
+                    1 => "按 E，把宫门转到水块下方。",
+                    3 => "按 Q，把宫门转到水块下方。",
+                    _ => "用 Q / E 转动地图，让水块沿重力流进宫门。"
+                };
+            }
+            else if (seal >= 0)
+                status.text = (chargedSeals & (1 << seal)) != 0 ? "潮印已点亮。" :
+                    "这枚潮印尚未响应。先找同一徽记下发光的潮印。";
+            RefreshHud();
+        }
+
+        Vector2 CameraTarget() => passageFocus ?? (inChamber
+            ? Vector2.Lerp(Room.Root.position, Room.Fish.transform.position, .43f)
+            : (Vector2)channelFish.transform.position);
 
         void ToggleOverview()
         {
             if (busy || WaterFx.Busy) return;
             overview = !overview;
-            ForgeUi.SetLabel(overviewButton, overview ? "返回探索 · Tab" : "潮汐图 · Tab");
-            title.text = overview ? "潮汐洞穴" : BasinBoards[Mathf.Max(0, openLanding)].Name;
-            if (overview) goal.text = "看岩壁和水道的分岔，找通往宫门的路。";
-            else RefreshGuidance();
-            status.text = "";
+            ForgeUi.SetLabel(overviewButton, overview ? "返回水路 · Tab" : "潮汐图 · Tab");
         }
-        float CloseZoom() => Mathf.Max(6.45f, 10.1f / view.aspect);
-        float OverviewZoom() => Mathf.Max(33f, 44f / view.aspect);
 
         void LateUpdate()
         {
-            if (view == null || activeBasin == null) return;
-            for (int i = 0; i < guideLights.Count; i++)
-            {
-                var light = guideLights[i];
-                Color color = light.color;
-                color.a = .82f + .18f * Mathf.Sin(Time.unscaledTime * 2.2f + i * .38f);
-                light.color = color;
-            }
-            Vector2 target = overview ? (Vector2)world.TransformPoint(MapCenter) : CameraTarget();
-            FocusCamera(Vector2.SmoothDamp(view.transform.position, target, ref cameraVelocity,
-                .28f, Mathf.Infinity, Time.unscaledDeltaTime));
-            float zoom = overview ? OverviewZoom() : CloseZoom();
+            if (view == null || channelFish == null) return;
+            FocusCamera(Vector2.SmoothDamp(view.transform.position, overview ? MapCenter : CameraTarget(), ref cameraVelocity,
+                .15f, Mathf.Infinity, Time.unscaledDeltaTime));
+            rideWater.enabled = channelFish.enabled;
+            rideWater.transform.localPosition = channelFish.transform.localPosition;
+            var fishTint = channelFish.color;
+            rideWater.color = new Color(1, 1, 1, fishTint.a);
+            float zoom = overview ? Mathf.Max(20f, 30f / view.aspect) : Mathf.Max(8.9f, 13.3f / view.aspect);
             zoom *= Mathf.Lerp(1f, .71f, cinematic);
             view.orthographicSize = Mathf.Lerp(view.orthographicSize, zoom, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
             if (backdrop == null) return;
@@ -961,37 +812,95 @@ namespace WaterTurn
 
         void FocusCamera(Vector2 point) => view.transform.position = new Vector3(point.x, point.y, -12);
 
-        IEnumerator EnterPalace(Basin basin, int level)
+        void DescribeRoom()
         {
-            busy = true;
-            hudGroup.interactable = false;
-            var riderWater = basin.Water[basin.State.Rider];
-            passageFocus = basin.Fish.transform.position;
-            sceneTitle.text = Campaign.Levels[level].Name;
-            sceneTitle.enabled = true;
-            for (float elapsed = 0; elapsed < .74f; elapsed += Time.unscaledDeltaTime)
+            title.text = Room.Level.Name;
+            goal.text = Room.Level.Hint;
+            status.text = Puzzle.Won(Room.Level, Room.State) ? "已抵达出口。" :
+                GameSession.HasChapterKnowledge(active) ? "章节入口已解锁。可重新挑战此处水路。" :
+                "抵达黑色出口，解开本章知识锁。";
+            RefreshHud();
+        }
+
+        void RefreshHud()
+        {
+            for (int i = 0; i < mouths.Length; i++)
+                mouths[i].color = CanVisit(i) ? Aqua : Muted;
+            for (int i = 0; i < seals.Length; i++)
             {
-                float t = elapsed / .74f;
-                cinematic = Mathf.SmoothStep(0, 1, t);
-                float pull = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.42f, .96f, t));
-                Size(basin.Fish, Mathf.Lerp(.85f, .12f, pull));
-                Size(riderWater, Mathf.Lerp(1.02f, .17f, pull));
-                basin.Fish.color = new Color(Paper.r, Paper.g, Paper.b, 1 - pull);
-                basin.Gate.sprite = WaterGame.PortalFlashFrame(t);
+                bool lit = (chargedSeals & (1 << i)) != 0;
+                seals[i].color = lit ? Aqua : SealReady(i) ? PalaceStone[SealChapter[i]] : new Color32(72, 92, 96, 255);
+                Size(seals[i], lit || SealReady(i) ? .52f : .34f);
+            }
+            int dock = inChamber ? active : AtDock();
+            objective.rectTransform.sizeDelta = new Vector2(278, inChamber ? 366 : 228);
+            goal.rectTransform.anchoredPosition = new Vector2(44, inChamber ? -194 : -182);
+            status.rectTransform.anchoredPosition = new Vector2(44, inChamber ? -321 : -248);
+            objective.enabled = inChamber || title.text.Length > 0 || goal.text.Length > 0 || status.text.Length > 0;
+            bool unlocked = inChamber && GameSession.HasChapterKnowledge(active);
+            entrances.enabled = inChamber;
+            clearance.enabled = inChamber;
+            clearance.text = unlocked ? "关卡入口" : "关卡入口 · 知识锁";
+            int first = Mathf.Max(0, dock) * Campaign.LevelsPerChapter;
+            for (int i = 0; i < levelButtons.Length; i++)
+            {
+                int level = first + i;
+                ForgeUi.SetLabel(levelButtons[i], $"{level + 1:00}  {Campaign.Levels[level].Name}");
+                levelButtons[i].gameObject.SetActive(unlocked);
+                levelButtons[i].interactable = unlocked && GameSession.LevelsCleared >= level;
+            }
+            dockAction.gameObject.SetActive(inChamber);
+            hidden.gameObject.SetActive(inChamber && active == rooms.Length - 1);
+            hidden.interactable = unlocked && GameSession.HiddenUnlocked;
+            undo.interactable = inChamber && Room.History.Count > 0;
+            hint.interactable = inChamber && !Room.Dead && !Puzzle.Won(Room.Level, Room.State);
+            steps.text = !inChamber ? "" : $"步数 {Room.History.Count}" +
+                (Room.Level.Latch >= 0 || Room.Level.Sensor >= 0 || Room.Level.Plates.Length != 0
+                    ? (Room.State.Gate ? "   ·   闸门开启" : "   ·   闸门关闭") : "") +
+                (Room.Level.Pearl >= 0 ? (Room.State.Pearl ? "   ·   已取珠" : "   ·   待取珠") : "");
+        }
+
+        void EnterLevel(int offset)
+        {
+            int level = active * Campaign.LevelsPerChapter + offset;
+            if (inChamber && !busy && GameSession.HasChapterKnowledge(active) && level <= GameSession.LevelsCleared)
+                StartCoroutine(EnterLevelScene(level));
+        }
+
+        IEnumerator EnterLevelScene(int level)
+        {
+            if (busy || WaterFx.Busy) yield break;
+            busy = true;
+            overview = false;
+            hudGroup.interactable = false;
+            var room = Room;
+            SpriteRenderer riderWater = room.Water[room.State.Rider];
+            Vector2 from = CameraTarget();
+            Vector2 fishAt = room.Fish.transform.position;
+            Vector2 exitAt = room.Root.TransformPoint(room.Cell(room.Level.Exit));
+            Color fishColor = room.Fish.color;
+            sceneTitle.enabled = true;
+            sceneTitle.text = Campaign.Levels[level].Name;
+            for (float t = 0; t < .96f; t += Time.unscaledDeltaTime)
+            {
+                cinematic = Mathf.SmoothStep(0, 1, t / .96f);
+                passageFocus = Vector2.Lerp(from, Vector2.Lerp(fishAt, exitAt, .38f), cinematic);
                 upperMatte.rectTransform.sizeDelta = lowerMatte.rectTransform.sizeDelta = new Vector2(0, 110 * cinematic);
                 hudGroup.alpha = 1 - Mathf.Clamp01(t * 4);
                 sceneTitle.color = new Color(Paper.r, Paper.g, Paper.b, Mathf.Clamp01(t * 3 - .5f));
+                float pull = Mathf.SmoothStep(0, 1, Mathf.InverseLerp(.31f, .92f, t));
+                Size(room.Fish, Mathf.Lerp(.83f, .06f, pull));
+                Size(riderWater, Mathf.Lerp(1.015f, .15f, pull));
+                room.Fish.color = new Color(fishColor.r, fishColor.g, fishColor.b, 1 - pull);
                 yield return null;
             }
-            GameSession.BeginPalaceRun(level);
             WaterFx.GoToLevel(level);
         }
 
+        public void DebugTravelTo(int level) => WaterFx.GoToLevel(level);
+
         void Update()
         {
-<<<<<<< HEAD
-            if (activeBasin == null || busy || WaterFx.Busy) return;
-=======
             if (channelFish == null) return;
             foreach (var room in rooms)
                 foreach (int cell in room.PortalCells)
@@ -999,24 +908,41 @@ namespace WaterTurn
 
             AnimateHallFish(Time.unscaledDeltaTime);
 
-<<<<<<< Updated upstream
-=======
->>>>>>> 7e9b031d0c80c1f30aaed9112507664c0fd91e50
->>>>>>> Stashed changes
             var keys = Keyboard.current;
-            if (keys == null) return;
-            if (keys.tabKey.wasPressedThisFrame) ToggleOverview();
-            else if (keys.zKey.wasPressedThisFrame)
+            if (keys == null || busy || WaterFx.Busy) return;
+            if (keys.tabKey.wasPressedThisFrame)
             {
-                UndoBasin();
+                ToggleOverview();
+                return;
+            }
+            if (overview) return;
+            if (keys.fKey.wasPressedThisFrame)
+            {
+                UseDock();
+                return;
+            }
+            if (!inChamber)
+            {
+                if (keys.qKey.wasPressedThisFrame) Play(Move.TurnLeft);
+                else if (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame) Play(Move.Turn);
+                else if (keys.upArrowKey.isPressed || keys.wKey.isPressed) Play(Move.Up);
+                else if (keys.rightArrowKey.isPressed || keys.dKey.isPressed) Play(Move.Right);
+                else if (keys.downArrowKey.isPressed || keys.sKey.isPressed) Play(Move.Down);
+                else if (keys.leftArrowKey.isPressed || keys.aKey.isPressed) Play(Move.Left);
+                return;
+            }
+            if (keys.zKey.wasPressedThisFrame)
+            {
+                Undo();
                 nextUndo = Time.unscaledTime + .35f;
             }
             else if (keys.zKey.isPressed && Time.unscaledTime >= nextUndo)
             {
-                UndoBasin();
+                Undo();
                 nextUndo = Time.unscaledTime + .12f;
             }
-            else if (keys.rKey.wasPressedThisFrame) ResetBasin();
+            else if (keys.rKey.wasPressedThisFrame) ResetRoom();
+            else if (keys.hKey.wasPressedThisFrame) Hint();
             else if (keys.qKey.wasPressedThisFrame) Play(Move.TurnLeft);
             else if (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame) Play(Move.Turn);
             else if (keys.upArrowKey.wasPressedThisFrame || keys.wKey.wasPressedThisFrame) Play(Move.Up);
@@ -1028,20 +954,230 @@ namespace WaterTurn
         void Play(Move move)
         {
             if (busy || overview || WaterFx.Busy) return;
-            var basin = activeBasin;
-            var paths = basin.Level.HasPortal ? new List<PortalTransit>[basin.State.Water.Length] : null;
-            Position next = Puzzle.Apply(basin.Level, basin.State, move, out Block block, paths, out _);
-            if (next == null || Puzzle.OnGate(basin.Level, next))
+            if (!inChamber)
             {
-                status.text = block == Block.Grate || Puzzle.OnGate(basin.Level, next) ? "栅栏或闸门会伤到鱼。让空水先通过。" :
-                    block == Block.Arrow ? "单向阀只允许顺着箭头通过。" : block == Block.Crate ? "箱子前方没有空位。" :
-                    "这里没有可以换乘的水块。";
+                if (move == Move.Turn || move == Move.TurnLeft)
+                {
+                    StartCoroutine(TurnWaterway(move));
+                    return;
+                }
+                Vector2Int destination = channelCell + SwimDirections[((int)move - worldTurn + 4) % 4];
+                if (channels.Contains(destination) && !currentOnly.Contains(destination)) StartCoroutine(SwimChannel(destination));
+                else if (currentOnly.Contains(destination)) status.text = "游不过这道落水口。旋转地图，让水块滑过去。";
                 return;
             }
-            status.text = "";
-            StartCoroutine(PlayBasin(basin, move, next, paths));
+            if (Room.Dead || Puzzle.Won(Room.Level, Room.State)) return;
+            var room = Room;
+            var paths = room.Level.HasPortal ? new List<PortalTransit>[room.State.Water.Length] : null;
+            Position next = Puzzle.Apply(room.Level, room.State, move, out Block block, paths, out var boxTransit);
+            bool fatal = false;
+            if (next == null && block == Block.Grate)
+            {
+                next = Puzzle.ApplyLethal(room.Level, room.State, move, out fatal);
+                paths = null;
+            }
+            if (next == null)
+            {
+                status.text = block == Block.Arrow ? "只能沿箭头穿过单向阀。" :
+                    block == Block.Crate ? "箱子前方没有可以推入的格子。" : "小鱼只能游向有水的格子。";
+                return;
+            }
+            Room.History.Push(room.State);
+            StartCoroutine(AnimateMove(room, move, next, fatal, paths, boxTransit));
         }
-        public void DebugTravelTo(int level) => WaterFx.GoToLevel(level);
 
+        IEnumerator AnimateMove(Chamber room, Move move, Position next, bool fatal,
+            List<PortalTransit>[] paths, BoxTransit? boxTransit)
+        {
+            busy = true;
+            Position start = room.State;
+            if (move == Move.Turn || move == Move.TurnLeft)
+                yield return RotateWorld(move);
+            int hops = boxTransit.HasValue ? 1 : 0;
+            if (paths != null)
+                foreach (var path in paths)
+                    if (path != null) hops = Mathf.Max(hops, path.Count);
+            float duration = FlowTime + .24f * hops;
+            int movingBox = -1;
+            if (boxTransit.HasValue) movingBox = Array.IndexOf(start.Boxes, boxTransit.Value.From);
+            for (float elapsed = 0; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+            {
+                float t = Mathf.SmoothStep(0, 1, elapsed / duration);
+                for (int i = 0; i < room.Water.Length; i++)
+                {
+                    var path = paths?[i];
+                    Vector2 at = FlowPosition(room, start.Water[i], next.Water[i], path, t, out float size);
+                    room.Water[i].transform.localPosition = at;
+                    Size(room.Water[i], 1.015f * size);
+                    if (i == next.Rider)
+                    {
+                        Vector2 fishAt = start.Rider == next.Rider || t > .99f ? at :
+                            Vector2.Lerp(room.Cell(start.Fish), at, t);
+                        FaceFish(room, fishAt, .83f * size);
+                    }
+                }
+                for (int i = 0; i < room.Boxes.Length; i++)
+                {
+                    int from = start.Boxes[i];
+                    int to = next.HasBox(from) ? from : Array.Find(next.Boxes, cell => !start.HasBox(cell));
+                    if (i == movingBox && boxTransit.HasValue)
+                    {
+                        var transit = boxTransit.Value;
+                        room.Boxes[i].transform.localPosition = FlowPosition(room, from, transit.To,
+                            transit.Portal, t, out float size);
+                        Size(room.Boxes[i], .88f * size);
+                    }
+                    else
+                        room.Boxes[i].transform.localPosition = Vector2.Lerp(room.Cell(from), room.Cell(to), t);
+                }
+                yield return null;
+            }
+            room.State = next;
+            room.Dead = fatal || Puzzle.OnGate(room.Level, next);
+            DrawState(room, next);
+            busy = false;
+            if (room.Dead)
+                status.text = "小鱼碰到了危险机关。按 Z 撤销，或按 R 重置。";
+            else if (Puzzle.Won(room.Level, next))
+            {
+                GameSession.RecordChapterKnowledge(active);
+                status.text = active + 1 < rooms.Length ? "知识锁已解开。可进入本章关卡，或按 F 返回水道。" :
+                    "五章水路已贯通。本章入口已开启。";
+            }
+            else if (room.Level.Pearl >= 0 && next.Fish == room.Level.Exit)
+                status.text = "先取珍珠，再回到出口。";
+            else if (!start.Pearl && next.Pearl)
+                status.text = "珍珠已取到。现在返回出口。";
+            else if (start.Gate != next.Gate)
+                status.text = next.Gate ? "闸门已打开。观察载鱼水块能否通过。" : "感应格失去压力，闸门关闭。";
+            else
+                status.text = "";
+            RefreshHud();
+        }
+
+        Vector2 FlowPosition(Chamber room, int from, int to, List<PortalTransit> path, float t, out float scale)
+        {
+            scale = 1;
+            if (path == null || path.Count == 0) return Vector2.Lerp(room.Cell(from), room.Cell(to), t);
+            float leg = t * (path.Count + 1);
+            int index = Mathf.Min((int)leg, path.Count);
+            float progress = leg - index;
+            int origin = index == 0 ? from : path[index - 1].Exit;
+            int target = index == path.Count ? to : path[index].Entrance;
+            if (index > 0 && progress < .55f)
+                room.Mechanisms[origin].sprite = WaterGame.PortalFlashFrame(.5f + progress * .9f);
+            if (index < path.Count && progress > .55f)
+                room.Mechanisms[target].sprite = WaterGame.PortalFlashFrame((progress - .55f) * 1.1f);
+            if (index > 0) scale = Mathf.Min(scale, .06f + progress * 3);
+            if (index < path.Count) scale = Mathf.Min(scale, .06f + (1 - progress) * 3);
+            return Vector2.Lerp(room.Cell(origin), room.Cell(target), progress);
+        }
+
+        Vector2 FlowPosition(Chamber room, int from, int to, PortalTransit transit, float t, out float scale)
+        {
+            bool entering = t < .5f;
+            float progress = entering ? t * 2 : (t - .5f) * 2;
+            if ((entering && progress > .55f) || (!entering && progress < .55f))
+                room.Mechanisms[entering ? transit.Entrance : transit.Exit].sprite = WaterGame.PortalFlashFrame(t);
+            scale = Mathf.Clamp(.06f + (entering ? 1 - progress : progress) * 3, .06f, 1);
+            return Vector2.Lerp(room.Cell(entering ? from : transit.Exit),
+                room.Cell(entering ? transit.Entrance : to), progress);
+        }
+
+        void DrawState(Chamber room, Position state)
+        {
+            room.Root.localRotation = Quaternion.Euler(0, 0, 90 * room.WorldOffset);
+            for (int i = 0; i < room.Water.Length; i++)
+            {
+                room.Water[i].transform.localPosition = room.Cell(state.Water[i]);
+                Size(room.Water[i], 1.015f);
+            }
+            for (int i = 0; i < room.Boxes.Length; i++)
+            {
+                room.Boxes[i].transform.localPosition = room.Cell(state.Boxes[i]);
+                Size(room.Boxes[i], .88f);
+            }
+            room.Fish.color = room.Dead ? Warning : Paper;
+            FaceFish(room, room.Cell(state.Fish), .83f);
+            for (int i = 0; i < room.Mechanisms.Length; i++)
+            {
+                var token = room.Mechanisms[i];
+                if (token == null) continue;
+                switch (room.Level.Tiles[i])
+                {
+                    case 'D':
+                    case 'd': token.color = state.Gate ? new Color32(211, 181, 134, 155) : Paper; break;
+                    case 'S':
+                    case 's': token.color = Array.IndexOf(state.Water, i) >= 0 ? Aqua : Warning; break;
+                    case 'X': token.color = state.HasBox(i) ? Aqua : Warning; break;
+                    case 'K': token.enabled = !state.Pearl; break;
+                }
+            }
+        }
+
+        static void FaceFish(Chamber room, Vector2 at, float scale)
+        {
+            var tr = room.Fish.transform;
+            Vector3 delta = (Vector3)at - tr.localPosition;
+            if (Mathf.Abs(delta.x) > .001f) room.Fish.flipX = delta.x < 0;
+            tr.localPosition = at;
+            tr.localRotation = Quaternion.identity;
+            Size(room.Fish, scale);
+        }
+
+        void Undo()
+        {
+            if (!inChamber || busy || WaterFx.Busy || Room.History.Count == 0) return;
+            Room.State = Room.History.Pop();
+            Room.Dead = false;
+            worldTurn = (Room.WorldOffset + Room.State.Turn) % 4;
+            SetWorldAngle(-90 * worldTurn);
+            DrawState(Room, Room.State);
+            status.text = "已退回上一步。";
+            RefreshHud();
+        }
+
+        void ResetRoom()
+        {
+            if (!inChamber || busy || WaterFx.Busy) return;
+            Room.State = Puzzle.Begin(Room.Level);
+            Room.History.Clear();
+            Room.Dead = false;
+            worldTurn = Room.WorldOffset;
+            SetWorldAngle(-90 * worldTurn);
+            DrawState(Room, Room.State);
+            DescribeRoom();
+        }
+
+        void Hint()
+        {
+            if (!inChamber || busy || Room.Dead) return;
+            string route = Puzzle.Solve(Room.Level, Room.State);
+            string[] actions = { "向上游", "向右游", "向下游", "向左游", "顺时针转", "逆时针转" };
+            status.text = string.IsNullOrEmpty(route) ? "这条水路走不通了。试着撤销几步。" :
+                "从当前局面，可先" + actions[route[0] - '0'] + "。";
+        }
+
+        static Level BoardFor(int chapter)
+        {
+            switch (chapter)
+            {
+                case 0:
+                    return new Level("断层水道", "把鱼送到黑色出口。鱼只能在水中换位。旋转前先找墙边能接住载鱼水块的凹槽。",
+                        "#######", "#....##", "#.~#..#", "#E#~~##", "##.#~P#", "#.#.~##", "#######");
+                case 1:
+                    return new Level("双门回流", "石墙把水道隔成两边。先让载鱼水块穿门，出门时水还会沿重力继续流动。",
+                        "#########", "#~..#..##", "#~1##..E#", "#P..#...#", "#...#.2##", "#~..#..~#", "#########");
+                case 2:
+                    return new Level("隔膜换乘", "薄膜只让鱼通过。让两池的水同时贴到膜两侧，再横穿薄膜换乘。",
+                        "#######", "#..#E##", "#.##..#", "#..M.~#", "#~.##~#", "#P~#.~#", "#######");
+                case 3:
+                    return new Level("余水控闸", "远处的水要一直压住按钮，闸门才会保持开启。鱼碰到闸门会受伤，先安排好两股水。",
+                        "########", "#.~..#E#", "#.#..#.#", "###s~#~#", "#.#..D.#", "#P.~#..#", "########");
+                default:
+                    return new Level("回声潮锁", "用空水压住按钮，避开地刺并顺着单向阀过闸。先到右下取珠，再找回到上方出口的水路。",
+                        "#########", "##.####E#", "##..#.#.#", "#.P#.>D.#", "#~#G.~#.#", "#~.#~####", "##s#....#", "##.B~~#K#", "#########");
+            }
+        }
     }
 }

@@ -115,3 +115,10 @@ desktop.ini
 /Assets/Resources/ManualArt/underwater-diving-files.meta
 /Assets/Resources/ManualArt/Pixel-16px Underwater/Pixel-16px Underwater/bubble_*
 /Assets/Resources/ManualArt/Pixel-16px Underwater/Pixel-16px Underwater/parallax*
+
+# 冲突/合并过程中的本地快照与补丁（仅用于本机回滚，不纳入版本库）
+/.workbuddy/backup/
+
+# packages-lock.json：会记录本机内嵌包 com.coplaydev.unity-mcp（该包本身已忽略），
+# 提交后换机器必然对不上，交给 Unity 各自解析。
+/Packages/packages-lock.json
