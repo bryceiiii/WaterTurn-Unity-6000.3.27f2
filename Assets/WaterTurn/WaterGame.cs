@@ -147,8 +147,22 @@ namespace WaterTurn
         readonly Dictionary<int, int> portalFlashes = new Dictionary<int, int>();
         readonly List<Image> plateImages = new List<Image>();
         readonly List<int> plateCells = new List<int>();
+        /// <summary>阀门箭头与它们的基准朝向（0 上 1 右 2 下 3 左）。按钮压住时整体转 180°。</summary>
+        readonly List<RectTransform> valveArrows = new List<RectTransform>();
+        readonly List<int> valveDirs = new List<int>();
+        readonly List<Image> valveSockets = new List<Image>();
+        /// <summary>反向按钮的底座与内芯，按下时缩一圈表示"正被压住"。</summary>
+        RectTransform reverseButton;
+        Image reverseButtonFace;
+        int reverseCell = -1;
         readonly List<Image> latchImages = new List<Image>();
         readonly List<int> latchCells = new List<int>();
+        readonly List<Image> spongeImages = new List<Image>();
+        readonly List<Vector3> spongeScales = new List<Vector3>();
+        readonly List<int> spongeCells = new List<int>();
+        readonly List<bool> spongeSoaked = new List<bool>();
+        /// <summary>吸水演出期间 HUD 的水位要立刻掉一格，而 position 还是旧的——用这个临时值顶替。</summary>
+        int waterShownOverride = -1;
         Image timedSensorButton;
         bool authoredSensorButton;
         Vector2 timedSensorCenter, timedSensorDown;
@@ -926,6 +940,17 @@ namespace WaterTurn
             sensorImages.Clear();
             sensorCells.Clear();
             invertedGates.Clear();
+            spongeImages.Clear();
+            spongeScales.Clear();
+            spongeCells.Clear();
+            spongeSoaked.Clear();
+            waterShownOverride = -1;
+            valveArrows.Clear();
+            valveDirs.Clear();
+            valveSockets.Clear();
+            reverseButton = null;
+            reverseButtonFace = null;
+            reverseCell = -1;
             if (geometry == null || current == null) return;
             int portalIndex = 0;
             for (int p = 0; p < current.Portal.Length && portalIndex < boardView.portals.Length; p++)
@@ -964,6 +989,11 @@ namespace WaterTurn
                     if (body != null) lastWater = Mathf.Max(lastWater, body.GetSiblingIndex());
             if (lastWater >= 0) valveLayer.SetSiblingIndex(lastWater + 1);
 
+            // 闸门本体也浮到水面之上：水停在闸门格时不能把闸门盖住，
+            // 否则玩家看不出这道门现在是开还是关（关着时鱼踩上去会死）。
+            if (gate != null) gate.rectTransform.SetParent(valveLayer, false);
+            if (gateFrame != null) gateFrame.rectTransform.SetParent(valveLayer, false);
+
             int membraneIndex = 0;
             for (int p = 0; p < current.Tiles.Length; p++)
             {
@@ -998,6 +1028,30 @@ namespace WaterTurn
                     var tip = Box("Tip", shaft, cell * .24f, cell * .24f, new Color32(150, 245, 240, 255));
                     tip.anchoredPosition = new Vector2(0, cell * .16f);
                     tip.localRotation = Quaternion.Euler(0, 0, 45);
+                    // 反向按钮压住时整支箭头转 180°，所以在画的时候要记住基准朝向。
+                    valveArrows.Add(shaft);
+                    valveDirs.Add(dir);
+                    valveSockets.Add(socket.GetComponent<Image>());
+                }
+                else if (tile == 'r')
+                {
+                    // 反向按钮：珊瑚色菱形底座 + 左右两个小三角（"整排箭头对翻"的意思）。
+                    // 画在 valveLayer 上——水停在按钮上时要能看见它被压下去。
+                    reverseCell = p;
+                    var button = Box("Reverse " + p, valveLayer, cell * .70f, cell * .70f,
+                        new Color32(236, 116, 92, 255));
+                    button.anchoredPosition = Point(p);
+                    button.localRotation = Quaternion.Euler(0, 0, 45);
+                    reverseButton = button;
+                    reverseButtonFace = Box("Face", button, cell * .46f, cell * .46f,
+                        new Color32(30, 40, 50, 255)).GetComponent<Image>();
+                    for (int side = -1; side <= 1; side += 2)
+                    {
+                        var chevron = Box(side < 0 ? "Chevron L" : "Chevron R", button,
+                            cell * .15f, cell * .15f, new Color32(255, 214, 196, 255));
+                        chevron.anchoredPosition = new Vector2(side * cell * .13f, 0);
+                        chevron.localRotation = Quaternion.Euler(0, 0, 45);
+                    }
                 }
                 else if (tile == 's')
                 {
@@ -1028,6 +1082,28 @@ namespace WaterTurn
                         Box("Rib H", film, cell * .92f, rib, new Color32(170, 246, 240, 120))
                             .anchoredPosition = new Vector2(0, i * cell * .29f);
                     }
+                }
+                else if (tile == 'A')
+                {
+                    // 吸水海绵：项目里没有现成素材，用 SpongeArt 现场画的像素海绵。
+                    // 画在水面**之下**（mechanismLayer 在水格前面），水滑进去的那一帧会被
+                    // 水盖住，正好是「被吸进去」的观感；随后那格水缩小消失。
+                    var sponge = new GameObject("Sponge " + p,
+                        typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                    var rect = sponge.GetComponent<RectTransform>();
+                    rect.SetParent(mechanismLayer, false);
+                    rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+                    rect.pivot = new Vector2(.5f, .5f);
+                    rect.sizeDelta = new Vector2(cell * .84f, cell * .84f);
+                    rect.anchoredPosition = Point(p);
+                    var image = sponge.GetComponent<Image>();
+                    image.sprite = SpongeArt.Dry;
+                    image.preserveAspect = true;
+                    image.raycastTarget = false;
+                    spongeImages.Add(image);
+                    spongeScales.Add(rect.localScale);
+                    spongeCells.Add(p);
+                    spongeSoaked.Add(false);
                 }
                 else if (tile == 'o')
                 {
@@ -1065,13 +1141,13 @@ namespace WaterTurn
                     for (int side = 0; side < 4; side++)
                     {
                         bool horizontal = side < 2;
-                        var bar = Box("Inverted Frame", mechanismLayer,
+                        var bar = Box("Inverted Frame", valveLayer,
                             horizontal ? span : edge, horizontal ? edge : span, frame);
                         bar.anchoredPosition = center + new Vector2(
                             horizontal ? 0 : (side == 2 ? -1f : 1f) * span * .5f,
                             horizontal ? (side == 0 ? 1f : -1f) * span * .5f : 0);
                     }
-                    var slab = Box("Inverted Gate " + p, mechanismLayer, cell * .74f, cell * .74f,
+                    var slab = Box("Inverted Gate " + p, valveLayer, cell * .74f, cell * .74f,
                         new Color32(120, 239, 234, 48));
                     slab.anchoredPosition = center;
                     invertedGates.Add(slab.GetComponent<Image>());
@@ -1149,6 +1225,173 @@ namespace WaterTurn
             boardCenter.anchoredPosition = new Vector2(BoardCenterShownX, BoardCenterY);
             boardCenter.localScale = Vector3.one;
             if (panelToggleLabel != null) panelToggleLabel.text = "隐藏面板 ▶";
+        }
+
+        /// <summary>
+        /// 海绵吸水：载着鱼的那格水不是「消失」，是**被吸进海绵肚子里**。
+        /// 所以演出分三拍，缺一拍玩家就读不懂因果：
+        ///   1. 水格朝着那块海绵飞过去、一路缩小淡出（方向必须对着海绵，不能原地缩）；
+        ///   2. 海绵被灌得先压扁再鼓起，换成「喝饱」的湿图，并且永久保持——干/湿两态是
+        ///      「它喝过水」这件事唯一能留在盘面上的证据；
+        ///   3. HUD 的水位当场掉一格，停一拍让玩家看清「那格水没了」，再进死亡演出。
+        /// 旧版是「所有海绵一起鼓一下 + 0.26s 后直接炸」，吸水全被死亡炸屏盖掉了。
+        /// </summary>
+        IEnumerator SpongeSequence(int spongeCell)
+        {
+            if (dying || busy) yield break;
+            busy = true;
+
+            int rider = position.Rider;
+            RectTransform body = rider >= 0 && rider < waters.Length ? waters[rider] : null;
+            Image bodyImage = body != null ? body.GetComponent<Image>() : null;
+            int spongeIndex = SpongeIndex(spongeCell);
+            RectTransform sponge = spongeIndex >= 0 ? spongeImages[spongeIndex].rectTransform : null;
+            Vector3 spongeBase = spongeIndex >= 0 ? spongeScales[spongeIndex] : Vector3.one;
+            Vector2 from = body != null ? body.anchoredPosition : Vector2.zero;
+            Vector2 to = spongeCell >= 0 ? Point(spongeCell) : from;
+
+            if (hud.status != null) hud.status.text = "海绵把那格水吸了进去 —— 鱼没有水可乘。";
+            HideWaterFoam(rider);
+
+            // 第 1 拍：水被抽走。前 55% 一边飞一边缩，后 45% 淡出，海绵同步被灌。
+            const float absorb = .42f;
+            for (float t = 0f; t < absorb; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.Clamp01(t / absorb);
+                float ease = Mathf.SmoothStep(0f, 1f, k);
+                if (body != null)
+                {
+                    body.anchoredPosition = Vector2.Lerp(from, to, ease * ease);
+                    float shrink = Mathf.Lerp(1f, .16f, Mathf.Clamp01(ease * 1.15f));
+                    body.localScale = waterScales[rider] * shrink;
+                    if (bodyImage != null)
+                    {
+                        var tint = WaterTint;
+                        tint.a *= 1f - Mathf.SmoothStep(.3f, 1f, k);
+                        bodyImage.color = tint;
+                    }
+                }
+                if (sponge != null)
+                {
+                    // 先被水压扁，再鼓回来（横向变宽、纵向变矮，像被灌满了）。
+                    float squash = k < .55f
+                        ? Mathf.Lerp(1f, .84f, k / .55f)
+                        : Mathf.Lerp(.84f, 1.14f, (k - .55f) / .45f);
+                    sponge.localScale = new Vector3(spongeBase.x * (2f - squash), spongeBase.y * squash, 1f);
+                }
+                yield return null;
+            }
+
+            // 第 2 拍：水没了；海绵换成「喝饱」的湿图，从此比干的时候胖一点。
+            if (body != null) body.gameObject.SetActive(false);
+            if (spongeIndex >= 0)
+            {
+                spongeImages[spongeIndex].sprite = SpongeArt.Wet;
+                spongeSoaked[spongeIndex] = true;
+                if (sponge != null) sponge.localScale = spongeBase * 1.05f;
+            }
+            // 第 3 拍：水位掉一格，停一拍再死，让「水少了」这件事先落地。
+            // 这一段必须够长：后面的死亡炸屏是白闪 + 碎裂，会把海绵的变化整个盖掉。
+            waterShownOverride = Mathf.Max(0, AliveWater(position) - 1);
+            Refresh();
+            for (float t = 0f; t < .55f; t += Time.unscaledDeltaTime) yield return null;
+
+            busy = false;
+            StartCoroutine(DeathSequence("海绵把那格水吸干了 —— 鱼跟着一起没了。"));
+        }
+
+        void HideWaterFoam(int index)
+        {
+            if (index < 0) return;
+            if (index < foams.Length && foams[index] != null) foams[index].gameObject.SetActive(false);
+            if (waterGlows != null && index < waterGlows.Length && waterGlows[index] != null)
+                waterGlows[index].gameObject.SetActive(false);
+            if (waterMasks != null && index < waterMasks.Length) waterMasks[index] = 0;
+        }
+
+        int SpongeIndex(int cell) => cell < 0 ? -1 : spongeCells.IndexOf(cell);
+
+        /// <summary>
+        /// 正解路上也会吸水：这一手过后，把「喝过水的那块海绵」永久换成湿图。
+        /// 干/湿是吸水这件事唯一能留在盘面上的证据，只有撤销才抹掉。
+        /// </summary>
+        void SoakSpongesFor(Position source, Position result)
+        {
+            if (source == null || result == null) return;
+            for (int i = 0; i < source.Water.Length && i < result.Water.Length; i++)
+            {
+                if (source.Water[i] < 0 || result.Water[i] >= 0) continue;
+                int idx = SpongeIndex(SpongeCellFrom(source.Water[i], result.Turn));
+                if (idx < 0 || idx >= spongeImages.Count || spongeSoaked[idx]) continue;
+                spongeSoaked[idx] = true;
+                spongeImages[idx].sprite = SpongeArt.Wet;
+                spongeImages[idx].rectTransform.localScale = spongeScales[idx] * 1.05f;
+            }
+        }
+
+        /// <summary>从一格水沿本回合的重力方向走，找到第一块接住它的海绵。</summary>
+        int SpongeCellFrom(int startCell, int turn)
+        {
+            if (current == null || startCell < 0) return -1;
+            int direction = (6 - turn) % 4;
+            int x = startCell % current.Width, y = startCell / current.Width;
+            for (int guard = 0; guard < current.Width * current.Height; guard++)
+            {
+                x += Puzzle.Xs[direction];
+                y += Puzzle.Ys[direction];
+                if (x < 0 || x >= current.Width || y < 0 || y >= current.Height) return -1;
+                int cell = x + y * current.Width;
+                if (current.Tiles[cell] == 'A') return cell;
+                if (current.Tiles[cell] == '#') return -1;
+            }
+            return -1;
+        }
+
+        /// <summary>撤销＝回到吸水之前：湿图、鼓起、水位覆盖全部复原。</summary>
+        void ResetSpongeSoak()
+        {
+            for (int i = 0; i < spongeSoaked.Count && i < spongeImages.Count; i++)
+            {
+                if (!spongeSoaked[i]) continue;
+                spongeSoaked[i] = false;
+                spongeImages[i].sprite = SpongeArt.Dry;
+                if (i < spongeScales.Count)
+                    spongeImages[i].rectTransform.localScale = spongeScales[i];
+            }
+        }
+
+        /// <summary>
+        /// 这一手会把鱼送到哪块海绵嘴里。`Puzzle.Apply` 只回一个 `Block.Sponge`，
+        /// 不告诉你是哪一块；演出要对着「那一块」吸水，所以这里按落水方向自己走一遍。
+        /// </summary>
+        int SpongeCellAfter(Move move)
+        {
+            if (position == null || current == null) return -1;
+            int turn = move == Move.Turn ? (position.Turn + 1) % 4
+                : move == Move.TurnLeft ? (position.Turn + 3) % 4
+                : position.Turn;
+            int direction = (6 - turn) % 4;
+            int x = position.Fish % current.Width + Puzzle.Xs[direction];
+            int y = position.Fish / current.Width + Puzzle.Ys[direction];
+            for (int guard = 0; guard < current.Width * current.Height; guard++)
+            {
+                if (x < 0 || x >= current.Width || y < 0 || y >= current.Height) return -1;
+                int cell = x + y * current.Width;
+                if (current.Tiles[cell] == 'A') return cell;
+                if (current.Tiles[cell] == '#') return -1;
+                x += Puzzle.Xs[direction];
+                y += Puzzle.Ys[direction];
+            }
+            return -1;
+        }
+
+        static int AliveWater(Position p)
+        {
+            if (p == null) return 0;
+            int count = 0;
+            foreach (int cell in p.Water)
+                if (cell >= 0) count++;
+            return count;
         }
 
         /// <summary>
@@ -1260,6 +1503,13 @@ namespace WaterTurn
             var boxMotion = boxTransit.HasValue ? new BoxPortalMotion(boxTransit.Value) : null;
             if (result == null)
             {
+                // 海绵：水被喝掉的这一手不再是「不允许」，而是一次真正的失败——
+                // 鱼骑的那格水没了，鱼也就没了。
+                if (block == Block.Sponge)
+                {
+                    StartCoroutine(SpongeSequence(SpongeCellAfter(move)));
+                    return;
+                }
                 // Grates are lethal too: the move that would drag the fish into the
                 // bars kills it instead of being politely refused. Crate pushes that
                 // merely hit a grate are still just blocked (Block.Crate).
@@ -1304,6 +1554,7 @@ namespace WaterTurn
             if (mostTransits == 0) portalPaths = null;
             if (boxMotion != null) mostTransits = Mathf.Max(1, mostTransits);
             yield return SlideBoard(source, result, angle, SlideDuration(mostTransits), portalPaths, boxMotion: boxMotion);
+            SoakSpongesFor(source, result);
             history.Push((source, portalPaths, boxMotion));
             position = result;
             if (hubMode)
@@ -1347,6 +1598,7 @@ namespace WaterTurn
                     : "小鱼撞上了危险障碍。"));
             else
                 hud.status.text =
+                    AliveWater(result) < AliveWater(source) ? "海绵吸走了一格水 —— 它不会再回来了。" :
                     !source.Pearl && result.Pearl ? "已收集珍珠。现在可以交付了。" :
                     source.Gate && !result.Gate && current.HasInvertedGate
                         ? "水压住了感应格，逆闸合上了 —— 先把水挪开。" :
@@ -1488,6 +1740,31 @@ namespace WaterTurn
             }
             for (int i = 0; i < waters.Length; i++)
             {
+                int fromCell = source.Water[i];
+                int toCell = target.Water[i];
+                if (toCell < 0)
+                {
+                    // 这格水已经被海绵吸干（Position 里记作 -1）：原地缩小淡出，然后藏起来。
+                    float fade = Mathf.Clamp01(1f - fraction * 1.25f);
+                    waters[i].anchoredPosition = fromCell >= 0 ? Point(fromCell) : waters[i].anchoredPosition;
+                    waters[i].localScale = waterScales[i] * fade;
+                    if (waterImages[i] != null)
+                    {
+                        var drained = WaterTint;
+                        drained.a *= fade;
+                        waterImages[i].color = drained;
+                    }
+                    if (i < foams.Length && foams[i] != null) foams[i].gameObject.SetActive(false);
+                    if (waterGlows != null && i < waterGlows.Length && waterGlows[i] != null)
+                        waterGlows[i].gameObject.SetActive(false);
+                    if (waterMasks != null && i < waterMasks.Length) waterMasks[i] = 0;
+                    if (progress >= 1f) waters[i].gameObject.SetActive(false);
+                    continue;
+                }
+                if (!waters[i].gameObject.activeSelf) waters[i].gameObject.SetActive(true);
+                if (waterGlows != null && i < waterGlows.Length && waterGlows[i] != null &&
+                    !waterGlows[i].gameObject.activeSelf)
+                    waterGlows[i].gameObject.SetActive(true);
                 float scale = 1f;
                 var path = portalPaths?[i];
                 var location = path == null
@@ -1561,6 +1838,29 @@ namespace WaterTurn
                 invertedGates[i].color = target.Gate
                     ? new Color32(120, 239, 234, 48)
                     : new Color32(120, 239, 234, 232);
+            // 反向按钮：水位就是开关。任意一格水停在 r 上，全场箭头整排转 180°；
+            // 水一离开就转回去。状态直接用 target.Water 推导，不另存 bool，
+            // 所以撤销、重放、提示都自动一致。
+            bool reversed = current.HasReverse && System.Array.IndexOf(target.Water, current.Reverse) >= 0;
+            for (int i = 0; i < valveArrows.Count; i++)
+            {
+                if (valveArrows[i] == null) continue;
+                int dir = valveDirs[i];
+                float baseAngle = dir == 0 ? 0f : dir == 1 ? -90f : dir == 2 ? 180f : 90f;
+                valveArrows[i].localRotation = Quaternion.Euler(0, 0, baseAngle + (reversed ? 180f : 0f));
+                if (i < valveSockets.Count && valveSockets[i] != null)
+                    valveSockets[i].color = reversed
+                        ? new Color32(58, 30, 26, 255)
+                        : new Color32(28, 42, 52, 255);
+            }
+            if (reverseButton != null)
+            {
+                reverseButton.localScale = Vector3.one * (reversed ? .84f : 1f);
+                if (reverseButtonFace != null)
+                    reverseButtonFace.color = reversed
+                        ? new Color32(255, 198, 128, 255)
+                        : new Color32(30, 40, 50, 255);
+            }
             if (fish != null)
             {
                 Vector2 from = Point(source.Fish), to = Point(target.Fish);
@@ -1599,14 +1899,19 @@ namespace WaterTurn
             string gateState = current.Sensor < 0 && current.Plates.Length == 0 && !current.HasLatch
                 ? "" : "   ·   " + (current.HasInvertedGate ? "逆闸" : "闸门") + (position.Gate ? "开" : "关");
             string pearlState = current.Pearl < 0 ? "" : "   ·   珍珠 " + (position.Pearl ? "1 / 1" : "0 / 1");
-            hud.readout.text = "步数 " + history.Count + gateState + pearlState;
+            string spongeState = current.HasSponge
+                ? "   ·   水 " + (waterShownOverride >= 0 ? waterShownOverride : AliveWater(position)) +
+                  " / " + position.Water.Length : "";
+            hud.readout.text = "步数 " + history.Count + gateState + pearlState + spongeState;
             hud.mechanism.text = Campaign.Chapters[Campaign.Chapter(index)] +
                 (current.HasPortal ? "   ·   蓝色光环为传送门" : "") +
                 (current.HasLatch ? "   ·   感应格进水时亮青色" : "") +
                 (current.HasValve ? "   ·   白箭头为单向阀" : "") +
+                (current.HasReverse ? "   ·   红钮被水压住时全场箭头反向" : "") +
                 (current.Plates.Length == 0 ? "" : "   ·   灰格只认箱子") +
                 (current.HasMembrane ? "   ·   细网为薄膜，鱼能穿" : "") +
                 (current.HasSpring ? "   ·   石沿水眼为泉眼，永不滑动" : "") +
+                (current.HasSponge ? "   ·   黄色海绵会把流进去的水吸干" : "") +
                 (current.HasInvertedGate ? "   ·   青闸默认常开，水压感应格才关" : "") +
                 (authoredSensorButton ? "   ·   按钮有水时亮青" :
                     current.Sensor >= 0 && !current.HasInvertedGate ? "   ·   青色为感应格" : "") +
@@ -1772,6 +2077,8 @@ namespace WaterTurn
         {
             busy = true;
             undo.interactable = false;
+            waterShownOverride = -1;
+            ResetSpongeSoak();
             var source = position;
             var previous = history.Pop();
             var target = previous.Position;

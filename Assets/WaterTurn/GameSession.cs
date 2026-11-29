@@ -10,8 +10,9 @@ namespace WaterTurn
     public static class GameSession
     {
         public const string HubScene = "WaterTurnHub";
-        // v2：关卡从「5 章 × 4 关」重排成「5 章 × 5 关」，旧的“已通关数”不再对应同一关
-        // （第 6 关以前是单向阀，现在是双向回流），所以换键名让进度归零重来。
+        // v2：关卡从「5 章 × 4 关」重排成「5 章 × 5 关」，旧的“已通关数”不再对应同一关，
+        // 所以换键名让进度归零重来。第 2 章内部后来又调过一次顺序（06 单向阀 / 07 传送门 / 08 栅栏），
+        // 那次只挪了 3 关的位置、没有改总数，已打到第 2 章的存档最多是重玩一关，所以没有再清进度。
         // 章节知识位（KnowledgeKey）含义没变——还是 5 章——所以继续用 v2。
         public const string ProgressKey = "WaterTurn.ChapterProgress.v2";
         static bool inPalaceRun;

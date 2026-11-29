@@ -20,7 +20,7 @@ namespace WaterTurn
         [TextArea(2, 4)]
         public string hint = "";
 
-        [Tooltip("ASCII board, one string per row.  # wall   . floor   ~ water   P player   B crate   X heavy plate   1 / 2 portal pair   ^ > v < one-way valve   s timed sensor   G grate   D gate   S sensor   K pearl   E exit   M membrane (fish passes, water does not)   o spring (always wet, never slides)   d inverted gate (open by default, closes while the sensor is wet)")]
+        [Tooltip("ASCII board, one string per row.  # wall   . floor   ~ water   P player   B crate   X heavy plate   1 / 2 portal pair   3 / 4 second portal pair   ^ > v < one-way valve   r reverse button (any water resting on it flips every valve 180°)   s timed sensor   G grate   D gate   S sensor   K pearl   E exit   M membrane (fish passes, water does not)   o spring (always wet, never slides)   d inverted gate (open by default, closes while the sensor is wet)   A sponge (drinks the water that slides into it; a fish riding that water is lost)")]
         public string[] rows = new string[0];
 
         public Level ToLevel() => new Level(levelName, hint, rows);

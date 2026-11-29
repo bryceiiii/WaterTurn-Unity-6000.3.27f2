@@ -5,7 +5,7 @@ using System.Linq;
 namespace WaterTurn
 {
     public enum Move { Up, Right, Down, Left, Turn, TurnLeft }
-    public enum Block { None, Dry, Crate, Grate, Arrow }
+    public enum Block { None, Dry, Crate, Grate, Arrow, Sponge }
 
     internal readonly struct PortalTransit
     {
@@ -49,6 +49,14 @@ namespace WaterTurn
         public readonly int[] Plates;
 
         /// <summary>
+        /// 吸水海绵 'A'：水流进去就被吸干（那格水永久消失），鱼骑在上面则一起被吸住。
+        /// 它和墙的区别就在这里——墙把水挡在门外，水还是你的；海绵让水进了门，水就没了。
+        /// </summary>
+        public readonly int[] Sponges;
+
+        public bool HasSponge => Sponges.Length > 0;
+
+        /// <summary>
         /// 时效感应格 's'：只要有一格水停在它上面，闸门就开着；水一离开，当回合就关。
         /// 和固定感应格 'S'（压住即永久开）是同一套判定的两种寿命。
         /// </summary>
@@ -81,6 +89,14 @@ namespace WaterTurn
         /// </summary>
         public readonly int SpringCount;
 
+        /// <summary>
+        /// 反向按钮 'r'：只要有任意一格水停在它上面，全场单向阀的箭头就翻转 180°。
+        /// 它是**瞬时**机关——水位就是开关，水一离开就恢复，不记状态、不进存档。
+        /// </summary>
+        public readonly int Reverse;
+
+        public bool HasReverse => Reverse >= 0;
+
         public bool HasPortal => Portal.Any(partner => partner >= 0);
         public bool HasLatch => Latch >= 0;
 
@@ -99,25 +115,32 @@ namespace WaterTurn
             Sensor = Tiles.IndexOf('S');
             Latch = Tiles.IndexOf('s');
             Pearl = Tiles.IndexOf('K');
+            Reverse = Tiles.IndexOf('r');
             HasMembrane = Tiles.IndexOf('M') >= 0;
             HasSpring = Tiles.IndexOf('o') >= 0;
             SpringCount = Tiles.Count(c => c == 'o');
             HasInvertedGate = Tiles.IndexOf('d') >= 0;
             MembraneLimit = Width * Height;
 
+            // 门按「对」配对：1↔2、3↔4。两对是上限，用来拼四道门的环（水在门之间
+            // 被重力无限传送）；只写一对的旧关完全不受影响。
             Portal = Enumerable.Repeat(-1, Tiles.Length).ToArray();
-            var mouths = new List<int>();
-            for (int p = 0; p < Tiles.Length; p++)
-                if (Tiles[p] == '1' || Tiles[p] == '2') mouths.Add(p);
-            if (mouths.Count == 2)
+            for (int pair = 0; pair < 2; pair++)
             {
+                char first = pair == 0 ? '1' : '3';
+                char second = pair == 0 ? '2' : '4';
+                var mouths = new List<int>();
+                for (int p = 0; p < Tiles.Length; p++)
+                    if (Tiles[p] == first || Tiles[p] == second) mouths.Add(p);
+                if (mouths.Count == 0) continue;
+                if (mouths.Count != 2)
+                    throw new ArgumentException(name + ": 传送门必须成对（" + first + " 和 " + second + "）");
                 Portal[mouths[0]] = mouths[1];
                 Portal[mouths[1]] = mouths[0];
             }
-            else if (mouths.Count != 0)
-                throw new ArgumentException(name + ": 传送门必须成对（1 和 2）");
 
             Plates = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'X').ToArray();
+            Sponges = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'A').ToArray();
 
             var water = new List<int>();
             var boxes = new List<int>();
@@ -139,16 +162,23 @@ namespace WaterTurn
 
     public sealed class Position
     {
+        /// <summary>
+        /// 每一格水的格子下标。**-1 表示这格水已经被海绵吸干**：数组长度和下标都不变，
+        /// 这样场景里的水格视图仍然一一对应，只是那一块不再出现。
+        /// </summary>
         public readonly int[] Water;
         public readonly int Rider;
         /// <summary>箱子的格子下标，升序。箱子固定在地图上，不随房间旋转下落。</summary>
         public readonly int[] Boxes;
         public readonly int Turn;
         public readonly bool Gate, Pearl;
+        /// <summary>本次落定里鱼骑的那格水是否经过了关着的石门 'D'（逆闸 d 不算）。</summary>
+        public readonly bool GateCrossed;
 
         public int Fish => Water[Rider];
 
-        public Position(int[] water, int rider, int[] boxes, int turn, bool gate, bool pearl)
+        public Position(int[] water, int rider, int[] boxes, int turn, bool gate, bool pearl,
+            bool gateCrossed = false)
         {
             Water = water;
             Rider = rider;
@@ -156,6 +186,7 @@ namespace WaterTurn
             Turn = turn;
             Gate = gate;
             Pearl = pearl;
+            GateCrossed = gateCrossed;
         }
 
         public bool HasBox(int cell) => Array.IndexOf(Boxes, cell) >= 0;
@@ -166,19 +197,23 @@ namespace WaterTurn
         static readonly int[] X = {0, 1, 0, -1};
         static readonly int[] Y = {-1, 0, 1, 0};
 
+        /// <summary>四个方向的列/行步长（0=上 1=右 2=下 3=左），给表现层算「水朝哪块海绵飞」用。</summary>
+        public static int[] Xs => X;
+        public static int[] Ys => Y;
+
         public static Position Begin(Level level) => Fall(level, level.Start, out _);
 
         public static bool Won(Level level, Position p) =>
             p.Fish == level.Exit && (level.Pearl < 0 || p.Pearl);
 
         /// <summary>
-        /// A gate is deadly to the fish (the water it lets through is not). Used
-        /// both by the runtime death check and by the hint solver, so a hint can
-        /// never route the fish into a gate. Only the stone gate 'D' kills: the
-        /// inverted gate 'd' is a shallow sill the fish simply swims through.
+        /// 水永远能流过闸门，闸门只管鱼：门开时鱼游过/被水带着穿过都安全；门关时鱼
+        /// 落到门格上、或被水带着**经过**关着的门格，都会死。经过由 GateCrossed 记录，
+        /// 因为水照常穿门，鱼的落点往往已经在门后，光看落点抓不到。逆闸 d 始终不伤鱼。
+        /// runtime 死亡判定与求解器共用，保证提示不会把鱼送进关着的门。
         /// </summary>
         public static bool OnGate(Level level, Position p) =>
-            p != null && level.Tiles[p.Fish] == 'D';
+            p != null && !p.Gate && (p.GateCrossed || level.Tiles[p.Fish] == 'D');
 
         public static Position Apply(Level level, Position p, Move move, out Block block) =>
             Apply(level, p, move, out block, null, out _);
@@ -206,7 +241,7 @@ namespace WaterTurn
             if (step < 0) { block = Block.Dry; return null; }
             // 阀格对鱼同样生效。鱼可以顺着箭头游进去，侧着、逆着都会撞在阀门前；
             // 被水带着穿过阀格属于水的通行，不受这一条限制。
-            if (ArrowBlocks(level, step, direction)) { block = Block.Arrow; return null; }
+            if (ArrowBlocks(level, step, direction, Reversed(level, p))) { block = Block.Arrow; return null; }
             // 鱼只能待在水的格子里；箱子压过之后那一格可能已经干了。
             int rider = Array.IndexOf(p.Water, step);
             if (rider < 0) { block = Block.Dry; return null; }
@@ -250,7 +285,7 @@ namespace WaterTurn
         {
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
-            if (tile == '#' || tile == 'G' || tile == 'E' || tile == 'M' || tile == 'o') return false;
+            if (tile == '#' || tile == 'G' || tile == 'E' || tile == 'M' || tile == 'o' || tile == 'A') return false;
             if ((tile == 'D' || tile == 'd') && !p.Gate) return false;
             if (p.HasBox(cell)) return false;
             return true;
@@ -297,7 +332,7 @@ namespace WaterTurn
             while (step >= 0 && level.Tiles[step] == 'M' && membrane++ <= level.MembraneLimit)
                 step = Step(level, step, direction);
             if (step < 0) return null;
-            if (ArrowBlocks(level, step, direction)) return null;
+            if (ArrowBlocks(level, step, direction, Reversed(level, p))) return null;
 
             int rider = Array.IndexOf(p.Water, step);
             if (rider < 0)
@@ -334,7 +369,9 @@ namespace WaterTurn
             bool gate = p.Gate || PlatesPressed(level, p.Boxes);
             int width = level.Width;
             int Projection(int cell) => X[direction] * (cell % width) + Y[direction] * (cell / width);
-            int[] order = Enumerable.Range(0, water.Length).OrderByDescending(i => Projection(water[i])).ToArray();
+            int[] order = Enumerable.Range(0, water.Length)
+                .Where(i => water[i] >= 0)
+                .OrderByDescending(i => Projection(water[i])).ToArray();
 
             for (int pass = 0; pass < 2; pass++)
             {
@@ -366,20 +403,35 @@ namespace WaterTurn
         }
 
         /// <summary>
-        /// 水能不能占这一格。膜和泉眼都挡水：膜是筛子（只过鱼），泉眼是自己已经在冒水，
-        /// 没有第二格水的容身之处。石门 'D' 和逆闸 'd' 都只在"通水"状态下放行。
+        /// 水能不能占这一格。膜、泉眼、海绵都挡水：膜是筛子（只过鱼），泉眼自己已经在冒水，
+        /// 海绵则会把水喝掉——所以它也不是落点（喝水在 <see cref="Fall"/> 里单独判，
+        /// 这里只保证「水不会停在海绵上」）。闸门（石门 D / 逆闸 d）不再挡水，水任何时候都能流过；
+        /// 闸门只决定鱼停在上面时会不会死。
         /// </summary>
         static bool Free(Level level, int cell, bool gate)
         {
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
-            if (tile == '#' || tile == 'M' || tile == 'o') return false;
-            if ((tile == 'D' || tile == 'd') && !gate) return false;
+            if (tile == '#' || tile == 'M' || tile == 'o' || tile == 'A') return false;
             return true;
         }
 
         static int ArrowOf(char tile) =>
             tile == '^' ? 0 : tile == '>' ? 1 : tile == 'v' ? 2 : tile == '<' ? 3 : -1;
+
+        /// <summary>
+        /// 反向按钮的当前状态。它是纯函数——只看水现在压在哪，不存任何状态，
+        /// 所以撤销、重放、求解器都不需要额外同步一个 bool。
+        /// </summary>
+        public static bool Reversed(Level level, Position p) =>
+            p != null && level.Reverse >= 0 && Array.IndexOf(p.Water, level.Reverse) >= 0;
+
+        static int ArrowOf(Level level, int cell, bool reversed)
+        {
+            int arrow = ArrowOf(level.Tiles[cell]);
+            if (arrow < 0 || !reversed) return arrow;
+            return (arrow + 2) % 4;
+        }
 
         /// <summary>
         /// 单向阀：水要进入这一格，方向必须和箭头一致，否则等于撞墙、停在阀门前。
@@ -389,37 +441,40 @@ namespace WaterTurn
         /// 水在每个朝向下只有一个流动方向，于是同一扇阀只在「箭头正好朝下」的那一档
         /// 通水：`v` 是 0 转、`>` 是 1 转、`^` 是 2 转、`<` 是 3 转；其余三档它就是一
         /// 道墙，水停在阀的入口侧——这就是第 07 关的题眼。
+        /// 反向按钮压住时全场箭头转 180°，同一扇阀的「通水档」就换到对面那一档。
         /// </summary>
-        static bool ArrowBlocks(Level level, int cell, int direction)
+        static bool ArrowBlocks(Level level, int cell, int direction, bool reversed)
         {
-            int arrow = ArrowOf(level.Tiles[cell]);
+            int arrow = ArrowOf(level, cell, reversed);
             return arrow >= 0 && arrow != direction;
         }
 
         // The outlet's first cell is full. Follow its row across the slope to the
         // nearest free cell on either side, stopping at barriers and portal mouths.
         static int PortalOverflow(Level level, Position p, HashSet<int> wet, int outlet,
-            int direction, bool gate, bool carriesFish)
+            int direction, bool gate, bool carriesFish, bool reversed)
         {
             int clockwise = (direction + 1) % 4;
             int counterclockwise = (direction + 3) % 4;
             int clockwiseCell = outlet, counterclockwiseCell = outlet;
             while (clockwiseCell >= 0 || counterclockwiseCell >= 0)
             {
-                clockwiseCell = PortalSideStep(level, p, clockwiseCell, clockwise, gate, carriesFish);
-                counterclockwiseCell = PortalSideStep(level, p, counterclockwiseCell, counterclockwise, gate, carriesFish);
+                clockwiseCell = PortalSideStep(level, p, clockwiseCell, clockwise, gate, carriesFish, reversed);
+                counterclockwiseCell = PortalSideStep(level, p, counterclockwiseCell, counterclockwise, gate,
+                    carriesFish, reversed);
                 if (clockwiseCell >= 0 && !wet.Contains(clockwiseCell)) return clockwiseCell;
                 if (counterclockwiseCell >= 0 && !wet.Contains(counterclockwiseCell)) return counterclockwiseCell;
             }
             return -1;
         }
 
-        static int PortalSideStep(Level level, Position p, int from, int direction, bool gate, bool carriesFish)
+        static int PortalSideStep(Level level, Position p, int from, int direction, bool gate, bool carriesFish,
+            bool reversed)
         {
             if (from < 0) return -1;
             int next = Step(level, from, direction);
             if (!Free(level, next, gate) || p.HasBox(next) || level.Portal[next] >= 0
-                || ArrowBlocks(level, next, direction) || (carriesFish && level.Tiles[next] == 'G'))
+                || ArrowBlocks(level, next, direction, reversed) || (carriesFish && level.Tiles[next] == 'G'))
                 return -1;
             return next;
         }
@@ -431,121 +486,174 @@ namespace WaterTurn
             int width = level.Width;
             // 传送门可能把水送回它刚走过的位置，给每次落定一个硬上限。
             int guard = level.Width * level.Height * 4;
-            bool gate = p.Gate || PlatesPressed(level, p.Boxes);
-            int[] water = (int[])p.Water.Clone();
-            bool pearl = p.Pearl;
 
-            // 闸门可能在同一次落定里开或关，最多重落三趟：普通感应格只会「开」，
-            // 时效格还会「关」，两者都靠这一个循环收敛。
-            for (int pass = 0; pass < 3; pass++)
+            // 反向按钮 'r' 是**瞬时**机关：它不改变水，只改变「这一趟水怎么流」。
+            // 所以落定要迭代——先按当前水位算一趟，看水最后停在哪；停到按钮上就
+            // 全场箭头翻转、从原始水位重落，直到「水位」和「阀门朝向」自洽。
+            // 这和时效感应格 's' 是同一套收敛思路，但管的对象不同：'s' 管闸门，'r' 管阀。
+            bool reversed = Reversed(level, p);
+            int[] still = null;
+            bool stillGate = false, stillPearl = false, stillCrossed = false;
+
+            for (int settle = 0; settle < 4; settle++)
             {
-                block = Block.None;
-                // Only animate the pass that produced the returned water positions.
-                if (portalPaths != null) Array.Clear(portalPaths, 0, portalPaths.Length);
-                water = (int[])p.Water.Clone();
-                int[] order = Enumerable.Range(0, water.Length)
-                    .OrderByDescending(i => X[direction] * (water[i] % width) + Y[direction] * (water[i] / width))
-                    .ToArray();
-                var wet = new HashSet<int>(water);
-                foreach (int i in order)
-                {
-                    // 泉眼不动：房间怎么转，它都还是那一格水。桥因此是"不会走"的。
-                    if (level.Tiles[water[i]] == 'o') continue;
-                    wet.Remove(water[i]);
-                    int cell = water[i];
-                    int hops = 0;
-                    while (hops++ < guard)
-                    {
-                        int next = Step(level, cell, direction);
-                        if (next < 0) break;
-                        if (ArrowBlocks(level, next, direction)) break;
+                bool gate = p.Gate || PlatesPressed(level, p.Boxes);
+                int[] water = (int[])p.Water.Clone();
+                bool pearl = p.Pearl;
+                bool crossed = false;
 
-                        int far = level.Portal[next];
-                        if (far >= 0)
+                // 闸门可能在同一次落定里开或关，最多重落三趟：普通感应格只会「开」，
+                // 时效格还会「关」，两者都靠这一个循环收敛。
+                for (int pass = 0; pass < 3; pass++)
+                {
+                    // 只认最终采用的那趟：探测趟可能门还关着、鱼路过门格，但紧接着
+                    // 门被压开而重落，那一趟的水路根本没被采用，不能据此判鱼死。
+                    crossed = false;
+                    block = Block.None;
+                    // Only animate the pass that produced the returned water positions.
+                    if (portalPaths != null) Array.Clear(portalPaths, 0, portalPaths.Length);
+                    water = (int[])p.Water.Clone();
+                    int[] order = Enumerable.Range(0, water.Length)
+                        .OrderByDescending(i => X[direction] * (water[i] % width) + Y[direction] * (water[i] / width))
+                        .ToArray();
+                    var wet = new HashSet<int>(water);
+                    foreach (int i in order)
+                    {
+                        // 被海绵吸干的水格不再参与流动，也不占位。
+                        if (water[i] < 0) continue;
+                        // 泉眼不动：房间怎么转，它都还是那一格水。桥因此是"不会走"的。
+                        if (level.Tiles[water[i]] == 'o') continue;
+                        wet.Remove(water[i]);
+                        int cell = water[i];
+                        bool eaten = false;
+                        int hops = 0;
+                        // 这一格水这一趟已经进过的门：第二次再进就是闭环，
+                        // 说明重力把它送回原处了，它只能停在门上。
+                        var entered = new HashSet<int>();
+                        while (hops++ < guard)
                         {
-                            // 门被箱子塞住（这一头或那一头）就不再送水。
-                            if (p.HasBox(next) || p.HasBox(far)) break;
-                            int outlet = Step(level, far, direction);
-                            if (!Free(level, outlet, gate) || p.HasBox(outlet)) break;
-                            if (wet.Contains(outlet))
+                            int far = level.Portal[cell];
+                            if (far >= 0)
                             {
-                                outlet = PortalOverflow(level, p, wet, outlet, direction, gate, i == p.Rider);
-                                if (outlet < 0) break;
+                                // 门被箱子塞住（这一头或那一头）就不再送水。
+                                if (p.HasBox(cell) || p.HasBox(far)) break;
+                                // 环闭合：水在门环里绕回来了，停在这道门上。
+                                // 「水永远不会停在门格里」的例外只有这一种，而且必须可判定，
+                                // 否则求解器和运行时都会转死。
+                                if (!entered.Add(cell)) break;
+                                int outlet = Step(level, far, direction);
+                                if (!Free(level, outlet, gate) || p.HasBox(outlet)) break;
+                                if (wet.Contains(outlet))
+                                {
+                                    outlet = PortalOverflow(level, p, wet, outlet, direction, gate,
+                                        i == p.Rider, reversed);
+                                    if (outlet < 0) break;
+                                }
+                                if (portalPaths != null)
+                                    (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far));
+                                // 链式传送：出门的落点如果又是一道门，下一轮循环接着进。
+                                cell = outlet;
+                                continue;
                             }
-                            if (portalPaths != null)
-                                (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(next, far));
-                            cell = outlet;
+
+                            int next = Step(level, cell, direction);
+                            if (next < 0) break;
+                            if (ArrowBlocks(level, next, direction, reversed)) break;
+
+                            if (level.Tiles[next] == 'A')
+                            {
+                                // 海绵把整格水喝掉：这格水从此不存在；载着鱼就是鱼也被吸走。
+                                if (i == p.Rider)
+                                {
+                                    block = Block.Sponge;
+                                    return null;
+                                }
+                                eaten = true;
+                                break;
+                            }
+
+                            if (!Free(level, next, gate) || wet.Contains(next) || p.HasBox(next)) break;
+                            if (i == p.Rider && level.Tiles[next] == 'G')
+                            {
+                                block = Block.Grate;
+                                return null;
+                            }
+                            // 水照样流过关着的门格，鱼却会死：记下鱼骑的水经过了关着的石门。
+                            // 门开的那一趟流过不算。逆闸 'd' 是水口，不在此列。
+                            if (i == p.Rider && level.Tiles[next] == 'D' && !gate) crossed = true;
+                            cell = next;
+                        }
+                        water[i] = eaten ? -1 : cell;
+                        if (water[i] >= 0) wet.Add(water[i]);
+                    }
+
+                    pearl = p.Pearl || water[p.Rider] == level.Pearl;
+                    if (level.HasInvertedGate)
+                    {
+                        // 逆闸：门默认开着，水一压住感应格就关。门的状态在落定结束后才更新，
+                        // 所以"这一趟已经流过去的水"收不回来；反过来，门刚开也得等下一步
+                        // 才吃得到通行的便宜。这就是它和时效感应格 's'（同一步内反复收敛）
+                        // 的区别：它记住状态，跨回合生效。
+                        gate = level.Sensor < 0 || Array.IndexOf(water, level.Sensor) < 0;
+                        break;
+                    }
+                    if (level.Latch >= 0)
+                    {
+                        bool pressed = wet.Contains(level.Latch);
+                        if (pressed && !gate)
+                        {
+                            // 落定途中才被压住：门开了，水还得再落一趟才穿得过去。
+                            gate = true;
                             continue;
                         }
-
-                        if (!Free(level, next, gate) || wet.Contains(next) || p.HasBox(next)) break;
-                        if (i == p.Rider && level.Tiles[next] == 'G')
-                        {
-                            block = Block.Grate;
-                            return null;
-                        }
-                        cell = next;
+                        // 门跟着水位开关，但这一趟已经流过去的水收不回来——
+                        // 这就是「时效」的全部含义：窗口只在那一次落定里有效。
+                        gate = pressed;
+                        break;
                     }
-                    water[i] = cell;
-                    wet.Add(cell);
+                    if (gate || !wet.Contains(level.Sensor)) break;
+                    gate = true;
                 }
 
-                pearl = p.Pearl || water[p.Rider] == level.Pearl;
-                if (level.HasInvertedGate)
+                // 阀格是通道，不是水库。落定后若某格水停在阀里、而当前朝向并不允许水沿这个
+                // 方向流过，说明它是转向之前进去的：把水弹回阀的入口侧，保证「只有顺着箭头
+                // 才进得去」在每一个可见状态下都成立。
+                for (int i = 0; i < water.Length; i++)
                 {
-                    // 逆闸：门默认开着，水一压住感应格就关。门的状态在落定结束后才更新，
-                    // 所以"这一趟已经流过去的水"收不回来；反过来，门刚开也得等下一步
-                    // 才吃得到通行的便宜。这就是它和时效感应格 's'（同一步内反复收敛）
-                    // 的区别：它记住状态，跨回合生效。
-                    gate = level.Sensor < 0 || Array.IndexOf(water, level.Sensor) < 0;
-                    break;
-                }
-                if (level.Latch >= 0)
-                {
-                    bool pressed = wet.Contains(level.Latch);
-                    if (pressed && !gate)
+                    int cell = water[i];
+                    if (cell < 0) continue;   // 已经被海绵吸干的格子
+                    if (ArrowOf(level.Tiles[cell]) < 0) continue;
+                    if (!ArrowBlocks(level, cell, direction, reversed)) continue;
+                    // 优先退回入口侧；入口被别的水堵住时，从两侧挤出去。
+                    int[] slots =
                     {
-                        // 落定途中才被压住：门开了，水还得再落一趟才穿得过去。
-                        gate = true;
-                        continue;
+                        Step(level, cell, (direction + 2) % 4),
+                        Step(level, cell, (direction + 1) % 4),
+                        Step(level, cell, (direction + 3) % 4),
+                    };
+                    foreach (int slot in slots)
+                    {
+                        if (slot < 0 || !Free(level, slot, gate)) continue;
+                        if (ArrowOf(level.Tiles[slot]) >= 0) continue;   // 别连环跳进另一扇阀
+                        if (Array.IndexOf(water, slot) >= 0 || p.HasBox(slot)) continue;
+                        if (i == p.Rider && level.Tiles[slot] == 'G') continue;
+                        water[i] = slot;
+                        break;
                     }
-                    // 门跟着水位开关，但这一趟已经流过去的水收不回来——
-                    // 这就是「时效」的全部含义：窗口只在那一次落定里有效。
-                    gate = pressed;
-                    break;
                 }
-                if (gate || !wet.Contains(level.Sensor)) break;
-                gate = true;
+                pearl = pearl || water[p.Rider] == level.Pearl;
+
+                still = water;
+                stillGate = gate;
+                stillPearl = pearl;
+                stillCrossed = crossed;
+
+                bool pressedNow = level.Reverse >= 0 && Array.IndexOf(water, level.Reverse) >= 0;
+                if (pressedNow == reversed) break;
+                reversed = pressedNow;
             }
 
-            // 阀格是通道，不是水库。落定后若某格水停在阀里、而当前朝向并不允许水沿这个
-            // 方向流过，说明它是转向之前进去的：把水弹回阀的入口侧，保证「只有顺着箭头
-            // 才进得去」在每一个可见状态下都成立。
-            for (int i = 0; i < water.Length; i++)
-            {
-                int cell = water[i];
-                if (ArrowOf(level.Tiles[cell]) < 0) continue;
-                if (!ArrowBlocks(level, cell, direction)) continue;
-                // 优先退回入口侧；入口被别的水堵住时，从两侧挤出去。
-                int[] slots =
-                {
-                    Step(level, cell, (direction + 2) % 4),
-                    Step(level, cell, (direction + 1) % 4),
-                    Step(level, cell, (direction + 3) % 4),
-                };
-                foreach (int slot in slots)
-                {
-                    if (slot < 0 || !Free(level, slot, gate)) continue;
-                    if (ArrowOf(level.Tiles[slot]) >= 0) continue;   // 别连环跳进另一扇阀
-                    if (Array.IndexOf(water, slot) >= 0 || p.HasBox(slot)) continue;
-                    if (i == p.Rider && level.Tiles[slot] == 'G') continue;
-                    water[i] = slot;
-                    break;
-                }
-            }
-            pearl = pearl || water[p.Rider] == level.Pearl;
-
-            return new Position(water, p.Rider, p.Boxes, p.Turn, gate, pearl);
+            return new Position(still, p.Rider, p.Boxes, p.Turn, stillGate, stillPearl, stillCrossed);
         }
 
         public static string Solve(Level level, Position start = null)

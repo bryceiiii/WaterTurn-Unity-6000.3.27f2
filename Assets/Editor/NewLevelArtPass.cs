@@ -173,7 +173,7 @@ namespace WaterTurn.EditorTools
             AssetDatabase.Refresh();
         }
 
-        static void Apply(int levelIndex, LevelBoard board, Dictionary<long, Sprite> sprites,
+        public static void Apply(int levelIndex, LevelBoard board, Dictionary<long, Sprite> sprites,
             out int walls, out int floors)
         {
             walls = floors = 0;
@@ -228,7 +228,7 @@ namespace WaterTurn.EditorTools
         }
 
         /// <summary>按下方/左右邻居挑砖块：规则取自手工关的统计结果。</summary>
-        static long WallSpriteFor(string tiles, int w, int h, int p)
+        public static long WallSpriteFor(string tiles, int w, int h, int p)
         {
             int r = p / w, c = p % w;
 
@@ -248,7 +248,7 @@ namespace WaterTurn.EditorTools
             return WallPlain;
         }
 
-        static Dictionary<long, Sprite> LoadSprites()
+        public static Dictionary<long, Sprite> LoadSprites()
         {
             var map = new Dictionary<long, Sprite>();
             foreach (Object asset in AssetDatabase.LoadAllAssetsAtPath(Atlas))
