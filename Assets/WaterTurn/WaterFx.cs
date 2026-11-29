@@ -222,9 +222,7 @@ namespace WaterTurn
             CardImage("Stat Inlay", new Vector2(0, -6), new Vector2(468, 139), Color.white,
                 Resources.Load<Sprite>("Art/ClearCard/inlay"));
 
-            var font = Font.CreateDynamicFontFromOSFont(
-                new[] {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial"}, 28);
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var font = HubUi.Font;
 
             var accent = new Color32(133, 225, 228, 255);
             cardTitle = NewText(cardRoot, "Title", "", 36, new Color32(242, 251, 251, 255),

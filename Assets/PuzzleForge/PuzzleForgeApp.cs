@@ -248,7 +248,7 @@ namespace WaterTurn.Forge
             countValue = ForgeUi.Label(root, spec.levelCount.ToString(), 14, palette.accent, TextAnchor.MiddleCenter,
                 262, 312, 58, 30, false);
             Tint(countValue, RoleAccent);
-            var minusCount = ForgeUi.Button(root, "−", 16, palette.panelAlt, palette.text, 226, 312, 34, 30, () => ChangeCount(-1));
+            var minusCount = ForgeUi.Button(root, "-", 16, palette.panelAlt, palette.text, 226, 312, 34, 30, () => ChangeCount(-1));
             var plusCount = ForgeUi.Button(root, "+", 16, palette.panelAlt, palette.text, 322, 312, 34, 30, () => ChangeCount(1));
             Tint(minusCount.targetGraphic, RolePanelAlt);
             Tint(plusCount.targetGraphic, RolePanelAlt);
@@ -293,7 +293,7 @@ namespace WaterTurn.Forge
             moveLimitValue = ForgeUi.Label(root, spec.moveLimit.ToString(), 14, palette.accent, TextAnchor.MiddleCenter,
                 262, 562, 58, 30, false);
             Tint(moveLimitValue, RoleAccent);
-            var minusMove = ForgeUi.Button(root, "−", 16, palette.panelAlt, palette.text, 226, 562, 34, 30, () => ChangeMoveLimit(-2));
+            var minusMove = ForgeUi.Button(root, "-", 16, palette.panelAlt, palette.text, 226, 562, 34, 30, () => ChangeMoveLimit(-2));
             var plusMove = ForgeUi.Button(root, "+", 16, palette.panelAlt, palette.text, 322, 562, 34, 30, () => ChangeMoveLimit(2));
             Tint(minusMove.targetGraphic, RolePanelAlt);
             Tint(plusMove.targetGraphic, RolePanelAlt);
@@ -343,14 +343,14 @@ namespace WaterTurn.Forge
             Tint(sizeCaption, RoleDim);
             var widthCaption = ForgeUi.Label(root, "宽", 12, palette.dim, TextAnchor.UpperLeft, 58, 68, 18, 22, false);
             Tint(widthCaption, RoleDim);
-            var widthMinus = ForgeUi.Button(root, "−", 14, palette.panelAlt, palette.text, 78, 64, 24, 28, () => Resize(-1, 0));
+            var widthMinus = ForgeUi.Button(root, "-", 14, palette.panelAlt, palette.text, 78, 64, 24, 28, () => Resize(-1, 0));
             var widthPlus = ForgeUi.Button(root, "+", 14, palette.panelAlt, palette.text, 136, 64, 24, 28, () => Resize(1, 0));
             widthValue = ForgeUi.Label(root, "7", 12, palette.text, TextAnchor.MiddleCenter, 104, 64, 30, 28, false);
             Tint(widthValue, RoleText);
 
             var heightCaption = ForgeUi.Label(root, "高", 12, palette.dim, TextAnchor.UpperLeft, 172, 68, 18, 22, false);
             Tint(heightCaption, RoleDim);
-            var heightMinus = ForgeUi.Button(root, "−", 14, palette.panelAlt, palette.text, 192, 64, 24, 28, () => Resize(0, -1));
+            var heightMinus = ForgeUi.Button(root, "-", 14, palette.panelAlt, palette.text, 192, 64, 24, 28, () => Resize(0, -1));
             var heightPlus = ForgeUi.Button(root, "+", 14, palette.panelAlt, palette.text, 250, 64, 24, 28, () => Resize(0, 1));
             heightValue = ForgeUi.Label(root, "7", 12, palette.text, TextAnchor.MiddleCenter, 218, 64, 30, 28, false);
             Tint(heightValue, RoleText);
@@ -917,13 +917,13 @@ namespace WaterTurn.Forge
             if (trialActive)
             {
                 trialStatus.text = trialWon
-                    ? $"✓ 通关 · {trialSteps} 步（最优 {validation.steps} 步）"
+                    ? $"通关 · {trialSteps} 步（最优 {validation.steps} 步）"
                     : $"试玩中 · 已走 {trialSteps} 步";
                 trialStatus.color = trialWon ? palette.exit : palette.accent;
             }
             else
             {
-                trialStatus.text = validation.ok ? "✓ " + validation.message : "✗ " + validation.message;
+                trialStatus.text = validation.ok ? "通过 · " + validation.message : "未通过 · " + validation.message;
                 trialStatus.color = validation.ok ? palette.exit : palette.hazard;
             }
         }
@@ -1028,7 +1028,7 @@ namespace WaterTurn.Forge
             {
                 trialWon = true;
                 SetStatus($"通关！用了 {trialSteps} 步，最优 {validation.steps} 步。");
-                trialStatus.text = $"✓ 通关 · {trialSteps} 步";
+                trialStatus.text = $"通关 · {trialSteps} 步";
                 trialStatus.color = palette.exit;
             }
         }
@@ -1072,7 +1072,7 @@ namespace WaterTurn.Forge
             if (Puzzle.Won(trialLevel, next))
             {
                 trialWon = true;
-                trialStatus.text = $"✓ 通关 · {trialSteps} 步";
+                trialStatus.text = $"通关 · {trialSteps} 步";
                 trialStatus.color = palette.exit;
             }
         }

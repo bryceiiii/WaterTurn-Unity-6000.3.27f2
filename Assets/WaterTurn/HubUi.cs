@@ -17,8 +17,7 @@ namespace WaterTurn
             get
             {
                 if (font != null) return font;
-                font = Font.CreateDynamicFontFromOSFont(
-                    new[] {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial"}, 28);
+                font = Resources.Load<Font>("Fonts/fusion-pixel-12px-proportional-zh_hans");
                 if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
                 return font;
             }
