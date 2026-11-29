@@ -226,10 +226,7 @@ namespace WaterTurn
             }
 
             unlocked = Mathf.Clamp(PlayerPrefs.GetInt(Progress, 0), 0, Campaign.VisibleLevels - 1);
-            var font = Font.CreateDynamicFontFromOSFont(
-                new[] {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial"}, 28);
-            if (font == null) font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            hud.ApplySkin(font, MakeRounded());
+            hud.ApplySkin(HubUi.Font, MakeRounded());
             FishArt.Swim(fishFacing);   // loads all four swim sets up front
             FishArt.Idle(fishFacing);   // and the idle hovers, so the first one does not hitch
             FishArt.Bubble(fishFacing); // preload both one-off sets (33 sprites)

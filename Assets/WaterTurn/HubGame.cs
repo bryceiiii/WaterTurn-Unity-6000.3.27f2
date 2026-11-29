@@ -290,7 +290,7 @@ namespace WaterTurn
                     case 'D':
                     case 'd':
                         mechanisms[i] = SpriteAt(root, "Gate", gate, at, .94f, Paper, 5);
-                        Mark(root, at, type == 'd' ? "−" : "+", Paper);
+                        Mark(root, at, type == 'd' ? "-" : "+", Paper);
                         break;
                     case 'S':
                     case 's':

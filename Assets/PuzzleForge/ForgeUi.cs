@@ -11,19 +11,7 @@ namespace WaterTurn.Forge
     /// </summary>
     public static class ForgeUi
     {
-        static Font uiFont;
-
-        public static Font UiFont
-        {
-            get
-            {
-                if (uiFont != null) return uiFont;
-                uiFont = Font.CreateDynamicFontFromOSFont(
-                    new[] {"Microsoft YaHei UI", "Microsoft YaHei", "SimHei", "Arial"}, 18);
-                if (uiFont == null) uiFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                return uiFont;
-            }
-        }
+        public static Font UiFont => HubUi.Font;
 
         public static RectTransform Node(Transform parent, string name)
         {
