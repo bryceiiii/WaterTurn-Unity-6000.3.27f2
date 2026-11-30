@@ -449,6 +449,26 @@ namespace WaterTurn
             return arrow >= 0 && arrow != direction;
         }
 
+        /// <summary>
+        /// 定向输送阀：水顺箭头进入阀格后，沿箭头方向扫描下游，找到第一个「干箱子格」
+        /// （箱子压着、但当前没有水的格子），把水直接输送过去并停住。中间可跨越墙、
+        /// 空格等原本不通的格子——阀门就是一段封闭管道。这样被推离水面、鱼再也够不到的
+        /// 箱子能被重新补水，鱼骑上这格水就能继续推。若下游没有干箱子，退化为普通单向阀。
+        /// 与求解器 AgentScripts/wt_full.py 的 conduit_target 严格同规则。
+        /// </summary>
+        static int ConduitTarget(Level level, int valve, int direction, Position p, HashSet<int> wet)
+        {
+            int cell = valve;
+            for (int hop = 0; hop < level.Width * level.Height; hop++)
+            {
+                int next = Step(level, cell, direction);
+                if (next < 0) break;
+                if (p.HasBox(next) && !wet.Contains(next)) return next;
+                cell = next;
+            }
+            return -1;
+        }
+
         // The outlet's first cell is full. Follow its row across the slope to the
         // nearest free cell on either side, stopping at barriers and portal mouths.
         static int PortalOverflow(Level level, Position p, HashSet<int> wet, int outlet,
@@ -528,8 +548,10 @@ namespace WaterTurn
                         bool eaten = false;
                         int hops = 0;
                         // 这一格水这一趟已经进过的门：第二次再进就是闭环，
-                        // 说明重力把它送回原处了，它只能停在门上。
+                        // 说明重力把它送回原处了。此时退回进环前的最后一格地板，
+                        // 绝不停在门格上——否则载着鱼的水会卡在圆环里下不来。
                         var entered = new HashSet<int>();
+                        int lastDry = level.Portal[cell] >= 0 ? -1 : cell;
                         while (hops++ < guard)
                         {
                             int far = level.Portal[cell];
@@ -537,10 +559,13 @@ namespace WaterTurn
                             {
                                 // 门被箱子塞住（这一头或那一头）就不再送水。
                                 if (p.HasBox(cell) || p.HasBox(far)) break;
-                                // 环闭合：水在门环里绕回来了，停在这道门上。
-                                // 「水永远不会停在门格里」的例外只有这一种，而且必须可判定，
-                                // 否则求解器和运行时都会转死。
-                                if (!entered.Add(cell)) break;
+                                // 环闭合：退回入口侧地板。若那格已被别的水占了，
+                                // 只能留在门上兜底（求解器与运行时都能收敛，不会转死）。
+                                if (!entered.Add(cell))
+                                {
+                                    if (lastDry >= 0 && !wet.Contains(lastDry)) cell = lastDry;
+                                    break;
+                                }
                                 int outlet = Step(level, far, direction);
                                 if (!Free(level, outlet, gate) || p.HasBox(outlet)) break;
                                 if (wet.Contains(outlet))
@@ -553,12 +578,27 @@ namespace WaterTurn
                                     (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far));
                                 // 链式传送：出门的落点如果又是一道门，下一轮循环接着进。
                                 cell = outlet;
+                                if (level.Portal[cell] < 0) lastDry = cell;
                                 continue;
                             }
 
+                            if (level.Portal[cell] < 0) lastDry = cell;
                             int next = Step(level, cell, direction);
                             if (next < 0) break;
                             if (ArrowBlocks(level, next, direction, reversed)) break;
+
+                            // 定向输送阀：水顺箭头进入阀格，下游有干箱子就把水送到它脚下。
+                            // 干箱 = 箱子压着但当前 wet 里没有水；用落定中的 wet 判定，
+                            // 与求解器 AgentScripts/wt_full.py 的 conduit_target 严格同规则。
+                            if (ArrowOf(level.Tiles[next]) >= 0)
+                            {
+                                int target = ConduitTarget(level, next, direction, p, wet);
+                                if (target >= 0)
+                                {
+                                    cell = target;
+                                    break;
+                                }
+                            }
 
                             if (level.Tiles[next] == 'A')
                             {

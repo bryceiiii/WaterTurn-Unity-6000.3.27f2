@@ -115,12 +115,16 @@ def settle(lv, water, rider, d, rev):
         cell = water[i]
         wet.discard(cell)
         entered = set()
+        # 进环前最后一格地板：环闭合时水退回这里，绝不停在门格上（否则鱼卡在圆环里）。
+        last_dry = cell if cell not in lv.portals else -1
         hops = 0
         while hops < guard:
             hops += 1
             far = lv.portals.get(cell)
             if far is not None:
-                if cell in entered:          # 环闭合：水停在门上
+                if cell in entered:          # 环闭合：退回入口侧地板，不停门格
+                    if last_dry >= 0 and last_dry not in wet:
+                        cell = last_dry
                     break
                 entered.add(cell)
                 out = lv.step(far, d)
@@ -131,7 +135,11 @@ def settle(lv, water, rider, d, rev):
                     if out < 0:
                         break
                 cell = out
+                if cell not in lv.portals:
+                    last_dry = cell
                 continue
+            if cell not in lv.portals:
+                last_dry = cell
             nxt = lv.step(cell, d)
             if nxt < 0 or not lv.arrow_ok(nxt, d, rev):
                 break
