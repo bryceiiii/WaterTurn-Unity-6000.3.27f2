@@ -125,3 +125,6 @@ desktop.ini
 
 # 关卡场景重排前的原样备份（本地保留，不入库）
 Scenes_backup_*/
+
+# Codex 技能包（本地 AI 工具配置，与游戏工程无关）
+/.codex/skills/

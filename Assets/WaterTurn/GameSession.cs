@@ -21,6 +21,22 @@ namespace WaterTurn
         public const string HiddenClearedKey = "WaterTurn.HiddenCleared.v1";
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
         const string KnowledgeKey = "WaterTurn.ChapterKnowledge.v2";
+        const string ChapterClearedMaskKey = "WaterTurn.ChapterClearedMask.v1";
+
+        public static bool IsChapterCleared(int chapter)
+        {
+            if (chapter < 0 || chapter >= 5) return false;
+            return (PlayerPrefs.GetInt(ChapterClearedMaskKey, 0) & (1 << chapter)) != 0 ||
+                   LevelsCleared >= (chapter + 1) * Campaign.LevelsPerChapter;
+        }
+
+        public static void MarkChapterCleared(int chapter)
+        {
+            if (chapter < 0 || chapter >= 5) return;
+            int mask = PlayerPrefs.GetInt(ChapterClearedMaskKey, 0) | (1 << chapter);
+            PlayerPrefs.SetInt(ChapterClearedMaskKey, mask);
+            PlayerPrefs.Save();
+        }
 
         /// <summary>Last level requested, for anything that needs to log or resume it.</summary>
         public static int StartLevel = -1;
@@ -109,6 +125,17 @@ namespace WaterTurn
             int chapter = ReturnChapter;
             ReturnChapter = -1;
             return chapter;
+        }
+
+        public static int BeginHubChapter(int chapter)
+        {
+            inPalaceRun = false;
+            chapter = Mathf.Clamp(chapter, 0, 4);
+            RecordChapterKnowledge(chapter);
+            InChapterRun = true;
+            ChapterRunChapter = chapter;
+            ReturnChapter = chapter;
+            return chapter * Campaign.LevelsPerChapter;
         }
 
         public static int BeginChapterRun(int chapter)

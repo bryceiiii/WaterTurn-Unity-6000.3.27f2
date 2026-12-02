@@ -144,5 +144,92 @@ namespace WaterTurn.EditorTools
         {
             return new Vector2((x - (W - 1) * .5f) * Cell, ((H - 1) * .5f - y) * Cell);
         }
+
+        [MenuItem(Menu + "校验潮汐大厅五宫殿解谜", false, 25)]
+        public static void ValidateHubPuzzlesMenu()
+        {
+            string report = ValidateHubPuzzles();
+            Debug.Log("WaterTurn Hub Validation:\n" + report);
+            EditorUtility.DisplayDialog("WaterTurn · 潮汐大厅校验", report, "好");
+        }
+
+        public static string ValidateHubPuzzles()
+        {
+            var issues = new List<string>();
+            var lines = new List<string>();
+            var level = new Level("潮汐大厅", "校验", HubGame.HubMapRows);
+
+            for (int i = 0; i < HubGame.Palaces.Length; i++)
+            {
+                var p = HubGame.Palaces[i];
+                int exitCell = p.Y * level.Width + p.X;
+                if (level.Tiles[exitCell] != 'E')
+                {
+                    issues.Add($"第 {i + 1} 章坐标 ({p.X},{p.Y}) 不是 E");
+                    continue;
+                }
+                string route = Puzzle.SolveTo(level, exitCell);
+                if (string.IsNullOrEmpty(route))
+                    issues.Add($"第 {i + 1} 章 ({p.ShortName}) 无解");
+                else
+                    lines.Add($"第 {i + 1} 章 ({p.ShortName}): {route.Length} 步 · {route}");
+            }
+
+            // 机制承重消融校验
+            string noG = SolveHubAblated(0, rows => ReplaceChar(rows, 'G', '.'));
+            string ch1Full = Puzzle.SolveTo(level, HubGame.Palaces[0].Y * level.Width + HubGame.Palaces[0].X);
+            if (noG != null && ch1Full != null && noG.Length >= ch1Full.Length)
+                issues.Add("消融失败: 去掉尖刺 G 后第 1 章步数未缩短");
+
+            if (SolveHubAblated(1, rows => ReplaceChar(ReplaceChar(rows, '1', '#'), '2', '#')) != null)
+                issues.Add("消融失败: 去掉传送门后第 2 章仍可解");
+
+            if (SolveHubAblated(1, rows => ReplaceChar(rows, '^', 'v')) != null)
+                issues.Add("消融失败: 翻转第 2 章单向阀 ^->v 后仍可解");
+
+            if (SolveHubAblated(2, rows => ReplaceChar(rows, 's', '.')) != null)
+                issues.Add("消融失败: 去掉时效格 s 后第 3 章仍可解");
+
+            if (SolveHubAblated(3, rows => ReplaceChar(rows, 'X', '.')) != null)
+                issues.Add("消融失败: 去掉重压板 X 后第 4 章仍可解");
+
+            if (SolveHubAblated(3, rows => ReplaceRowChar(rows, 11, 'o', '.')) != null)
+                issues.Add("消融失败: 去掉第 4 章泉眼 o 后第 4 章仍可解");
+
+            if (SolveHubAblated(4, rows => ReplaceRowChar(rows, 4, 'o', '.')) != null)
+                issues.Add("消融失败: 去掉第 5 章泉眼 o 后第 5 章仍可解");
+
+            for (int lv = 0; lv < Campaign.Levels.Length; lv++)
+            {
+                if (Puzzle.Solve(Campaign.Levels[lv]) == null)
+                    issues.Add($"正式关卡 {lv + 1:00} ({Campaign.Levels[lv].Name}) 无解");
+            }
+
+            if (issues.Count > 0)
+                return "FAIL:\n" + string.Join("\n", issues);
+
+            return "OK · 5 座宫殿全可解 + 7 项机制承重消融通过 + 26 个正式关卡回归通过\n" +
+                   string.Join("\n", lines);
+        }
+
+        static string SolveHubAblated(int chapter, System.Func<string[], string[]> mutator)
+        {
+            var mutated = mutator((string[])HubGame.HubMapRows.Clone());
+            var level = new Level("Ablation", "", mutated);
+            var p = HubGame.Palaces[chapter];
+            return Puzzle.SolveTo(level, p.Y * level.Width + p.X);
+        }
+
+        static string[] ReplaceChar(string[] rows, char from, char to)
+        {
+            for (int i = 0; i < rows.Length; i++) rows[i] = rows[i].Replace(from, to);
+            return rows;
+        }
+
+        static string[] ReplaceRowChar(string[] rows, int row, char from, char to)
+        {
+            rows[row] = rows[row].Replace(from, to);
+            return rows;
+        }
     }
 }

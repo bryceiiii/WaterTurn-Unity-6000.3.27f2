@@ -995,13 +995,15 @@ namespace WaterTurn
             for (int p = 0; p < current.Tiles.Length; p++)
             {
                 char tile = current.Tiles[p];
-                if (tile == 'X')
+                if (tile == 'X' || tile == 'x')
                 {
                     // 重压格用灰色凹槽和蓝色传送门区分。
                     var plate = Box("Plate " + p, mechanismLayer, cell * .80f, cell * .52f,
                         new Color32(134, 152, 166, 255));
                     plate.anchoredPosition = Point(p);
-                    Box("Inset", plate, cell * .62f, cell * .34f, new Color32(22, 34, 44, 255));
+                    Box("Inset", plate, cell * .62f, cell * .34f, tile == 'x'
+                        ? new Color32(117, 88, 41, 255)
+                        : new Color32(22, 34, 44, 255));
                     plateCells.Add(p);
                     plateImages.Add(plate.GetComponent<Image>());
                 }
@@ -1574,6 +1576,8 @@ namespace WaterTurn
             {
                 GameSession.LastCompletedLevel = index;
                 GameSession.RecordPalaceClear(index);
+                if (index < Campaign.VisibleLevels && (index + 1) % Campaign.LevelsPerChapter == 0)
+                    GameSession.MarkChapterCleared(Campaign.Chapter(index));
                 if (index == 0)
                 {
                     PlayerPrefs.SetInt(GameSession.HiddenUnlockedKey, 1);
@@ -1819,10 +1823,14 @@ namespace WaterTurn
                 crates[i].localScale = crateScales[i] * scale;
             }
             PaintPortals();
+            bool spongeHasDrained = System.Array.IndexOf(target.Water, -1) >= 0;
             for (int i = 0; i < plateImages.Count; i++)
+            {
+                bool locked = current.Tiles[plateCells[i]] == 'x' && !spongeHasDrained;
                 plateImages[i].color = target.HasBox(plateCells[i])
                     ? new Color32(120, 239, 234, 255)
-                    : new Color32(134, 152, 166, 255);
+                    : locked ? new Color32(230, 166, 85, 255) : new Color32(134, 152, 166, 255);
+            }
             for (int i = 0; i < latchImages.Count; i++)
                 latchImages[i].color = System.Array.IndexOf(target.Water, latchCells[i]) >= 0
                     ? new Color32(120, 239, 234, 255)

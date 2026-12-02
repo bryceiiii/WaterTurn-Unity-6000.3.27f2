@@ -40,7 +40,7 @@ class Level:
         self.inverted = "d" in self.tiles
         self.has_membrane = "M" in self.tiles
         self.membrane_limit = self.w * self.h
-        self.plates = [p for p, t in enumerate(self.tiles) if t == "X"]
+        self.plates = [p for p, t in enumerate(self.tiles) if t in "Xx"]
         self.sponges = [p for p, t in enumerate(self.tiles) if t == "A"]
         self.springs = [p for p, t in enumerate(self.tiles) if t == "o"]
         # 传送门按对配对 1<->2, 3<->4
@@ -57,7 +57,7 @@ class Level:
                 rider = len(water)
             if t in "P~Bbo":
                 water.append(p)
-            if t in "Bb":
+            if t in "BbC":
                 boxes.append(p)
         boxes.sort()
         if rider < 0 or self.exit < 0:
@@ -161,7 +161,7 @@ def fall(lv, st):
             for i in order:
                 if water2[i] < 0:
                     continue
-                if lv.tiles[water2[i]] == "o":   # 泉眼不动
+                if lv.tiles[water2[i]] == "o" or water2[i] in boxes:
                     continue
                 wet.discard(water2[i])
                 cell = water2[i]
@@ -202,7 +202,7 @@ def fall(lv, st):
                         break
 
                     # 定向输送阀：顺箭头进入阀格，下游有干箱子 → 水被输送过去并停住
-                    if lv.arrow(nxt) >= 0 and not lv.arrow_blocks(nxt, d, rev):
+                    if i != rider and lv.arrow(nxt) >= 0 and not lv.arrow_blocks(nxt, d, rev):
                         target = conduit_target(lv, nxt, d, boxes, wet)
                         if target >= 0:
                             cell = target
@@ -240,7 +240,7 @@ def fall(lv, st):
         # 阀格弹回：落定后水停在阀里而当前朝向不允许流过时，退回入口侧
         for i in range(len(water2)):
             cell = water2[i]
-            if cell < 0 or lv.arrow(cell) < 0:
+            if cell < 0 or cell in boxes or lv.arrow(cell) < 0:
                 continue
             if not lv.arrow_blocks(cell, d, rev):
                 continue
@@ -283,7 +283,7 @@ def apply(lv, st, mv):
         nxt = lv.step(nxt, d)
     if nxt < 0:
         return None, "dry"
-    if lv.arrow_blocks(nxt, d, reversed(lv, water)):
+    if nxt not in boxes and lv.arrow_blocks(nxt, d, reversed(lv, water)):
         return None, "valve"
     if nxt not in water:
         return None, "dry"
@@ -292,7 +292,9 @@ def apply(lv, st, mv):
     hp = pearl or nxt == lv.pearl
     if nxt in boxes:
         dest = lv.step(nxt, d)
-        if dest < 0 or dest in boxes or lv.tiles[dest] in "#GEMoA":
+        if dest < 0 or dest in boxes or lv.tiles[dest] in "#GEMA":
+            return None, "crate"
+        if lv.tiles[dest] == "x" and -1 not in water:
             return None, "crate"
         if lv.tiles[dest] in "Dd" and not gate:
             return None, "crate"

@@ -329,6 +329,7 @@ namespace WaterTurn
 
         IEnumerator IrisOpenRoutine(float seconds)
         {
+            blackout.enabled = false;
             iris.enabled = true;
             iris.center = IrisCenter;
             float max = IrisMaxRadius;

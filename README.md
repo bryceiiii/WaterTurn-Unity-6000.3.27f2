@@ -23,16 +23,13 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 ## 大世界 · 潮汐大厅
 
-`Assets/Scenes/WaterTurnHub.unity` 现在是“中央大厅 + 五个章节机关房”，不再使用自由游动或独立水块谜题：
+`Assets/Scenes/WaterTurnHub.unity` 是旧版自由游动的潮汐大厅：鱼在洞窟水道中直接移动，靠近关卡入口后按 E / Enter 进入对应关卡。
 
-- 中央大厅本身是一张可顺时针、逆时针旋转的正式棋盘，鱼、水、门和机关使用与关卡完全相同的规则。
-- 中央大厅连接五个章节机关房。第一道门完成中央序章后开启，后续章节门在前一章四关全部通过后开启；已开启的门可以反复回访。
-- 每个章节房先呈现一个短机制谜题，依次预览移动、传送与木箱、隔栅与薄膜、闸门与感应格、综合机制；门旁标签会显示章节和锁定状态。
-- 到达章节房潮心后按 E / Enter 启动本章四关连续挑战。结算卡继续后自动进入下一关，第四关后回到中央大厅并解锁下一章。
-- 中途退出时返回中央大厅；再次交互同一潮心会从该章第一个未通关关卡继续。完成整章后再次交互则从本章第一关重玩。
-- 隐藏关“静水回声”仍从中央大厅隐藏水道进入；第一关完成后开启，完成后返回大厅。
-- 新增存档键 `WaterTurn.Hub.Prologue.v1` 和 `WaterTurn.Hub.Rooms.v1`。已有 `LevelsCleared >= 1` 的存档会自动跳过新序章并推导已解开的章节房，不改写原有 `LevelsCleared`、隐藏关和珍珠状态。
-- 编辑器菜单 `WaterTurn/Hub World/重建大世界` 重建中央大厅与五个章节房；`校验大世界` 检查房间可解、门映射和 20 关章节映射。
+- 大厅由 `HubGame` 运行时生成洞窟、水渠、鱼和入口表现；大厅是探索与入口选择空间，不是正式关卡棋盘。
+- 关卡入口由 `HubPortalAnchor` 表示，入口编号、关卡名、颜色和位置可以在场景中调整；入口位置在 Play 开始时读取。
+- 进入已解锁关卡后由 `WaterFx` 负责转场；中途退出或通关后返回大厅，并根据回程信息把鱼放回对应入口附近。
+- 正式关卡按 `Campaign` 的章节进度解锁；隐藏关从大厅的隐藏入口进入，完成后返回大厅。
+- 大厅自身的游动不改变正式关卡的水流、旋转、箱子和机关规则；它只承担探索、入口选择和回程定位。
 
 洞穴美术使用了以下免费像素素材，具体许可见 `Assets/Resources/Art/Cave/CREDITS.md`：
 
@@ -43,10 +40,10 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 ## 小鱼美术
 
-旧洞穴、宫门大厅、`WaterTurnHub` 房间和每关棋盘上的鱼棋子，共用同一套像素素材（48×48，四方向游动 / 待机 / 吐泡泡 / 打瞌睡 + 四方向跳跃 + 死亡）：
+旧洞穴、潮汐大厅、`WaterTurnHub` 房间和每关棋盘上的鱼棋子，共用同一套像素素材（48×48，四方向游动 / 待机 / 吐泡泡 / 打瞌睡 + 四方向跳跃 + 死亡）：
 
 - `Assets/Resources/Art/Fish/swim_{right,left,up,down}_0..3.png` · 四方向游动，每帧 110 ms。洞穴里按游动方向切换朝向并循环播放；关卡里只在移动/转房间的那一下播放。
-- 宫门大厅（`HubGame`）的鱼也从原来的单张静态帧换成了动态：移动时播 swim，停下播 idle，待机 3–5 s 偶尔吐一次泡泡（大厅的鱼是侧视 + `flipX` 镜像，所以只用左右两套，不做打瞌睡）。
+- 潮汐大厅（`HubGame`）的鱼也从原来的单张静态帧换成了动态：移动时播 swim，停下播 idle，待机 3–5 s 偶尔吐一次泡泡（大厅的鱼是侧视 + `flipX` 镜像，所以只用左右两套，不做打瞌睡）。
 - `Assets/Resources/Art/Fish/idle_{right,left,up,down}_0..5.png` · 四方向待机，6 帧约 1.44 s 循环（220 / 180 / 320 ×2）。洞穴里松开方向键、关卡里两次操作之间自动切到待机；状态切换时从头播，避免半帧起跳。
 - `Assets/Resources/Art/Fish/bubble_{right,left}_0..9.png` · 左右待机吐泡泡，10 帧 / 1.0 s 单次。左右待机 3–5 s 随机插播一次，播完回待机。
 - `Assets/Resources/Art/Fish/doze_{up,down}_0..11.png` · 上下待机打瞌睡，12 帧 / 2.21 s 单次（闭眼约 1.4 s）。上下待机 6–10 s 随机插播一次。
@@ -121,11 +118,11 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 重建这四张场景：菜单 `WaterTurn/第二章/重建 05-08 场景`（只动 `Level_05..08`，其它关不受影响）；菜单 `WaterTurn/第二章/校验 05-08 盘面` 会用 `Puzzle.Solve` 打印每关的最少转/步和路线。07/08 的规则模拟器在 `AgentScripts/wt_ch78.py`（含单向阀、时效感应格、排水口三套规则的独立实现），07 的盘面体检台在 `AgentScripts/wt_07.py`（可解 / par / 局面数 / 阀换墙 / 阀换地板 / 有没有水停在阀格），盘面搜索与「机制承重」筛选在 `AgentScripts/wt_hunt3.py`（把机制换成墙后必须无解才收）。
 
-## 旧 Hub 编辑工具（保留，不进入主流程）
+## 潮汐大厅编辑工具
 
-以下 `TidalHollow / HubGame / HubPortalAnchor` 工具仍保留在工程里供旧内容参考，但新的 `WaterTurnHub` 使用 `HubWorldController` 与 `HubRoomView`，不会再自动创建旧 Hub：
+以下 `TidalHollow / HubGame / HubPortalAnchor` 工具用于当前 `WaterTurnHub` 的自由游动大厅：
 
-- **拖动关卡入口**：打开 `WaterTurnHub`，在 Hierarchy 里展开 `TidalHollow/Level Entrances`。`Portal 01` … `Portal 20`、`Hidden Portal` 都是可拖动的空物体，Scene 视图里会显示编号、关卡名和潮心颜色。移动后重新 Play，潮心会出现在新位置。
+- **拖动关卡入口**：打开 `WaterTurnHub`，在 Hierarchy 里展开 `Level Entrances`。`Portal 01` … `Portal 20`、`Hidden Portal` 都是可拖动的空物体，Scene 视图里会显示编号、关卡名和颜色。移动后重新 Play，入口会出现在新位置。
 - **改入口信息**：选中锚点，在 Inspector 的 `HubPortalAnchor` 上改 `level`、`title`、`subtitle`、`activeColor`、`haloColor`、`compact`；`title/subtitle` 留空会自动读取关卡编号和 `Campaign` 关名。
 - **重建设置**：菜单 `WaterTurn/Hub/创建关卡入口锚点`、`重置入口锚点位置`、`删除关卡入口锚点`。入口全部删掉时，`HubGame` 会退回代码里的默认布局。
 - **镜头参数**：选中 `TidalHollow` 的 `HubGame`，在 Inspector 的 `Camera Authoring` 里调 `defaultZoom`、`minZoom`、`maxZoom`、`cameraBiasY`、`followSpeed`、`zoomSpeed`、`viewSize`。
@@ -136,15 +133,11 @@ Unity 6 **6000.3.27f2**（22188f149405），Universal 2D URP，Windows 桌面原
 
 ## 工程入口
 
-- `Assets/WaterTurn/HubWorldController.cs` · 中央大厅与五个章节房的房间图、门跳转、旧存档迁移和回程。
-- `Assets/WaterTurn/HubRoomView.cs` / `HubRooms.cs` · Hub 房间绑定、门标签、章节机关房数据与章节进度计算。
-- `Assets/WaterTurn/HubChapterPearlView.cs` · 章节潮心的珍珠外观、四颗关卡进度点和 E / Enter 连续挑战入口。
-- `Assets/WaterTurn/HubUi.cs` / `HubArt.cs` · Hub 视图用的 uGUI 构建辅助（Rect / Image / Text）与程序化精灵（光晕、圆环、珍珠、圆点）。
-- `Assets/Editor/HubWorldSceneBuilder.cs` · 重建和校验 `WaterTurnHub` 大世界的编辑器工具。
-- `Assets/WaterTurn/HubGame.cs` / `HubPuzzle.cs` · 旧自由游动 Hub 实现，仅保留作历史参考；新 Hub 场景不会再自动启动它。
+- `Assets/WaterTurn/HubGame.cs` / `HubPuzzle.cs` · 自由游动潮汐大厅、入口焦点、游动和大厅表现。
+- `Assets/WaterTurn/HubPortalAnchor.cs` · 可拖动的关卡入口锚点；Scene 视图 Gizmos 显示编号、关名和颜色。
+- `Assets/Editor/HubAuthoringTools.cs` · 创建、重置、删除大厅入口锚点的编辑器菜单。
 - `Assets/WaterTurn/FishArt.cs` · 小鱼四方向游动、待机、跳跃、死亡帧的加载与帧计时；`FishArt.Jump` 已导入备用，并修正了 `Resources/Art/Fish/Jump` 子目录路径。
 - `Assets/WaterTurn/WaterFx.cs` · 光圈转场、死亡闪白/冲击环/菱形碎裂/像素碎片、通关云朵卡片与失焦背景。
-- `Assets/WaterTurn/HubPortalAnchor.cs` · 可拖动的关卡入口锚点；Scene 视图 Gizmos 显示编号、关名和颜色。
 - `Assets/Editor/HubAuthoringTools.cs` · 创建/重置/删除入口锚点的编辑器菜单。
 - `Assets/Editor/Chapter02SceneBuilder.cs` · 第二章 05–08 场景的单独重建与盘面校验菜单。
 - `Assets/WaterTurn/GameSession.cs` · 洞穴与关卡场景之间的关卡选择、回程和隐藏关进度的静态桥。

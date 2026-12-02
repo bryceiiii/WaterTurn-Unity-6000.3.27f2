@@ -116,7 +116,7 @@ namespace WaterTurn.EditorTools
                     error = "木箱不在棋盘网格内。";
                     return null;
                 }
-                grid[cell] = 'B';
+                grid[cell] = definition.rows[cell / width][cell % width] == 'C' ? 'C' : 'B';
             }
 
             var rows = new string[height];

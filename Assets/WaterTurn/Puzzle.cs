@@ -35,6 +35,8 @@ namespace WaterTurn
     {
         public readonly string Name, Hint;
         public readonly int Width, Height, Exit, Sensor, Pearl;
+        public readonly int[] Exits;
+        public readonly bool HasPlateGate;
         public readonly string Tiles;
         public readonly Position Start;
 
@@ -112,6 +114,8 @@ namespace WaterTurn
             if (rows.Any(row => row.Length != Width)) throw new ArgumentException(name);
             Tiles = string.Concat(rows);
             Exit = Tiles.IndexOf('E');
+            Exits = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'E').ToArray();
+            HasPlateGate = Tiles.IndexOf('H') >= 0;
             Sensor = Tiles.IndexOf('S');
             Latch = Tiles.IndexOf('s');
             Pearl = Tiles.IndexOf('K');
@@ -139,7 +143,7 @@ namespace WaterTurn
                 Portal[mouths[1]] = mouths[0];
             }
 
-            Plates = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'X').ToArray();
+            Plates = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'X' || Tiles[p] == 'x').ToArray();
             Sponges = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'A').ToArray();
 
             var water = new List<int>();
@@ -151,7 +155,7 @@ namespace WaterTurn
                 if (tile == 'P') rider = water.Count;
                 // 泉眼也是一格水：鱼能站，水不能挤进来，只是它永远不跟着房间滑。
                 if (tile == 'P' || tile == '~' || tile == 'B' || tile == 'b' || tile == 'o') water.Add(p);
-                if (tile == 'B' || tile == 'b') boxes.Add(p);
+                if (tile == 'B' || tile == 'b' || tile == 'C') boxes.Add(p);
             }
             if (rider < 0 || Exit < 0) throw new ArgumentException(name);
             boxes.Sort();
@@ -174,11 +178,14 @@ namespace WaterTurn
         public readonly bool Gate, Pearl;
         /// <summary>本次落定里鱼骑的那格水是否经过了关着的石门 'D'（逆闸 d 不算）。</summary>
         public readonly bool GateCrossed;
+        /// <summary>独立重压石闸 'H' 是否已打开（仅受重压格 X/x 控制，与 S/s 隔离）。</summary>
+        public readonly bool PlateGate;
+        public readonly bool PlateGateCrossed;
 
         public int Fish => Water[Rider];
 
         public Position(int[] water, int rider, int[] boxes, int turn, bool gate, bool pearl,
-            bool gateCrossed = false)
+            bool gateCrossed = false, bool plateGate = false, bool plateGateCrossed = false)
         {
             Water = water;
             Rider = rider;
@@ -187,6 +194,8 @@ namespace WaterTurn
             Gate = gate;
             Pearl = pearl;
             GateCrossed = gateCrossed;
+            PlateGate = plateGate;
+            PlateGateCrossed = plateGateCrossed;
         }
 
         public bool HasBox(int cell) => Array.IndexOf(Boxes, cell) >= 0;
@@ -213,7 +222,10 @@ namespace WaterTurn
         /// runtime 死亡判定与求解器共用，保证提示不会把鱼送进关着的门。
         /// </summary>
         public static bool OnGate(Level level, Position p) =>
-            p != null && !p.Gate && (p.GateCrossed || level.Tiles[p.Fish] == 'D');
+            p != null && (
+                (!p.Gate && (p.GateCrossed || level.Tiles[p.Fish] == 'D')) ||
+                (level.HasPlateGate && !p.PlateGate && (p.PlateGateCrossed || level.Tiles[p.Fish] == 'H'))
+            );
 
         public static Position Apply(Level level, Position p, Move move, out Block block) =>
             Apply(level, p, move, out block, null, out _);
@@ -226,7 +238,7 @@ namespace WaterTurn
             if (move == Move.Turn || move == Move.TurnLeft)
             {
                 int turn = (p.Turn + (move == Move.Turn ? 1 : 3)) % 4;
-                return Fall(level, new Position(p.Water, p.Rider, p.Boxes, turn, p.Gate, p.Pearl),
+                return Fall(level, new Position(p.Water, p.Rider, p.Boxes, turn, p.Gate, p.Pearl, false, p.PlateGate),
                     out block, portalPaths);
             }
 
@@ -241,7 +253,7 @@ namespace WaterTurn
             if (step < 0) { block = Block.Dry; return null; }
             // 阀格对鱼同样生效。鱼可以顺着箭头游进去，侧着、逆着都会撞在阀门前；
             // 被水带着穿过阀格属于水的通行，不受这一条限制。
-            if (ArrowBlocks(level, step, direction, Reversed(level, p))) { block = Block.Arrow; return null; }
+            if (!p.HasBox(step) && ArrowBlocks(level, step, direction, Reversed(level, p))) { block = Block.Arrow; return null; }
             // 鱼只能待在水的格子里；箱子压过之后那一格可能已经干了。
             int rider = Array.IndexOf(p.Water, step);
             if (rider < 0) { block = Block.Dry; return null; }
@@ -249,7 +261,7 @@ namespace WaterTurn
 
             bool hasPearl = p.Pearl || step == level.Pearl;
             if (!p.HasBox(step))
-                return new Position(p.Water, rider, p.Boxes, p.Turn, p.Gate, hasPearl);
+                return new Position(p.Water, rider, p.Boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate);
 
             int dest = PushDestination(level, p, step, direction, out boxTransit);
             if (dest < 0)
@@ -260,7 +272,7 @@ namespace WaterTurn
             var boxes = (int[])p.Boxes.Clone();
             boxes[Array.IndexOf(boxes, step)] = dest;
             Array.Sort(boxes);
-            return Fall(level, new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl),
+            return Fall(level, new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate),
                 out block, portalPaths);
         }
 
@@ -285,8 +297,10 @@ namespace WaterTurn
         {
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
-            if (tile == '#' || tile == 'G' || tile == 'E' || tile == 'M' || tile == 'o' || tile == 'A') return false;
+            if (tile == '#' || tile == 'G' || tile == 'E' || tile == 'M' || tile == 'A') return false;
+            if (tile == 'x' && Array.IndexOf(p.Water, -1) < 0) return false;
             if ((tile == 'D' || tile == 'd') && !p.Gate) return false;
+            if (tile == 'H' && !p.PlateGate) return false;
             if (p.HasBox(cell)) return false;
             return true;
         }
@@ -322,7 +336,7 @@ namespace WaterTurn
             {
                 int turn = (p.Turn + (move == Move.Turn ? 1 : 3)) % 4;
                 return FallLethal(level,
-                    new Position(p.Water, p.Rider, p.Boxes, turn, p.Gate, p.Pearl), ref touchedGrate);
+                    new Position(p.Water, p.Rider, p.Boxes, turn, p.Gate, p.Pearl, false, p.PlateGate), ref touchedGrate);
             }
 
             int direction = ((int)move - p.Turn + 4) % 4;
@@ -332,7 +346,7 @@ namespace WaterTurn
             while (step >= 0 && level.Tiles[step] == 'M' && membrane++ <= level.MembraneLimit)
                 step = Step(level, step, direction);
             if (step < 0) return null;
-            if (ArrowBlocks(level, step, direction, Reversed(level, p))) return null;
+            if (!p.HasBox(step) && ArrowBlocks(level, step, direction, Reversed(level, p))) return null;
 
             int rider = Array.IndexOf(p.Water, step);
             if (rider < 0)
@@ -345,13 +359,13 @@ namespace WaterTurn
                 var held = (int[])p.Water.Clone();
                 held[rider] = step;
                 touchedGrate = true;
-                return new Position(held, rider, p.Boxes, p.Turn, p.Gate, p.Pearl || step == level.Pearl);
+                return new Position(held, rider, p.Boxes, p.Turn, p.Gate, p.Pearl || step == level.Pearl, false, p.PlateGate);
             }
 
             if (level.Tiles[step] == 'G') touchedGrate = true;
             bool hasPearl = p.Pearl || step == level.Pearl;
             if (!p.HasBox(step))
-                return new Position(p.Water, rider, p.Boxes, p.Turn, p.Gate, hasPearl);
+                return new Position(p.Water, rider, p.Boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate);
 
             int dest = PushDestination(level, p, step, direction, out _);
             if (dest < 0) return null;
@@ -359,14 +373,15 @@ namespace WaterTurn
             boxes[Array.IndexOf(boxes, step)] = dest;
             Array.Sort(boxes);
             return FallLethal(level,
-                new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl), ref touchedGrate);
+                new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate), ref touchedGrate);
         }
 
         static Position FallLethal(Level level, Position p, ref bool touchedGrate)
         {
             int direction = (6 - p.Turn) % 4;
             int[] water = (int[])p.Water.Clone();
-            bool gate = p.Gate || PlatesPressed(level, p.Boxes);
+            bool plateGate = p.PlateGate || PlatesPressed(level, p.Boxes);
+            bool gate = level.HasPlateGate ? p.Gate : (p.Gate || plateGate);
             int width = level.Width;
             int Projection(int cell) => X[direction] * (cell % width) + Y[direction] * (cell / width);
             int[] order = Enumerable.Range(0, water.Length)
@@ -378,7 +393,7 @@ namespace WaterTurn
                 var wet = new HashSet<int>(water);
                 foreach (int i in order)
                 {
-                    if (level.Tiles[water[i]] == 'o') continue;   // 泉眼不动
+                    if (water[i] < 0 || level.Tiles[water[i]] == 'o' || p.HasBox(water[i])) continue;
                     wet.Remove(water[i]);
                     int next = Step(level, water[i], direction);
                     while (next >= 0 && Free(level, next, gate) && !p.HasBox(next) && !wet.Contains(next))
@@ -396,10 +411,10 @@ namespace WaterTurn
                     }
                     wet.Add(water[i]);
                 }
-                if (gate || !wet.Contains(level.Sensor)) break;
+                if (gate || level.Sensor < 0 || !wet.Contains(level.Sensor)) break;
                 gate = true;
             }
-            return new Position(water, p.Rider, p.Boxes, p.Turn, gate, p.Pearl || water[p.Rider] == level.Pearl);
+            return new Position(water, p.Rider, p.Boxes, p.Turn, gate, p.Pearl || water[p.Rider] == level.Pearl, false, plateGate);
         }
 
         /// <summary>
@@ -514,13 +529,16 @@ namespace WaterTurn
             bool reversed = Reversed(level, p);
             int[] still = null;
             bool stillGate = false, stillPearl = false, stillCrossed = false;
+            bool stillPlateGate = false, stillPlateCrossed = false;
 
             for (int settle = 0; settle < 4; settle++)
             {
-                bool gate = p.Gate || PlatesPressed(level, p.Boxes);
+                bool plateGate = p.PlateGate || PlatesPressed(level, p.Boxes);
+                bool gate = level.HasPlateGate ? p.Gate : (p.Gate || plateGate);
                 int[] water = (int[])p.Water.Clone();
                 bool pearl = p.Pearl;
                 bool crossed = false;
+                bool plateCrossed = false;
 
                 // 闸门可能在同一次落定里开或关，最多重落三趟：普通感应格只会「开」，
                 // 时效格还会「关」，两者都靠这一个循环收敛。
@@ -529,6 +547,7 @@ namespace WaterTurn
                     // 只认最终采用的那趟：探测趟可能门还关着、鱼路过门格，但紧接着
                     // 门被压开而重落，那一趟的水路根本没被采用，不能据此判鱼死。
                     crossed = false;
+                    plateCrossed = false;
                     block = Block.None;
                     // Only animate the pass that produced the returned water positions.
                     if (portalPaths != null) Array.Clear(portalPaths, 0, portalPaths.Length);
@@ -542,7 +561,7 @@ namespace WaterTurn
                         // 被海绵吸干的水格不再参与流动，也不占位。
                         if (water[i] < 0) continue;
                         // 泉眼不动：房间怎么转，它都还是那一格水。桥因此是"不会走"的。
-                        if (level.Tiles[water[i]] == 'o') continue;
+                        if (level.Tiles[water[i]] == 'o' || p.HasBox(water[i])) continue;
                         wet.Remove(water[i]);
                         int cell = water[i];
                         bool eaten = false;
@@ -590,7 +609,7 @@ namespace WaterTurn
                             // 定向输送阀：水顺箭头进入阀格，下游有干箱子就把水送到它脚下。
                             // 干箱 = 箱子压着但当前 wet 里没有水；用落定中的 wet 判定，
                             // 与求解器 AgentScripts/wt_full.py 的 conduit_target 严格同规则。
-                            if (ArrowOf(level.Tiles[next]) >= 0)
+                            if (i != p.Rider && ArrowOf(level.Tiles[next]) >= 0)
                             {
                                 int target = ConduitTarget(level, next, direction, p, wet);
                                 if (target >= 0)
@@ -621,6 +640,7 @@ namespace WaterTurn
                             // 水照样流过关着的门格，鱼却会死：记下鱼骑的水经过了关着的石门。
                             // 门开的那一趟流过不算。逆闸 'd' 是水口，不在此列。
                             if (i == p.Rider && level.Tiles[next] == 'D' && !gate) crossed = true;
+                            if (i == p.Rider && level.Tiles[next] == 'H' && !plateGate) plateCrossed = true;
                             cell = next;
                         }
                         water[i] = eaten ? -1 : cell;
@@ -651,7 +671,7 @@ namespace WaterTurn
                         gate = pressed;
                         break;
                     }
-                    if (gate || !wet.Contains(level.Sensor)) break;
+                    if (gate || level.Sensor < 0 || !wet.Contains(level.Sensor)) break;
                     gate = true;
                 }
 
@@ -662,6 +682,7 @@ namespace WaterTurn
                 {
                     int cell = water[i];
                     if (cell < 0) continue;   // 已经被海绵吸干的格子
+                    if (p.HasBox(cell)) continue; // 箱底的水由箱子挡住，不能被阀门弹走。
                     if (ArrowOf(level.Tiles[cell]) < 0) continue;
                     if (!ArrowBlocks(level, cell, direction, reversed)) continue;
                     // 优先退回入口侧；入口被别的水堵住时，从两侧挤出去。
@@ -687,19 +708,27 @@ namespace WaterTurn
                 stillGate = gate;
                 stillPearl = pearl;
                 stillCrossed = crossed;
+                stillPlateGate = plateGate;
+                stillPlateCrossed = plateCrossed;
 
                 bool pressedNow = level.Reverse >= 0 && Array.IndexOf(water, level.Reverse) >= 0;
                 if (pressedNow == reversed) break;
                 reversed = pressedNow;
             }
 
-            return new Position(still, p.Rider, p.Boxes, p.Turn, stillGate, stillPearl, stillCrossed);
+            return new Position(still, p.Rider, p.Boxes, p.Turn, stillGate, stillPearl, stillCrossed,
+                stillPlateGate, stillPlateCrossed);
         }
 
         public static string Solve(Level level, Position start = null)
         {
+            return SolveTo(level, level.Exit, start, false);
+        }
+
+        public static string SolveTo(Level level, int targetExit, Position start = null, bool stopAtOtherExits = true)
+        {
             start = start ?? Begin(level);
-            if (start == null || OnGate(level, start)) return null;
+            if (start == null || OnGate(level, start) || targetExit < 0) return null;
             var frontier = new Queue<(Position position, string route)>();
             var seen = new HashSet<string>();
             frontier.Enqueue((start, ""));
@@ -707,7 +736,8 @@ namespace WaterTurn
             while (frontier.Count > 0)
             {
                 var (pos, route) = frontier.Dequeue();
-                if (Won(level, pos)) return route;
+                if (pos.Fish == targetExit && (level.Pearl < 0 || pos.Pearl)) return route;
+                if (stopAtOtherExits && level.Tiles[pos.Fish] == 'E' && pos.Fish != targetExit) continue;
                 for (int i = 0; i <= (int)Move.TurnLeft; i++)
                 {
                     Position next = Apply(level, pos, (Move)i, out _);
@@ -720,7 +750,7 @@ namespace WaterTurn
 
         static string Key(Position p)
         {
-            return $"{p.Turn}|{string.Join(",", p.Boxes)}|{p.Gate}|{p.Pearl}|{p.Fish}|" +
+            return $"{p.Turn}|{string.Join(",", p.Boxes)}|{p.Gate}|{p.PlateGate}|{p.Pearl}|{p.Fish}|" +
                    string.Join(",", p.Water.OrderBy(x => x));
         }
     }
