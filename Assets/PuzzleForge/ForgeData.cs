@@ -242,7 +242,7 @@ namespace WaterTurn.Forge
         public static readonly string[] DifficultyNotes = {"7×7 · 入门", "9×9 · 进阶", "11×11 · 烧脑", "13×13 · 硬核"};
         public static readonly string[] WinRules = {"抵达出口", "取珠后离开", "限步抵达"};
         public static readonly string[] HintModes = {"不提示", "一句话", "分步指引"};
-        public static readonly string[] RuleNames = {"箱子", "传送门", "单向阀", "感应闸", "重压板", "薄膜", "泉眼"};
+        public static readonly string[] RuleNames = {"箱子", "传送门", "单向阀", "感应闸", "重压板", "水桥", "泉眼"};
 
         public static string Of(ForgeTheme theme) => Themes[Mathf.Clamp((int)theme, 0, Themes.Length - 1)];
         public static string Of(ForgeDifficulty difficulty) => Difficulties[Mathf.Clamp((int)difficulty, 0, Difficulties.Length - 1)];
@@ -285,7 +285,7 @@ namespace WaterTurn.Forge
                 case 'D': return Make(p.hazard, p.accentDark, "闸", "石门");
                 case 'd': return Make(p.portal, p.accentDark, "逆", "逆闸");
                 case 'K': return Make(p.pearl, p.accentDark, "珠", "珍珠");
-                case 'M': return Make(p.membrane, p.accentDark, "膜", "薄膜");
+                case 'M': return Make(p.membrane, p.accentDark, "桥", "水桥");
                 case 'o': return Make(p.spring, p.accentDark, "泉", "泉眼");
                 case 'G': return Make(p.line, p.text, "栅", "栅栏");
                 default: return Make(p.floor, p.dim, "", "地面");

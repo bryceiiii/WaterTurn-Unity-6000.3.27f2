@@ -128,3 +128,33 @@ Scenes_backup_*/
 
 # Codex 技能包（本地 AI 工具配置，与游戏工程无关）
 /.codex/skills/
+
+# Hub 第三方美术原包：只保留 HubGame / HubSceneBaker 实际加载的子集
+# 传送门包：整个包只留 effects/04_tide_portal/64x64/frames/idle
+/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/*
+!/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/
+/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/*
+!/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/
+/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/*
+!/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/
+/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/*
+!/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/frames/
+/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/frames/*
+!/Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/frames/idle/
+# 背景包：只保留 the_drowned/1x 与 underwater layers
+/Assets/Resources/Art/Hub/Background/the_drowned/the_drowned/4x/
+/Assets/Resources/Art/Hub/Background/the_drowned/the_drowned/4x.meta
+/Assets/Resources/Art/Hub/Background/the_drowned/the_drowned/thedrowned_contact_sheet.png
+/Assets/Resources/Art/Hub/Background/the_drowned/the_drowned/thedrowned_contact_sheet.png.meta
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/__MACOSX/
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/__MACOSX.meta
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/.DS_Store
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/looking-for-more.pdf
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/looking-for-more.pdf.meta
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/public-license.pdf
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/public-license.pdf.meta
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/Assets/PNG/underwater-fantasy-preview.png
+/Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/Assets/PNG/underwater-fantasy-preview.png.meta
+# 瓦片包：只保留切好的 Sliced
+/Assets/Resources/Art/Hub/Tiles/Water Temple Free sample_nnekart/
+/Assets/Resources/Art/Hub/Tiles/Water Temple Free sample_nnekart.meta

@@ -105,9 +105,17 @@ namespace WaterTurn
         float fishOnceClock, fishOnceWait;
         bool fishOnceActive;
         FishFacing fishOnceFacing = (FishFacing)(-1);
-        Sprite[] waterFrames, foamFrames;
-        Sprite[][] waterVariants;
+        Sprite[] waterFrames, waterFlowFrames, foamFrames;
+        Sprite[][][] waterVariants, waterFlowVariants;
         int[] waterMasks;
+        bool[] waterIsSpring;
+        float[] waterMergeStarts;
+        int[] waterMergeAxes;
+        float[] waterPaintScales;
+        Color[] waterPaintColors;
+        bool waterSliding;
+        float waterFlowUntil;
+        int activeTurn;
         Button next, undo, home;
         int? undoPointerId;
         bool undoPointerRepeated;
@@ -444,7 +452,7 @@ namespace WaterTurn
         void LoadArt()
         {
             var frames = new List<Sprite>();
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < 8; i++)
             {
                 var frame = Resources.Load<Sprite>("Art/Water/water_" + i);
                 if (frame != null) frames.Add(frame);
@@ -452,6 +460,13 @@ namespace WaterTurn
             if (frames.Count == 0)
                 Debug.LogWarning("WaterTurn: 水流动画帧缺失，回退到纯色水格。");
             waterFrames = frames.ToArray();
+            var flow = new List<Sprite>();
+            for (int i = 0; i < 4; i++)
+            {
+                var frame = Resources.Load<Sprite>("Art/Water/water_flow_" + i);
+                if (frame != null) flow.Add(frame);
+            }
+            waterFlowFrames = flow.ToArray();
             BuildWaterVariants();
             waterGlowSprite = MakeWaterGlow();
             var foam = new List<Sprite>();
@@ -512,51 +527,107 @@ namespace WaterTurn
 
         void BuildWaterVariants()
         {
-            waterVariants = new Sprite[waterFrames.Length][];
-            for (int frame = 0; frame < waterFrames.Length; frame++)
+            waterVariants = BuildWaterVariantSet(waterFrames, rotateSource: true);
+            waterFlowVariants = BuildWaterVariantSet(waterFlowFrames, rotateSource: true);
+        }
+
+        public static Sprite[][][] BuildWaterVariantSet(Sprite[] frames, bool rotateSource)
+        {
+            if (frames == null || frames.Length == 0) return null;
+            var result = new Sprite[frames.Length][][];
+            for (int frame = 0; frame < frames.Length; frame++)
             {
-                var texture = waterFrames[frame] != null ? waterFrames[frame].texture : null;
+                var texture = frames[frame] != null ? frames[frame].texture : null;
                 if (texture == null) continue;
                 Color32[] source = texture.GetPixels32();
                 int width = texture.width;
                 int height = texture.height;
-                waterVariants[frame] = new Sprite[16];
+                result[frame] = new Sprite[16][];
                 for (int mask = 0; mask < 16; mask++)
                 {
-                    var edgeTexture = MakeWaterEdgeTexture(source, width, height, mask);
-                    waterVariants[frame][mask] = Sprite.Create(edgeTexture,
-                        new Rect(0, 0, 64, 64), new Vector2(.5f, .5f), 100f);
+                    result[frame][mask] = new Sprite[4];
+                    for (int gravitySide = 0; gravitySide < 4; gravitySide++)
+                    {
+                        var edgeTexture = MakeWaterEdgeTexture(source, width, height, mask, gravitySide, rotateSource);
+                        result[frame][mask][gravitySide] = Sprite.Create(edgeTexture,
+                            new Rect(0, 0, width, height), new Vector2(.5f, .5f), 16f);
+                    }
                 }
             }
+            return result;
         }
 
-        static Texture2D MakeWaterEdgeTexture(Color32[] source, int sourceWidth, int sourceHeight, int open)
+        static Texture2D MakeWaterEdgeTexture(Color32[] source, int width, int height, int open,
+            int gravitySide, bool rotateSource)
         {
-            const int size = 64;
-            const float edge = .16f;
-            var texture = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            var texture = new Texture2D(width, height, TextureFormat.RGBA32, false);
             texture.wrapMode = TextureWrapMode.Clamp;
-            texture.filterMode = FilterMode.Bilinear;
-            var pixels = new Color32[size * size];
+            texture.filterMode = FilterMode.Point;
+            var pixels = new Color32[width * height];
 
-            for (int y = 0; y < size; y++)
+            bool openTop = (open & 1) != 0;
+            bool openBottom = (open & 2) != 0;
+            bool openLeft = (open & 4) != 0;
+            bool openRight = (open & 8) != 0;
+            int surfaceSide = (gravitySide + 2) & 3; // 0=Top, 1=Right, 2=Bottom, 3=Left
+            var surfaceTint = new Color32(212, 255, 255, 255);
+            var deepTint = new Color32(18, 94, 122, 255);
+
+            for (int y = 0; y < height; y++)
             {
-                for (int x = 0; x < size; x++)
+                for (int x = 0; x < width; x++)
                 {
-                    float u = (x + .5f) / size;
-                    float v = (y + .5f) / size;
-                    float alpha = 1f;
-                    if ((open & 1) != 0) alpha *= Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - v) / edge));
-                    if ((open & 2) != 0) alpha *= Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(v / edge));
-                    if ((open & 4) != 0) alpha *= Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(u / edge));
-                    if ((open & 8) != 0) alpha *= Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((1f - u) / edge));
+                    bool cutCorner =
+                        (openTop && openLeft && x == 0 && y == height - 1) ||
+                        (openTop && openRight && x == width - 1 && y == height - 1) ||
+                        (openBottom && openLeft && x == 0 && y == 0) ||
+                        (openBottom && openRight && x == width - 1 && y == 0);
+                    if (cutCorner)
+                    {
+                        pixels[y * width + x] = new Color32(0, 0, 0, 0);
+                        continue;
+                    }
 
-                    int sx = Mathf.Clamp(Mathf.FloorToInt(u * sourceWidth), 0, sourceWidth - 1);
-                    int sy = Mathf.Clamp(Mathf.FloorToInt(v * sourceHeight), 0, sourceHeight - 1);
-                    Color32 color = source[sy * sourceWidth + sx];
-                    float sourceAlpha = color.a / 255f;
-                    pixels[y * size + x] = new Color32(color.r, color.g, color.b,
-                        (byte)(Mathf.Clamp01(alpha * sourceAlpha) * 255f));
+                    int sx = x, sy = y;
+                    if (rotateSource)
+                    {
+                        switch (gravitySide)
+                        {
+                            case 0: sx = width - 1 - x; sy = height - 1 - y; break;  // Up
+                            case 1: sx = y; sy = height - 1 - x; break;              // Right
+                            case 3: sx = width - 1 - y; sy = x; break;               // Left
+                            default: sx = x; sy = y; break;                          // Down (2)
+                        }
+                    }
+
+                    Color32 color = source[sy * width + sx];
+                    bool onTop = openTop && y == height - 1;
+                    bool onBottom = openBottom && y == 0;
+                    bool onLeft = openLeft && x == 0;
+                    bool onRight = openRight && x == width - 1;
+                    bool onRim = onTop || onBottom || onLeft || onRight;
+                    bool onSurface =
+                        (surfaceSide == 0 && onTop) ||
+                        (surfaceSide == 1 && onRight) ||
+                        (surfaceSide == 2 && onBottom) ||
+                        (surfaceSide == 3 && onLeft);
+
+                    if (onSurface)
+                    {
+                        Color32 crest = Color32.Lerp(color, surfaceTint, .58f);
+                        crest.a = (byte)Mathf.RoundToInt(color.a * .95f);
+                        pixels[y * width + x] = crest;
+                    }
+                    else if (onRim)
+                    {
+                        Color32 edge = Color32.Lerp(color, deepTint, .32f);
+                        edge.a = (byte)Mathf.RoundToInt(color.a * .9f);
+                        pixels[y * width + x] = edge;
+                    }
+                    else
+                    {
+                        pixels[y * width + x] = color;
+                    }
                 }
             }
 
@@ -565,12 +636,15 @@ namespace WaterTurn
             return texture;
         }
 
-        int WaterMask(int index, int[] water)
+        int WaterMask(int index, int[] water) => ComputeWaterMask(current, index, water);
+
+        public static int ComputeWaterMask(Level level, int index, int[] water)
         {
-            int width = current.Width;
-            int count = current.Width * current.Height;
-            if (index == current.Exit) return 15;
-            bool Has(int cell) => cell >= 0 && cell < count && cell != current.Exit &&
+            if (level == null || index < 0) return 15;
+            int width = level.Width;
+            int count = level.Width * level.Height;
+            if (index == level.Exit) return 15;
+            bool Has(int cell) => cell >= 0 && cell < count && cell != level.Exit &&
                 System.Array.IndexOf(water, cell) >= 0;
 
             int mask = 0;
@@ -623,27 +697,38 @@ namespace WaterTurn
 
         void AnimateWater()
         {
-            int tick = Mathf.FloorToInt(Time.unscaledTime * 7f);
+            int gravitySide = (6 - activeTurn) & 3;
+            int idleTick = Mathf.FloorToInt(Time.unscaledTime * 6f);
+            int flowTick = Mathf.FloorToInt(Time.unscaledTime * 15f);
+            bool flowing = waterSliding || Time.unscaledTime < waterFlowUntil;
             if (waterVariants != null && waterVariants.Length > 0 && waterMasks != null &&
                 waterImages != null)
             {
-                waterFrame = tick % waterVariants.Length;
-                var variants = waterVariants[waterFrame];
+                waterFrame = idleTick % waterVariants.Length;
+                int flowFrame = waterFlowVariants != null && waterFlowVariants.Length > 0
+                    ? flowTick % waterFlowVariants.Length : 0;
+                var idleSet = waterVariants[waterFrame];
+                var flowSet = waterFlowVariants != null && waterFlowVariants.Length > 0
+                    ? waterFlowVariants[flowFrame] : null;
                 for (int i = 0; i < waterImages.Length; i++)
                 {
                     if (waterImages[i] == null) continue;
                     int mask = i < waterMasks.Length ? waterMasks[i] : 0;
-                    var sprite = variants != null && mask >= 0 && mask < variants.Length
-                        ? variants[mask] : null;
+                    bool isSpring = waterIsSpring != null && i < waterIsSpring.Length && waterIsSpring[i];
+                    var set = flowing && !isSpring && flowSet != null ? flowSet : idleSet;
+                    var perMask = set != null && mask >= 0 && mask < set.Length ? set[mask] : null;
+                    var sprite = perMask != null && gravitySide < perMask.Length ? perMask[gravitySide] : null;
                     if (sprite != null) waterImages[i].sprite = sprite;
                 }
             }
-            else if (waterFrames.Length > 0 && waterImages != null && tick % waterFrames.Length != waterFrame)
+            else if (waterFrames.Length > 0 && waterImages != null && idleTick % waterFrames.Length != waterFrame)
             {
-                waterFrame = tick % waterFrames.Length;
+                waterFrame = idleTick % waterFrames.Length;
                 for (int i = 0; i < waterImages.Length; i++)
                     if (waterImages[i] != null) waterImages[i].sprite = waterFrames[waterFrame];
             }
+
+            ApplyWaterMergeVisuals();
             int foamTick = Mathf.FloorToInt(Time.unscaledTime * 4f);
             if (foamFrames.Length > 0 && foamImages != null && foamTick % foamFrames.Length != foamFrame)
             {
@@ -854,6 +939,20 @@ namespace WaterTurn
             waters = boardView.water ?? new RectTransform[0];
             foams = boardView.foam ?? new RectTransform[0];
             waterMasks = new int[waters.Length];
+            waterIsSpring = new bool[waters.Length];
+            waterMergeStarts = new float[waters.Length];
+            waterMergeAxes = new int[waters.Length];
+            waterPaintScales = new float[waters.Length];
+            waterPaintColors = new Color[waters.Length];
+            for (int i = 0; i < waters.Length; i++)
+            {
+                waterMergeStarts[i] = -1f;
+                waterPaintScales[i] = 1f;
+                waterPaintColors[i] = WaterTint;
+            }
+            waterSliding = false;
+            waterFlowUntil = 0f;
+            activeTurn = 0;
             waterImages = new Image[waters.Length];
             waterScales = new Vector3[waters.Length];
             for (int i = 0; i < waters.Length; i++)
@@ -1068,7 +1167,7 @@ namespace WaterTurn
                 {
                     if (membraneIndex < boardView.membranes.Length && boardView.membranes[membraneIndex++] != null)
                         continue;
-                    // 薄膜：半透明的筛面。水进不来，鱼能直接穿过去，
+                    // 水桥：半透明的筛面。水进不来，鱼能直接穿过去，
                     // 所以它画得比墙"薄"——看得见后面的地板，才像能穿。
                     var film = Box("Membrane " + p, mechanismLayer, cell * .94f, cell * .94f,
                         new Color32(150, 240, 235, 38));
@@ -1252,8 +1351,10 @@ namespace WaterTurn
             if (hud.status != null) hud.status.text = "海绵把那格水吸了进去 —— 鱼没有水可乘。";
             HideWaterFoam(rider);
 
-            // 第 1 拍：水被抽走。前 55% 一边飞一边缩，后 45% 淡出，海绵同步被灌。
+            // 第 1 拍：水被抽走。前 55% 一边飞一边缩，后 45% 淡出，海绵同步播吸水帧动画。
             const float absorb = .42f;
+            Sprite[] absorbFrames = SpongeArt.AbsorbFrames;
+            Image spongeImage = spongeIndex >= 0 ? spongeImages[spongeIndex] : null;
             for (float t = 0f; t < absorb; t += Time.unscaledDeltaTime)
             {
                 float k = Mathf.Clamp01(t / absorb);
@@ -1270,13 +1371,11 @@ namespace WaterTurn
                         bodyImage.color = tint;
                     }
                 }
-                if (sponge != null)
+                if (spongeImage != null && absorbFrames != null && absorbFrames.Length > 0)
                 {
-                    // 先被水压扁，再鼓回来（横向变宽、纵向变矮，像被灌满了）。
-                    float squash = k < .55f
-                        ? Mathf.Lerp(1f, .84f, k / .55f)
-                        : Mathf.Lerp(.84f, 1.14f, (k - .55f) / .45f);
-                    sponge.localScale = new Vector3(spongeBase.x * (2f - squash), spongeBase.y * squash, 1f);
+                    int frame = Mathf.Clamp((int)(k * absorbFrames.Length), 0, absorbFrames.Length - 1);
+                    spongeImage.sprite = absorbFrames[frame];
+                    if (sponge != null) sponge.localScale = spongeBase * Mathf.Lerp(1f, 1.05f, ease);
                 }
                 yield return null;
             }
@@ -1323,8 +1422,36 @@ namespace WaterTurn
                 int idx = SpongeIndex(SpongeCellFrom(source.Water[i], result.Turn));
                 if (idx < 0 || idx >= spongeImages.Count || spongeSoaked[idx]) continue;
                 spongeSoaked[idx] = true;
+                StartCoroutine(PlaySpongeAbsorb(idx));
+            }
+        }
+
+        IEnumerator PlaySpongeAbsorb(int idx)
+        {
+            Sprite[] absorbFrames = SpongeArt.AbsorbFrames;
+            const float frameTime = .085f;
+            if (absorbFrames != null)
+            {
+                for (int f = 0; f < absorbFrames.Length; f++)
+                {
+                    if (idx >= spongeSoaked.Count || !spongeSoaked[idx]
+                        || idx >= spongeImages.Count || spongeImages[idx] == null)
+                        yield break;
+                    spongeImages[idx].sprite = absorbFrames[f];
+                    if (idx < spongeScales.Count)
+                        spongeImages[idx].rectTransform.localScale = spongeScales[idx] * Mathf.Lerp(1f, 1.05f, (f + 1f) / absorbFrames.Length);
+                    for (float t = 0f; t < frameTime; t += Time.unscaledDeltaTime)
+                    {
+                        if (idx >= spongeSoaked.Count || !spongeSoaked[idx]) yield break;
+                        yield return null;
+                    }
+                }
+            }
+            if (idx < spongeSoaked.Count && spongeSoaked[idx] && idx < spongeImages.Count && spongeImages[idx] != null)
+            {
                 spongeImages[idx].sprite = SpongeArt.Wet;
-                spongeImages[idx].rectTransform.localScale = spongeScales[idx] * 1.05f;
+                if (idx < spongeScales.Count)
+                    spongeImages[idx].rectTransform.localScale = spongeScales[idx] * 1.05f;
             }
         }
 
@@ -1526,7 +1653,7 @@ namespace WaterTurn
                 hud.status.text =
                     block == Block.Crate ? "箱子前面没有可以推入的位置。" :
                     block == Block.Arrow ? "单向阀只放行顺着箭头的方向，鱼要沿箭头游进去。" :
-                    current.HasMembrane ? "鱼只能进入相邻的水格——薄膜能穿，但落点必须是水。" :
+                    current.HasMembrane ? "鱼只能进入相邻的水格——水桥能穿，但落点必须是水。" :
                     "鱼只能进入相邻的水格。";
                 return;
             }
@@ -1621,20 +1748,91 @@ namespace WaterTurn
 
         IEnumerator RotateBoard(Position state, float angle, float turn, float duration)
         {
+            int targetTurn = (state.Turn + (turn > 0f ? 1 : 3)) & 3;
             for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
             {
-                Paint(state, state, angle + turn * Mathf.SmoothStep(0f, 1f, t / duration), 0f);
+                float k = t / duration;
+                Paint(state, state, angle + turn * Mathf.SmoothStep(0f, 1f, k), 0f);
+                if (k >= .5f) activeTurn = targetTurn;
                 yield return null;
             }
+            activeTurn = targetTurn;
         }
 
         IEnumerator SlideBoard(Position source, Position target, float angle, float duration,
             List<PortalTransit>[] portalPaths, bool reversing = false, BoxPortalMotion boxMotion = null)
         {
+            bool moved = false;
+            for (int i = 0; i < source.Water.Length && i < target.Water.Length; i++)
+                if (source.Water[i] != target.Water[i]) { moved = true; break; }
+            waterSliding = !reversing && moved;
+            if (waterSliding) waterFlowUntil = Time.unscaledTime + duration + .42f;
+            bool[] mergeTriggered = new bool[waters.Length];
             for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
             {
-                Paint(source, target, angle, t / duration, portalPaths, reversing, boxMotion);
+                float progress = t / duration;
+                Paint(source, target, angle, progress, portalPaths, reversing, boxMotion);
+                if (!reversing && progress >= .72f)
+                    TriggerWaterMerges(source, target, mergeTriggered);
                 yield return null;
+            }
+            if (!reversing) TriggerWaterMerges(source, target, mergeTriggered);
+            waterSliding = false;
+        }
+
+        void TriggerWaterMerges(Position source, Position target, bool[] triggered)
+        {
+            if (source == null || target == null || waterMergeStarts == null) return;
+            for (int i = 0; i < waters.Length && i < source.Water.Length && i < target.Water.Length; i++)
+            {
+                if (triggered[i] || source.Water[i] < 0 || target.Water[i] < 0) continue;
+                int sourceMask = WaterMask(source.Water[i], source.Water);
+                int targetMask = WaterMask(target.Water[i], target.Water);
+                int gained = sourceMask & ~targetMask;
+                if (gained == 0) continue;
+                int axis = 0;
+                if ((gained & (4 | 8)) != 0) axis |= 1;
+                if ((gained & (1 | 2)) != 0) axis |= 2;
+                if (axis == 0) continue;
+                triggered[i] = true;
+                waterMergeStarts[i] = Time.unscaledTime;
+                waterMergeAxes[i] = axis;
+            }
+        }
+
+        void ApplyWaterMergeVisuals()
+        {
+            if (waters == null || waterMergeStarts == null) return;
+            const float mergeDuration = .28f;
+            var flashTint = new Color(.78f, .99f, .98f, 1f);
+            float now = Time.unscaledTime;
+            for (int i = 0; i < waters.Length; i++)
+            {
+                if (waters[i] == null || !waters[i].gameObject.activeSelf) continue;
+                float start = waterMergeStarts[i];
+                if (start < 0f) continue;
+
+                float m = (now - start) / mergeDuration;
+                float baseScale = i < waterPaintScales.Length ? waterPaintScales[i] : 1f;
+                Color baseColor = i < waterPaintColors.Length ? waterPaintColors[i] : WaterTint;
+                if (m >= 1f)
+                {
+                    waterMergeStarts[i] = -1f;
+                    waters[i].localScale = waterScales[i] * baseScale;
+                    if (waterImages[i] != null) waterImages[i].color = baseColor;
+                    continue;
+                }
+
+                float pulse = Mathf.Sin(m * Mathf.PI) * (1f - m * .35f);
+                int axis = waterMergeAxes[i];
+                float sx = axis == 1 ? 1f + .16f * pulse : axis == 2 ? 1f - .12f * pulse : 1f + .14f * pulse;
+                float sy = axis == 2 ? 1f + .16f * pulse : axis == 1 ? 1f - .12f * pulse : 1f + .14f * pulse;
+                waters[i].localScale = new Vector3(
+                    waterScales[i].x * baseScale * sx,
+                    waterScales[i].y * baseScale * sy,
+                    waterScales[i].z);
+                if (waterImages[i] != null)
+                    waterImages[i].color = Color.Lerp(baseColor, flashTint, pulse * .55f);
             }
         }
 
@@ -1727,6 +1925,7 @@ namespace WaterTurn
             List<PortalTransit>[] portalPaths = null, bool reversing = false, BoxPortalMotion boxMotion = null)
         {
             float fraction = Mathf.SmoothStep(0f, 1f, progress);
+            activeTurn = target.Turn;
             if (geometry != null) geometry.localRotation = Quaternion.Euler(0, 0, -angle);
             portalFlashes.Clear();
             Vector2 exitCenter = current.Exit >= 0 ? Point(current.Exit) : Vector2.zero;
@@ -1783,15 +1982,30 @@ namespace WaterTurn
                     : 0f;
                 scale *= Mathf.Lerp(1f, .68f, exitBlend);
                 waters[i].anchoredPosition = location;
-                waters[i].localScale = waterScales[i] * scale;
-                if (waterImages[i] != null)
+                if (waterPaintScales != null && i < waterPaintScales.Length) waterPaintScales[i] = scale;
+                var waterColor = WaterTint;
+                waterColor.a = Mathf.Lerp(waterColor.a, .54f, exitBlend);
+                if (waterPaintColors != null && i < waterPaintColors.Length) waterPaintColors[i] = waterColor;
+                if (waterMergeStarts == null || i >= waterMergeStarts.Length || waterMergeStarts[i] < 0f)
                 {
-                    var tint = WaterTint;
-                    tint.a = Mathf.Lerp(tint.a, .54f, exitBlend);
-                    waterImages[i].color = tint;
+                    waters[i].localScale = waterScales[i] * scale;
+                    if (waterImages[i] != null) waterImages[i].color = waterColor;
                 }
+                if (waterIsSpring != null && i < waterIsSpring.Length)
+                    waterIsSpring[i] = current != null && toCell >= 0 && toCell < current.Tiles.Length && current.Tiles[toCell] == 'o';
                 if (waterMasks != null && i < waterMasks.Length)
-                    waterMasks[i] = WaterMask(target.Water[i], target.Water);
+                {
+                    int targetMask = WaterMask(target.Water[i], target.Water);
+                    if (!reversing && progress > 0f && progress < .72f && source.Water[i] >= 0 && source.Water[i] != target.Water[i])
+                    {
+                        int sourceMask = WaterMask(source.Water[i], source.Water);
+                        waterMasks[i] = sourceMask | targetMask;
+                    }
+                    else
+                    {
+                        waterMasks[i] = targetMask;
+                    }
+                }
                 if (i < foams.Length) foams[i].anchoredPosition = location;
                 if (waterGlows != null && i < waterGlows.Length && waterGlows[i] != null)
                 {
@@ -1914,7 +2128,7 @@ namespace WaterTurn
                 (current.HasValve ? "   ·   白箭头为单向阀" : "") +
                 (current.HasReverse ? "   ·   红钮被水压住时全场箭头反向" : "") +
                 (current.Plates.Length == 0 ? "" : "   ·   灰格只认箱子") +
-                (current.HasMembrane ? "   ·   细网为薄膜，鱼能穿" : "") +
+                (current.HasMembrane ? "   ·   水桥过鱼不过水，另一端须有水" : "") +
                 (current.HasSpring ? "   ·   石沿水眼为泉眼，永不滑动" : "") +
                 (current.HasSponge ? "   ·   黄色海绵会把流进去的水吸干" : "") +
                 (current.HasInvertedGate ? "   ·   青闸默认常开，水压感应格才关" : "") +

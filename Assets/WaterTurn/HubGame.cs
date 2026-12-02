@@ -16,6 +16,20 @@ namespace WaterTurn
         const float TurnTime = .37f;
         const float FlowTime = .17f;
         const float SplashVolume = .55f;
+        const float PalaceSealSize = .86f;
+        const string WaterTempleSlicedFolder = "Art/Hub/Tiles/Sliced";
+        const string TidePortalIdleFolder = "Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/frames/idle";
+        const string UnderwaterFantasyFolder = "Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/Assets/PNG/layers";
+        const string TheDrownedFolder = "Art/Hub/Background/the_drowned/the_drowned/1x";
+
+        public enum HubBackdropTheme
+        {
+            UnderwaterFantasy,
+            TheDrowned_Descent,
+            TheDrowned_Tower,
+            TheDrowned_CarillonField,
+            TheDrowned_Silence,
+        }
 
         public static readonly string[] HubMapRows =
         {
@@ -24,7 +38,7 @@ namespace WaterTurn
             "#########.~##########", // 2  第 5 章内室独立水
             "#########..##########", // 3
             "##########o##########", // 4  第 5 章固定泉眼 (10,4)
-            "##########M#######E##", // 5  第 5 章薄膜 (10,5) | 第 2 章宫殿 (18,5)
+            "##########M#######E##", // 5  第 5 章水桥 (10,5) | 第 2 章宫殿 (18,5)
             "##########.#######^##", // 6  第 5 章北侧门洞 | 第 2 章向上单向阀 ^(18,6)
             "##E.G.P.......##2..##", // 7  第 1 章 E(2,7) + 尖刺 G(4,7) + 小鱼起点 P(6,7) | 第 2 章传送门 2(16,7)
             "##....~.......1######", // 8  第 1 章下格安全道 + 垫底水 ~(6,8) | 第 2 章内凹定向传送门 1(14,8)
@@ -61,7 +75,7 @@ namespace WaterTurn
             new PalaceSpec(1, 18, 5, "二·通行", "东侧凹槽传送门 1→2 仅向右连通密室：穿门后向上顺单向阀 ↑ 进入 02。"),
             new PalaceSpec(2, 8, 15, "三·开关", "西南竖井有石闸 D：先用一股水压住大厅左下时效格 s，同时让载鱼水落进 03。"),
             new PalaceSpec(3, 12, 15, "四·沉箱", "东南石闸 H 认重压板 X：把湿箱 B 推过固定泉眼 o 保水压上 X，永久开闸进 04。"),
-            new PalaceSpec(4, 9, 1, "五·换乘", "北侧薄膜 M 挡水过鱼：引水贴膜后穿 M 站上泉眼 o，转室召来内室水换乘进 05。"),
+            new PalaceSpec(4, 9, 1, "五·换乘", "北侧水桥 M 挡水过鱼：让水桥两端都有水后穿过 M 站上泉眼 o，转室召来内室水换乘进 05。"),
         };
 
         static readonly Color[] PalaceStone =
@@ -122,6 +136,9 @@ namespace WaterTurn
                 (Level.Height - 1) * .5f - index / Level.Width);
         }
 
+        [Header("Visual Theme")]
+        [SerializeField] HubBackdropTheme backdropTheme = HubBackdropTheme.UnderwaterFantasy;
+
         [Header("Baked Scene References")]
         [SerializeField] Transform bakedWorld;
         [SerializeField] Transform bakedRoom;
@@ -140,6 +157,19 @@ namespace WaterTurn
         readonly Button[] targetButtons = new Button[Palaces.Length];
         Camera view;
         Sprite water, crate, fish, pearl, gate, gateDoor, grate, sensor, membrane;
+        Sprite[] waterFrames, waterFlowFrames;
+        Sprite[][][] waterVariants, waterFlowVariants;
+        int[] hubWaterMasks;
+        bool[] hubWaterIsSpring;
+        float[] hubWaterMergeStarts;
+        int[] hubWaterMergeAxes;
+        bool hubWaterSliding;
+        float hubWaterFlowUntil;
+        int hubActiveTurn;
+        Sprite plateUp, plateDown;
+        readonly Sprite[] wtWalls = new Sprite[3];
+        Sprite wtWallDark, wtFloor0, wtFloor1, wtFloorSpring, wtPillar, wtStairs, wtArchDoor, wtLamp;
+        Sprite[] tidePortalFrames;
         readonly Sprite[][] fishSwim = new Sprite[4][];
         readonly Sprite[][] fishIdle = new Sprite[4][];
         Sprite[] fishBubbleR, fishBubbleL, fishDozeUp, fishDozeDown;
@@ -148,6 +178,9 @@ namespace WaterTurn
         FishFacing fishFacing = FishFacing.Right;
         Transform world;
         [SerializeField, HideInInspector] SpriteRenderer backdrop;
+        [SerializeField, HideInInspector] Transform backdropRoot;
+        SpriteRenderer[] backdropLayers = Array.Empty<SpriteRenderer>();
+        float[] backdropParallax = Array.Empty<float>();
         [SerializeField, HideInInspector] Transform generated;
         [SerializeField, HideInInspector] Sprite runtimeSolid;
         Sprite solid;
@@ -198,6 +231,11 @@ namespace WaterTurn
                 backdrop.enabled = false;
                 Destroy(backdrop.gameObject);
             }
+            if (backdropRoot != null)
+            {
+                backdropRoot.gameObject.SetActive(false);
+                Destroy(backdropRoot.gameObject);
+            }
             if (runtimeSolid != null) Destroy(runtimeSolid);
             generated = new GameObject("Tidal cave runtime").transform;
             generated.SetParent(transform, false);
@@ -240,6 +278,22 @@ namespace WaterTurn
             if (overrideWhite == null && solid != Resources.Load<Sprite>("Art/Hub/hub_white"))
                 runtimeSolid = solid;
             water = ForgeBoard.BrushSprite('~');
+            var waterIdle = new List<Sprite>();
+            for (int i = 0; i < 8; i++)
+            {
+                var frame = Resources.Load<Sprite>("Art/Water/water_" + i);
+                if (frame != null) waterIdle.Add(frame);
+            }
+            waterFrames = waterIdle.ToArray();
+            var waterFlow = new List<Sprite>();
+            for (int i = 0; i < 4; i++)
+            {
+                var frame = Resources.Load<Sprite>("Art/Water/water_flow_" + i);
+                if (frame != null) waterFlow.Add(frame);
+            }
+            waterFlowFrames = waterFlow.ToArray();
+            waterVariants = WaterGame.BuildWaterVariantSet(waterFrames, rotateSource: true);
+            waterFlowVariants = WaterGame.BuildWaterVariantSet(waterFlowFrames, rotateSource: true);
             crate = ForgeBoard.BrushSprite('B');
             fish = ForgeBoard.BrushSprite('P');
             gate = Resources.Load<Sprite>("Art/Ground/sensor_gate_frame");
@@ -250,6 +304,29 @@ namespace WaterTurn
             {
                 if (sprite.name == "T17_17") gateDoor = sprite;
                 else if (sprite.name == "T19_7") grate = sprite;
+                else if (sprite.name == "T16_15") plateUp = sprite;
+                else if (sprite.name == "T17_15") plateDown = sprite;
+            }
+            wtWalls[0] = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_wall_0");
+            wtWalls[1] = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_wall_1");
+            wtWalls[2] = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_wall_2");
+            wtWallDark = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_wall_dark");
+            wtFloor0 = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_floor_0");
+            wtFloor1 = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_floor_1");
+            wtFloorSpring = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_floor_spring");
+            wtPillar = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_pillar");
+            wtStairs = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_stairs");
+            wtArchDoor = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_arch_door");
+            wtLamp = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_lamp");
+            var portals = Resources.LoadAll<Sprite>(TidePortalIdleFolder);
+            if (portals != null && portals.Length > 0)
+            {
+                Array.Sort(portals, (a, b) => string.CompareOrdinal(a.name, b.name));
+                tidePortalFrames = portals;
+            }
+            else
+            {
+                tidePortalFrames = null;
             }
             for (int i = 0; i < 4; i++)
             {
@@ -296,7 +373,76 @@ namespace WaterTurn
         void OnDestroy()
         {
             if (backdrop != null) Destroy(backdrop.gameObject);
+            if (backdropRoot != null) Destroy(backdropRoot.gameObject);
             if (runtimeSolid != null) Destroy(runtimeSolid);
+        }
+
+        void BuildBackdrop()
+        {
+            var layers = new List<SpriteRenderer>();
+            var parallax = new List<float>();
+
+            if (backdropTheme == HubBackdropTheme.UnderwaterFantasy)
+            {
+                var far = Resources.Load<Sprite>(UnderwaterFantasyFolder + "/far");
+                var sand = Resources.Load<Sprite>(UnderwaterFantasyFolder + "/sand");
+                var fg1 = Resources.Load<Sprite>(UnderwaterFantasyFolder + "/foreground-1");
+                var fg2 = Resources.Load<Sprite>(UnderwaterFantasyFolder + "/foreground-2");
+                if (far != null || sand != null || fg1 != null || fg2 != null)
+                {
+                    backdropRoot = new GameObject("Underwater Backdrop").transform;
+                    backdropRoot.SetParent(view.transform, false);
+                    backdropRoot.localPosition = new Vector3(0, 0, 24);
+                    if (far != null)
+                    {
+                        layers.Add(SpriteAt(backdropRoot, "Far", far, Vector2.zero, 1, new Color32(142, 186, 198, 255), -100));
+                        parallax.Add(0.03f);
+                    }
+                    if (sand != null)
+                    {
+                        layers.Add(SpriteAt(backdropRoot, "Sand", sand, Vector2.zero, 1, new Color32(124, 166, 178, 225), -99));
+                        parallax.Add(0.06f);
+                    }
+                    if (fg1 != null)
+                    {
+                        layers.Add(SpriteAt(backdropRoot, "Foreground1", fg1, Vector2.zero, 1, new Color32(92, 134, 148, 175), -98));
+                        parallax.Add(0.10f);
+                    }
+                    if (fg2 != null)
+                    {
+                        layers.Add(SpriteAt(backdropRoot, "Foreground2", fg2, Vector2.zero, 1, new Color32(66, 106, 122, 145), -97));
+                        parallax.Add(0.14f);
+                    }
+                    backdropLayers = layers.ToArray();
+                    backdropParallax = parallax.ToArray();
+                    return;
+                }
+            }
+            else
+            {
+                string file = backdropTheme == HubBackdropTheme.TheDrowned_Descent ? "01_the_descent"
+                    : backdropTheme == HubBackdropTheme.TheDrowned_Tower ? "02_the_tower"
+                    : backdropTheme == HubBackdropTheme.TheDrowned_CarillonField ? "03_the_carillon_field"
+                    : "04_the_silence";
+                var drowned = Resources.Load<Sprite>(TheDrownedFolder + "/" + file);
+                if (drowned != null)
+                {
+                    backdropRoot = new GameObject("TheDrowned Backdrop").transform;
+                    backdropRoot.SetParent(view.transform, false);
+                    backdropRoot.localPosition = new Vector3(0, 0, 24);
+                    layers.Add(SpriteAt(backdropRoot, file, drowned, Vector2.zero, 1, new Color32(170, 200, 212, 255), -100));
+                    parallax.Add(0.04f);
+                    backdropLayers = layers.ToArray();
+                    backdropParallax = parallax.ToArray();
+                    return;
+                }
+            }
+
+            backdropLayers = Array.Empty<SpriteRenderer>();
+            backdropParallax = Array.Empty<float>();
+            Sprite bg = Resources.Load<Sprite>("Art/Background/bg_board");
+            if (bg != null) backdrop = SpriteAt(view.transform, "Cave backdrop", bg, Vector2.zero, 1,
+                new Color32(84, 112, 123, 255), -98);
         }
 
         void BuildWorld()
@@ -307,9 +453,7 @@ namespace WaterTurn
             view.clearFlags = CameraClearFlags.SolidColor;
             view.backgroundColor = Ink;
             view.transform.rotation = Quaternion.identity;
-            Sprite bg = Resources.Load<Sprite>("Art/Background/bg_board");
-            if (bg != null) backdrop = SpriteAt(view.transform, "Cave backdrop", bg, Vector2.zero, 1,
-                new Color32(84, 112, 123, 255), -98);
+            BuildBackdrop();
 
             var level = new Level("潮汐大厅", "旋转大厅并顺水游向五座宫殿入口。", HubMapRows);
             if (HasValidBakedScene(level))
@@ -352,8 +496,17 @@ namespace WaterTurn
         {
             if (seal == null) return;
             bool cleared = GameSession.IsChapterCleared(chapter);
-            Color sealColor = cleared ? new Color32(255, 224, 138, 255) : Aqua;
+            Color sealColor = cleared
+                ? new Color32(255, 224, 138, 255)
+                : (tidePortalFrames != null && tidePortalFrames.Length > 0
+                    ? Color.Lerp(Color.white, PalaceStone[chapter], .28f)
+                    : Aqua);
             seal.color = sealColor;
+            if (tidePortalFrames != null && tidePortalFrames.Length > 0)
+            {
+                seal.sprite = tidePortalFrames[(chapter * 2) % tidePortalFrames.Length];
+                Size(seal, PalaceSealSize);
+            }
             var facade = seal.transform.parent;
             if (facade == null) return;
             foreach (var tm in facade.GetComponentsInChildren<TextMesh>(true))
@@ -361,7 +514,7 @@ namespace WaterTurn
                 if (tm.gameObject.name.StartsWith("0"))
                 {
                     tm.text = (chapter + 1).ToString("00") + (cleared ? " ✓" : "");
-                    tm.color = sealColor;
+                    tm.color = cleared ? new Color32(255, 224, 138, 255) : Aqua;
                 }
             }
         }
@@ -435,9 +588,7 @@ namespace WaterTurn
                 int x = i % level.Width, y = i / level.Width;
                 if (type == '#' && !HasOpenNeighbor(rows, x, y))
                     continue;
-                Sprite ground = type == '#' ? ForgeTerrain.Wall(rows, x, y) : ForgeTerrain.Floor;
-                Color stone = type == '#' ? new Color32(84, 117, 119, 255) :
-                    type == 'o' ? new Color32(72, 132, 134, 255) : CaveFloor;
+                Sprite ground = ResolveTileSprite(rows, type, x, y, out Color stone);
                 SpriteAt(terrainRoot, $"Tile_{x}_{y}", ground, at, 1.015f, stone, 0);
 
                 switch (type)
@@ -460,10 +611,17 @@ namespace WaterTurn
                         break;
                     case 'X':
                     case 'x':
-                        mechanisms[i] = SpriteAt(mechRoot, "Plate", solid, at, .76f, new Color32(134, 152, 166, 255), 2);
-                        SpriteAt(mechanisms[i].transform, "Inset", solid, Vector2.zero, .72f,
-                            new Color32(24, 38, 48, 255), 2);
-                        Mark(mechRoot, at, "X", Paper, 4);
+                        if (plateUp != null)
+                        {
+                            mechanisms[i] = SpriteAt(mechRoot, "Plate", plateUp, at, .94f, Color.white, 2);
+                        }
+                        else
+                        {
+                            mechanisms[i] = SpriteAt(mechRoot, "Plate", solid, at, .76f, new Color32(134, 152, 166, 255), 2);
+                            SpriteAt(mechanisms[i].transform, "Inset", solid, Vector2.zero, .72f,
+                                new Color32(24, 38, 48, 255), 2);
+                            Mark(mechRoot, at, "X", Paper, 4);
+                        }
                         break;
                     case 'r':
                         mechanisms[i] = SpriteAt(mechRoot, "Reverse", sensor, at, .74f,
@@ -521,6 +679,43 @@ namespace WaterTurn
             return room;
         }
 
+        Sprite ResolveTileSprite(string[] rows, char type, int x, int y, out Color tint)
+        {
+            if (type == '#')
+            {
+                if (wtWalls[0] != null)
+                {
+                    int idx = (x * 3 + y * 5) % wtWalls.Length;
+                    Sprite chosen = wtWalls[idx] != null ? wtWalls[idx] : wtWalls[0];
+                    tint = new Color32(238, 246, 252, 255);
+                    return chosen;
+                }
+                tint = new Color32(84, 117, 119, 255);
+                return ForgeTerrain.Wall(rows, x, y);
+            }
+
+            if (type == 'o')
+            {
+                if (wtFloorSpring != null)
+                {
+                    tint = new Color32(226, 250, 255, 255);
+                    return wtFloorSpring;
+                }
+                tint = new Color32(72, 132, 134, 255);
+                return ForgeTerrain.Floor;
+            }
+
+            if (wtFloor0 != null)
+            {
+                bool alt = ((x + y) & 3) == 0 && wtFloor1 != null;
+                tint = new Color32(188, 208, 224, 255);
+                return alt ? wtFloor1 : wtFloor0;
+            }
+
+            tint = CaveFloor;
+            return ForgeTerrain.Floor;
+        }
+
         static bool HasOpenNeighbor(string[] rows, int x, int y)
         {
             int h = rows.Length, w = rows[0].Length;
@@ -540,36 +735,51 @@ namespace WaterTurn
             var facade = new GameObject($"Palace_{chapter + 1:00}_{Palaces[chapter].ShortName}").transform;
             facade.SetParent(parent, false);
             facade.localPosition = at;
-            facade.localScale = Vector3.one * .58f;
+            facade.localScale = Vector3.one;
             Color stone = PalaceStone[chapter];
-            Color shadow = Color.Lerp(stone, Ink, .68f);
-            Sprite block = ForgeTerrain.WallPreview;
+            Color templeTint = Color.Lerp(Color.white, stone, .22f);
+            Color pillarTint = Color.Lerp(new Color32(220, 234, 246, 255), stone, .25f);
             bool cleared = checkCleared && GameSession.IsChapterCleared(chapter);
-            Color sealColor = cleared ? new Color32(255, 224, 138, 255) : Aqua;
+            bool hasTide = tidePortalFrames != null && tidePortalFrames.Length > 0;
+            Color sealColor = cleared
+                ? new Color32(255, 224, 138, 255)
+                : (hasTide ? Color.Lerp(Color.white, stone, .26f) : Aqua);
+            Color tagColor = cleared ? new Color32(255, 224, 138, 255) : Aqua;
 
-            GateStone(facade, "Recess", solid, new Vector2(0, -.24f), new Vector2(1.38f, 1.62f), Ink, 2);
-            GateStone(facade, "Bridge", ForgeTerrain.Floor, new Vector2(0, -.9f), new Vector2(1.22f, 1.36f), stone, -2);
-            GateStone(facade, "Weathered lintel", block, new Vector2(0, .94f), new Vector2(2.51f, .42f), stone, 4);
-            GateStone(facade, "Stepped cornice", block, new Vector2(0, 1.18f), new Vector2(2.11f, .28f), shadow, 5);
-            GateStone(facade, "Keystone", block, new Vector2(0, 1.22f), new Vector2(.68f, .63f), stone, 6);
-            for (int side = -1; side <= 1; side += 2)
+            Sprite bridgeSprite = wtStairs != null ? wtStairs : (wtFloor0 != null ? wtFloor0 : ForgeTerrain.Floor);
+            GateStone(facade, "Temple stairs", bridgeSprite, new Vector2(0, -.52f), new Vector2(.92f, .52f), pillarTint, 1);
+
+            if (wtArchDoor != null)
             {
-                float x = side * .93f;
-                GateStone(facade, "Stone column", block, new Vector2(x, -.22f), new Vector2(.50f, 1.48f), stone, 4);
-                GateStone(facade, "Column edge", solid, new Vector2(x + side * .12f, -.22f), new Vector2(.08f, 1.34f), shadow, 5);
-                GateStone(facade, "Column foot", block, new Vector2(x, -.96f), new Vector2(.77f, .29f), shadow, 5);
-                GateStone(facade, "Lamp", pearl, new Vector2(side * 1.31f, .31f), new Vector2(.27f, .27f), sealColor, 6);
-                var shoulder = GateStone(facade, "Arch shoulder", block,
-                    new Vector2(side * .72f, .69f), new Vector2(.53f, .66f), stone, 5);
-                shoulder.localRotation = Quaternion.Euler(0, 0, -side * 30f);
-                GateStone(facade, "Moss seam", membrane, new Vector2(side * 1.2f, -.58f),
-                    new Vector2(.27f, .73f), new Color32(112, 139, 90, 196), 5);
+                // Native 16x32 Water Temple arched stone doorway + carved side pillars & lamps
+                GateStone(facade, "Temple arch", wtArchDoor, new Vector2(0, .14f), new Vector2(1.06f, 1.48f), templeTint, 4);
+                Sprite pillarSprite = wtPillar != null ? wtPillar : (wtWalls[0] != null ? wtWalls[0] : ForgeTerrain.WallPreview);
+                Sprite lampSprite = wtLamp != null ? wtLamp : pearl;
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    GateStone(facade, side < 0 ? "Left pillar" : "Right pillar", pillarSprite,
+                        new Vector2(side * .64f, .04f), new Vector2(.34f, 1.04f), pillarTint, 4);
+                    GateStone(facade, side < 0 ? "Left lamp" : "Right lamp", lampSprite,
+                        new Vector2(side * .64f, -.36f), new Vector2(.38f, .38f),
+                        Color.Lerp(Color.white, tagColor, .45f), 6);
+                }
             }
-            var seal = SpriteAt(facade, "Tidal seal", WaterGame.PortalSprite,
-                new Vector2(0, -.16f), .85f, sealColor, 6);
+            else
+            {
+                Color shadow = Color.Lerp(stone, Ink, .68f);
+                Sprite block = wtWalls[0] != null ? wtWalls[0] : ForgeTerrain.WallPreview;
+                GateStone(facade, "Recess", solid, new Vector2(0, -.04f), new Vector2(.84f, .96f), Ink, 2);
+                GateStone(facade, "Weathered lintel", block, new Vector2(0, .54f), new Vector2(1.42f, .26f), stone, 4);
+                for (int side = -1; side <= 1; side += 2)
+                    GateStone(facade, "Stone column", block, new Vector2(side * .54f, -.04f), new Vector2(.30f, .88f), shadow, 4);
+            }
+
+            Sprite sealSprite = hasTide ? tidePortalFrames[(chapter * 2) % tidePortalFrames.Length] : WaterGame.PortalSprite;
+            var seal = SpriteAt(facade, "Tidal seal", sealSprite,
+                new Vector2(0, .02f), hasTide ? PalaceSealSize : .56f, sealColor, 5);
             string tag = (chapter + 1).ToString("00") + (cleared ? " ✓" : "");
-            Mark(facade, new Vector2(0, 1.23f), tag, sealColor, 7);
-            Mark(facade, new Vector2(0, -1.55f), Palaces[chapter].ShortName, stone, 7);
+            Mark(facade, new Vector2(0, .92f), tag, tagColor, 7);
+            Mark(facade, new Vector2(0, -.84f), Palaces[chapter].ShortName, stone, 7);
             return seal;
         }
 
@@ -853,13 +1063,28 @@ namespace WaterTurn
                 foreach (var path in paths)
                     if (path != null) hops = Mathf.Max(hops, path.Count);
             float duration = FlowTime + .24f * hops;
+            bool waterMoved = false;
+            for (int i = 0; i < room.Water.Length && i < start.Water.Length && i < next.Water.Length; i++)
+                if (start.Water[i] != next.Water[i]) { waterMoved = true; break; }
+            hubWaterSliding = waterMoved;
+            if (waterMoved) hubWaterFlowUntil = Time.unscaledTime + duration + .42f;
+            bool[] mergeTriggered = new bool[room.Water.Length];
             int movingBox = -1;
             if (boxTransit.HasValue) movingBox = Array.IndexOf(start.Boxes, boxTransit.Value.From);
             for (float elapsed = 0; elapsed < duration; elapsed += Time.unscaledDeltaTime)
             {
-                float t = Mathf.SmoothStep(0, 1, elapsed / duration);
+                float progress = elapsed / duration;
+                float t = Mathf.SmoothStep(0, 1, progress);
                 for (int i = 0; i < room.Water.Length; i++)
                 {
+                    if (hubWaterMasks != null && i < hubWaterMasks.Length && i < start.Water.Length && i < next.Water.Length)
+                    {
+                        int targetMask = WaterGame.ComputeWaterMask(room.Level, next.Water[i], next.Water);
+                        if (progress < .72f && start.Water[i] != next.Water[i])
+                            hubWaterMasks[i] = WaterGame.ComputeWaterMask(room.Level, start.Water[i], start.Water) | targetMask;
+                        else
+                            hubWaterMasks[i] = targetMask;
+                    }
                     if (start.Water[i] == next.Water[i] && i != next.Rider) continue;
                     var path = paths?[i];
                     Vector2 at = FlowPosition(room, start.Water[i], next.Water[i], path, t, out float size);
@@ -872,6 +1097,8 @@ namespace WaterTurn
                         FaceFish(room, fishAt, .83f * size);
                     }
                 }
+                if (progress >= .72f)
+                    TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
                 for (int i = 0; i < room.Boxes.Length; i++)
                 {
                     int from = start.Boxes[i];
@@ -888,6 +1115,8 @@ namespace WaterTurn
                 }
                 yield return null;
             }
+            TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
+            hubWaterSliding = false;
             room.State = next;
             room.Dead = fatal || Puzzle.OnGate(room.Level, next);
             DrawState(room, next);
@@ -985,9 +1214,20 @@ namespace WaterTurn
 
         void DrawState(Chamber room, Position state)
         {
+            hubActiveTurn = state.Turn;
+            if (hubWaterMasks == null || hubWaterMasks.Length != room.Water.Length)
+            {
+                hubWaterMasks = new int[room.Water.Length];
+                hubWaterIsSpring = new bool[room.Water.Length];
+                hubWaterMergeStarts = new float[room.Water.Length];
+                hubWaterMergeAxes = new int[room.Water.Length];
+                for (int i = 0; i < hubWaterMergeStarts.Length; i++) hubWaterMergeStarts[i] = -1f;
+            }
             for (int i = 0; i < room.Water.Length; i++)
             {
                 bool isSpring = room.Level.Tiles[state.Water[i]] == 'o';
+                hubWaterIsSpring[i] = isSpring;
+                hubWaterMasks[i] = WaterGame.ComputeWaterMask(room.Level, state.Water[i], state.Water);
                 room.Water[i].transform.localPosition = room.Cell(state.Water[i]);
                 room.Water[i].color = isSpring ? new Color32(118, 224, 218, 220) : Paper;
                 Size(room.Water[i], 1.015f);
@@ -1029,7 +1269,16 @@ namespace WaterTurn
                         break;
                     case 'X':
                     case 'x':
-                        token.color = state.HasBox(i) ? Aqua : new Color32(134, 152, 166, 255);
+                        bool pressed = state.HasBox(i);
+                        if (plateUp != null && plateDown != null)
+                        {
+                            token.sprite = pressed ? plateDown : plateUp;
+                            token.color = pressed ? new Color32(186, 255, 242, 255) : Color.white;
+                        }
+                        else
+                        {
+                            token.color = pressed ? Aqua : new Color32(134, 152, 166, 255);
+                        }
                         break;
                     case 'r':
                         token.color = reversed ? Aqua : new Color32(236, 116, 92, 255);
@@ -1064,7 +1313,19 @@ namespace WaterTurn
                 Size(room.Fish, Mathf.Lerp(.83f, .06f, pull));
                 Size(riderWater, Mathf.Lerp(1.015f, .15f, pull));
                 room.Fish.color = new Color(fishColor.r, fishColor.g, fishColor.b, 1 - pull);
-                if (seal != null) seal.sprite = WaterGame.PortalFlashFrame(cinematic);
+                if (seal != null)
+                {
+                    if (tidePortalFrames != null && tidePortalFrames.Length > 0)
+                    {
+                        int frameIdx = Mathf.FloorToInt(t * 24f) % tidePortalFrames.Length;
+                        seal.sprite = tidePortalFrames[frameIdx];
+                        Size(seal, Mathf.Lerp(PalaceSealSize, PalaceSealSize * 1.32f, cinematic));
+                    }
+                    else
+                    {
+                        seal.sprite = WaterGame.PortalFlashFrame(cinematic);
+                    }
+                }
                 yield return null;
             }
             WaterFx.GoToLevel(level);
@@ -1197,6 +1458,7 @@ namespace WaterTurn
         {
             if (view == null || Room == null) return;
             AnimateHallFish(Time.unscaledDeltaTime);
+            AnimateHubWater();
             if (Room.Fish != null && world != null)
                 Room.Fish.transform.localRotation = Quaternion.Euler(0, 0, -world.localEulerAngles.z);
             if (guideRing != null && guideRing.gameObject.activeSelf)
@@ -1216,26 +1478,142 @@ namespace WaterTurn
                 zoom *= Mathf.Lerp(1f, .71f, cinematic);
                 view.orthographicSize = Mathf.Lerp(view.orthographicSize, zoom, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
             }
+            if (tidePortalFrames != null && tidePortalFrames.Length > 0 && passageFocus == null)
+            {
+                int baseFrame = Mathf.FloorToInt(Time.unscaledTime * 10f);
+                for (int i = 0; i < palaceSeals.Length; i++)
+                {
+                    var seal = palaceSeals[i];
+                    if (seal == null) continue;
+                    seal.sprite = tidePortalFrames[(baseFrame + i * 2) % tidePortalFrames.Length];
+                }
+            }
+            if (backdropLayers != null && backdropLayers.Length > 0)
+            {
+                Vector2 camPos = view.transform.position;
+                for (int i = 0; i < backdropLayers.Length; i++)
+                {
+                    var layer = backdropLayers[i];
+                    if (layer == null || layer.sprite == null) continue;
+                    Vector2 size = layer.sprite.bounds.size;
+                    float pad = 1.12f;
+                    float scale = 2f * view.orthographicSize * pad * Mathf.Max(view.aspect / size.x, 1f / size.y);
+                    layer.transform.localScale = new Vector3(scale, scale, 1);
+                    float p = i < backdropParallax.Length ? backdropParallax[i] : 0.04f;
+                    float maxShiftX = (size.x * scale - 2f * view.orthographicSize * view.aspect) * 0.45f;
+                    float maxShiftY = (size.y * scale - 2f * view.orthographicSize) * 0.45f;
+                    float ox = Mathf.Clamp(-camPos.x * p, -Mathf.Max(0f, maxShiftX), Mathf.Max(0f, maxShiftX));
+                    float oy = Mathf.Clamp(-camPos.y * p, -Mathf.Max(0f, maxShiftY), Mathf.Max(0f, maxShiftY));
+                    layer.transform.localPosition = new Vector3(ox, oy, 0);
+                }
+                return;
+            }
             if (backdrop == null) return;
-            Vector2 size = backdrop.sprite.bounds.size;
-            float scale = 2 * view.orthographicSize * Mathf.Max(view.aspect / size.x, 1f / size.y);
-            backdrop.transform.localScale = new Vector3(scale, scale, 1);
+            Vector2 bgSize = backdrop.sprite.bounds.size;
+            float bgScale = 2 * view.orthographicSize * Mathf.Max(view.aspect / bgSize.x, 1f / bgSize.y);
+            backdrop.transform.localScale = new Vector3(bgScale, bgScale, 1);
             backdrop.transform.localPosition = new Vector3(0, 0, 24);
+        }
+
+        void TriggerHubWaterMerges(Level level, Position start, Position next, bool[] triggered)
+        {
+            if (level == null || start == null || next == null || hubWaterMergeStarts == null) return;
+            for (int i = 0; i < Room.Water.Length && i < start.Water.Length && i < next.Water.Length; i++)
+            {
+                if (triggered[i] || start.Water[i] < 0 || next.Water[i] < 0) continue;
+                int sourceMask = WaterGame.ComputeWaterMask(level, start.Water[i], start.Water);
+                int targetMask = WaterGame.ComputeWaterMask(level, next.Water[i], next.Water);
+                int gained = sourceMask & ~targetMask;
+                if (gained == 0) continue;
+                int axis = 0;
+                if ((gained & (4 | 8)) != 0) axis |= 1;
+                if ((gained & (1 | 2)) != 0) axis |= 2;
+                if (axis == 0) continue;
+                triggered[i] = true;
+                hubWaterMergeStarts[i] = Time.unscaledTime;
+                hubWaterMergeAxes[i] = axis;
+            }
+        }
+
+        void AnimateHubWater()
+        {
+            if (Room == null || Room.Water == null || Room.Water.Length == 0) return;
+            int gravitySide = (6 - hubActiveTurn) & 3;
+            int idleTick = Mathf.FloorToInt(Time.unscaledTime * 6f);
+            int flowTick = Mathf.FloorToInt(Time.unscaledTime * 15f);
+            bool flowing = hubWaterSliding || Time.unscaledTime < hubWaterFlowUntil;
+
+            if (waterVariants != null && waterVariants.Length > 0 && hubWaterMasks != null)
+            {
+                int idleFrame = idleTick % waterVariants.Length;
+                int flowFrame = waterFlowVariants != null && waterFlowVariants.Length > 0
+                    ? flowTick % waterFlowVariants.Length : 0;
+                var idleSet = waterVariants[idleFrame];
+                var flowSet = waterFlowVariants != null && waterFlowVariants.Length > 0
+                    ? waterFlowVariants[flowFrame] : null;
+                for (int i = 0; i < Room.Water.Length; i++)
+                {
+                    var renderer = Room.Water[i];
+                    if (renderer == null) continue;
+                    int mask = i < hubWaterMasks.Length ? hubWaterMasks[i] : 0;
+                    bool isSpring = hubWaterIsSpring != null && i < hubWaterIsSpring.Length && hubWaterIsSpring[i];
+                    var set = flowing && !isSpring && flowSet != null ? flowSet : idleSet;
+                    var perMask = set != null && mask >= 0 && mask < set.Length ? set[mask] : null;
+                    var sprite = perMask != null && gravitySide < perMask.Length ? perMask[gravitySide] : null;
+                    if (sprite != null) renderer.sprite = sprite;
+                }
+            }
+
+            if (hubWaterMergeStarts == null) return;
+            const float mergeDuration = .28f;
+            var flashTint = new Color(.78f, .99f, .98f, 1f);
+            float now = Time.unscaledTime;
+            for (int i = 0; i < Room.Water.Length; i++)
+            {
+                var renderer = Room.Water[i];
+                if (renderer == null || !renderer.gameObject.activeSelf) continue;
+                float start = hubWaterMergeStarts[i];
+                if (start < 0f) continue;
+
+                float m = (now - start) / mergeDuration;
+                bool isSpring = hubWaterIsSpring != null && i < hubWaterIsSpring.Length && hubWaterIsSpring[i];
+                Color baseColor = isSpring ? (Color)new Color32(118, 224, 218, 220) : Paper;
+                if (m >= 1f)
+                {
+                    hubWaterMergeStarts[i] = -1f;
+                    Size(renderer, 1.015f);
+                    renderer.color = baseColor;
+                    continue;
+                }
+
+                float pulse = Mathf.Sin(m * Mathf.PI) * (1f - m * .35f);
+                int axis = hubWaterMergeAxes[i];
+                float sx = axis == 1 ? 1f + .16f * pulse : axis == 2 ? 1f - .12f * pulse : 1f + .14f * pulse;
+                float sy = axis == 2 ? 1f + .16f * pulse : axis == 1 ? 1f - .12f * pulse : 1f + .14f * pulse;
+                Vector2 bounds = renderer.sprite != null ? (Vector2)renderer.sprite.bounds.size : Vector2.one;
+                float baseScale = 1.015f / Mathf.Max(bounds.x, bounds.y);
+                renderer.transform.localScale = new Vector3(baseScale * sx, baseScale * sy, 1f);
+                renderer.color = Color.Lerp(baseColor, flashTint, pulse * .55f);
+            }
         }
 
         IEnumerator RotateWorld(Move move)
         {
             float start = -90 * worldTurn;
             float delta = move == Move.Turn ? -90 : 90;
+            int targetTurn = (worldTurn + (move == Move.Turn ? 1 : 3)) & 3;
             Vector3 focus = Room.Fish.transform.position;
             Vector3 pivot = world.InverseTransformPoint(focus);
             rotationFocus = (Vector2)focus;
             for (float elapsed = 0; elapsed < TurnTime; elapsed += Time.unscaledDeltaTime)
             {
-                RotateAround(start + delta * Mathf.SmoothStep(0, 1, elapsed / TurnTime), pivot, focus);
+                float k = elapsed / TurnTime;
+                RotateAround(start + delta * Mathf.SmoothStep(0, 1, k), pivot, focus);
+                if (k >= .5f) hubActiveTurn = targetTurn;
                 yield return null;
             }
             worldTurn = (worldTurn + (move == Move.Turn ? 1 : 3)) % 4;
+            hubActiveTurn = worldTurn;
             RotateAround(-90 * worldTurn, pivot, focus);
             rotationFocus = null;
         }

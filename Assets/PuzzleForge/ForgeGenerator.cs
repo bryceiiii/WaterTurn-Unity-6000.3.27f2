@@ -593,7 +593,7 @@ namespace WaterTurn.Forge
             if (level.HasPortal) return "门是双向的：先让水流进门，从另一头冒出来再往下落。";
             if (level.HasValve) return "单向阀只认一个方向，转房间前先看清箭头，别把水路顶死。";
             if (level.HasInvertedGate) return "逆闸是常开的，压住感应格反而会关门——先把鱼送过去再放水。";
-            if (level.HasMembrane) return "鱼能穿膜、水不能：用薄膜把鱼送到干区，再想办法把水引过去。";
+            if (level.HasMembrane) return "水桥过鱼不过水：先让水桥两端都有水，再让小鱼穿过去换乘。";
             if (level.HasSpring) return "泉眼永远有水，是不动的落脚点，拿它当中转站。";
             if (level.Plates.Length > 0) return "箱子是用来压重压板的，先推箱开门，再走鱼。";
             if (moves == 0) return turns > 0

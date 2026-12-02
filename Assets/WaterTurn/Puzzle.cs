@@ -65,7 +65,7 @@ namespace WaterTurn
         public readonly int Latch;
 
         /// <summary>
-        /// 薄膜 'M'：水进不去（等于墙），鱼却能直接穿过去，所以它永远不是落脚点。
+        /// 水桥 'M'：水进不去（等于墙），鱼却能直接穿过去，所以它永远不是落脚点。
         /// 和栅栏 'G'（水能过、鱼不能）正好互为反面，是第三章的教学骨架。
         /// </summary>
         public readonly bool HasMembrane;
@@ -82,7 +82,7 @@ namespace WaterTurn
         /// </summary>
         public readonly bool HasInvertedGate;
 
-        /// <summary>鱼一次能连穿几格薄膜；上限只是防止环状盘面死循环。</summary>
+        /// <summary>鱼一次能连穿几格水桥；上限只是防止环状盘面死循环。</summary>
         public readonly int MembraneLimit;
 
         /// <summary>
@@ -245,7 +245,7 @@ namespace WaterTurn
             int direction = ((int)move - p.Turn + 4) % 4;
             int step = Step(level, p.Fish, direction);
             if (step < 0) { block = Block.Dry; return null; }
-            // 薄膜：鱼直接穿过去，可以连穿几格——但膜里没有水，所以它只是过路，
+            // 水桥：鱼直接穿过去，可以连穿几格——但水桥内没有水，所以它只是过路，
             // 落点仍必须是水格。
             int membrane = 0;
             while (step >= 0 && level.Tiles[step] == 'M' && membrane++ <= level.MembraneLimit)
@@ -420,14 +420,14 @@ namespace WaterTurn
         /// <summary>
         /// 水能不能占这一格。膜、泉眼、海绵都挡水：膜是筛子（只过鱼），泉眼自己已经在冒水，
         /// 海绵则会把水喝掉——所以它也不是落点（喝水在 <see cref="Fall"/> 里单独判，
-        /// 这里只保证「水不会停在海绵上」）。闸门（石门 D / 逆闸 d）不再挡水，水任何时候都能流过；
-        /// 闸门只决定鱼停在上面时会不会死。
+        /// 这里只保证「水不会停在海绵上」）。石门 D 只管鱼，不挡水；逆闸 d 是水口，关上时挡水。
         /// </summary>
         static bool Free(Level level, int cell, bool gate)
         {
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
             if (tile == '#' || tile == 'M' || tile == 'o' || tile == 'A') return false;
+            if (tile == 'd' && !gate) return false;
             return true;
         }
 

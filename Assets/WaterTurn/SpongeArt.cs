@@ -18,31 +18,65 @@ namespace WaterTurn
     public static class SpongeArt
     {
         const int Size = 24;
+        const int FrameCount = 6;
+        const string ResourcePrefix = "Art/Sponge/sponge_";
 
-        static Sprite dry;
-        static Sprite wet;
+        static Sprite[] frames;
+        static Sprite[] absorbFrames;
+        static Sprite proceduralDry;
+        static Sprite proceduralWet;
         static Texture2D dryTexture;
         static Texture2D wetTexture;
 
         /// <summary>干海绵（关卡开局的样子）。</summary>
-        public static Sprite Dry => dry != null ? dry : dry = Make(false);
+        public static Sprite Dry => EnsureFrames()[0];
+
+        /// <summary>吸水过程动画（4 帧：压扁吸液 → 拉长浸润 → 饱胀 → 回弹）。</summary>
+        public static Sprite[] AbsorbFrames
+        {
+            get
+            {
+                EnsureFrames();
+                return absorbFrames;
+            }
+        }
 
         /// <summary>吸饱水的海绵（喝过一格水之后永久保持）。</summary>
-        public static Sprite Wet => wet != null ? wet : wet = Make(true);
+        public static Sprite Wet => EnsureFrames()[FrameCount - 1];
 
         public static Sprite Sponge => Dry;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetForPlayMode() => ClearCache();
 
+        static Sprite[] EnsureFrames()
+        {
+            if (frames != null) return frames;
+
+            frames = new Sprite[FrameCount];
+            for (int i = 0; i < FrameCount; i++)
+                frames[i] = Resources.Load<Sprite>(ResourcePrefix + (i + 1));
+
+            if (frames[0] == null) frames[0] = proceduralDry != null ? proceduralDry : proceduralDry = Make(false);
+            if (frames[FrameCount - 1] == null)
+                frames[FrameCount - 1] = proceduralWet != null ? proceduralWet : proceduralWet = Make(true);
+            for (int i = 1; i < FrameCount - 1; i++)
+                if (frames[i] == null) frames[i] = i < FrameCount - 2 ? frames[0] : frames[FrameCount - 1];
+
+            absorbFrames = new[] { frames[1], frames[2], frames[3], frames[4] };
+            return frames;
+        }
+
         public static void ClearCache()
         {
-            Release(dry);
-            Release(wet);
+            Release(proceduralDry);
+            Release(proceduralWet);
             Release(dryTexture);
             Release(wetTexture);
-            dry = null;
-            wet = null;
+            frames = null;
+            absorbFrames = null;
+            proceduralDry = null;
+            proceduralWet = null;
             dryTexture = null;
             wetTexture = null;
         }

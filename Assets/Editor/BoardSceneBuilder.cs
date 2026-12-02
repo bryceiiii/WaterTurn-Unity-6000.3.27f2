@@ -10,7 +10,7 @@ namespace WaterTurn.EditorTools
 {
     /// <summary>
     /// 按 <see cref="Campaign"/> 重建一批关卡场景：盘面取自关卡数据，预制体沿用
-    /// Assets/Prefabs 里现成的那套。传送门、重压格、阀门、时效感应格、薄膜、泉眼、
+    /// Assets/Prefabs 里现成的那套。传送门、重压格、阀门、时效感应格、水桥、泉眼、
     /// 逆闸、感应格都是运行时白模，由 <see cref="WaterGame"/> 现场生成，
     /// 所以这里只落地地板、墙、水、鱼、箱子、出口、珍珠和石门。
     /// </summary>
@@ -115,6 +115,8 @@ namespace WaterTurn.EditorTools
                 board.water = waters;
                 board.foam = foams;
 
+                if (index >= 20 && index <= 24) ApplyChapter5Art(index, board);
+
                 var path = "Assets/Scenes/Level_" + (index + 1).ToString("00") + ".unity";
                 EditorSceneManager.SaveScene(scene, path);
                 Debug.Log($"WaterTurn: 重建 {path}  {level.Name}  {level.Width}x{level.Height}  " +
@@ -129,6 +131,88 @@ namespace WaterTurn.EditorTools
             if (System.IO.File.Exists(hub))
                 EditorSceneManager.OpenScene(hub, OpenSceneMode.Single);
             Verify(indices);
+        }
+
+        public static void StyleChapter5(int[] indices)
+        {
+            foreach (int index in indices)
+            {
+                if (index < 20 || index > 24) throw new System.ArgumentOutOfRangeException(nameof(indices));
+                var scene = EditorSceneManager.OpenScene(
+                    "Assets/Scenes/Level_" + (index + 1).ToString("00") + ".unity", OpenSceneMode.Additive);
+                try
+                {
+                    var board = scene.GetRootGameObjects()
+                        .SelectMany(root => root.GetComponentsInChildren<LevelBoard>(true)).Single();
+                    ApplyChapter5Art(index, board);
+                    EditorSceneManager.MarkSceneDirty(scene);
+                    EditorSceneManager.SaveScene(scene);
+                }
+                finally { EditorSceneManager.CloseScene(scene, true); }
+            }
+        }
+
+        static void ApplyChapter5Art(int index, LevelBoard board)
+        {
+            // Reuse the authored chapter's art passes; raw prefabs still contain placeholder sprites.
+            var sprites = NewLevelArtPass.LoadSprites();
+            NewLevelArtPass.Apply(index, board, sprites, out _, out _);
+            var level = Campaign.Levels[index];
+            Sprite Ground(string name) => AssetDatabase.LoadAssetAtPath<Sprite>(
+                "Assets/Resources/Art/Ground/" + name + ".png");
+            Vector2 Point(int p) => new Vector2(
+                (p % level.Width - (level.Width - 1) * .5f) * board.cell,
+                ((level.Height - 1) * .5f - p / level.Width) * board.cell);
+            Image View(string name, int p, Sprite sprite, float size, Color tint)
+            {
+                var child = board.room.Find(name);
+                var image = child != null ? child.GetComponent<Image>() : null;
+                if (image == null)
+                {
+                    var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                    go.transform.SetParent(board.room, false);
+                    image = go.GetComponent<Image>();
+                }
+                var rect = image.rectTransform;
+                rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(.5f, .5f);
+                rect.anchoredPosition = Point(p);
+                rect.sizeDelta = Vector2.one * board.cell * size;
+                image.sprite = sprite;
+                image.color = tint;
+                image.raycastTarget = false;
+                return image;
+            }
+
+            var bridges = new List<Image>();
+            for (int p = 0; p < level.Tiles.Length; p++)
+            {
+                if (level.Tiles[p] != 'M') continue;
+                var bridge = View("Membrane Bridge " + p, p, Ground("membrane_bridge"), 1f, Color.white);
+                bridge.transform.SetSiblingIndex(board.player.GetSiblingIndex());
+                bridges.Add(bridge);
+            }
+            board.membranes = bridges.ToArray();
+
+            var exit = board.room.Find("Exit").GetComponent<Image>();
+            exit.sprite = Ground("exit_marked");
+            PrefabUtility.RecordPrefabInstancePropertyModifications(exit);
+
+            int inverted = level.Tiles.IndexOf('d');
+            var gateSprite = sprites.Values.First(sprite => sprite.name == "T17_17");
+            if (inverted >= 0 && board.gate == null)
+                board.gate = View("Gate", inverted, gateSprite, .69f, Color.white);
+            Chapter03MechanismSkin.Apply(board, index, gateSprite,
+                sprites.Values.First(sprite => sprite.name == "T19_7"), Ground("sensor_gate_frame"),
+                out _, out _, out _);
+            if (inverted >= 0)
+                board.gateFrame.color = new Color32(96, 214, 208, 235);
+            if (level.Latch >= 0)
+                board.timedSensorButton = View("Timed Sensor Button", level.Latch,
+                    Ground("timed_sensor_button"), .85f, new Color32(255, 188, 112, 255));
+            if (level.Sensor >= 0)
+                board.sensor = View("Sensor Button", level.Sensor,
+                    Ground("timed_sensor_button"), .85f, new Color32(120, 239, 234, 255));
+            EditorUtility.SetDirty(board);
         }
 
         public static void Verify(int[] indices)

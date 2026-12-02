@@ -15,11 +15,16 @@ namespace WaterTurn.EditorTools
     {
         const string HubScenePath = "Assets/Scenes/WaterTurnHub.unity";
         const string WhitePngPath = "Assets/Resources/Art/Hub/hub_white.png";
+        const string WaterTempleSlicedDir = "Assets/Resources/Art/Hub/Tiles/Sliced";
+        const string TidePortalIdleDir = "Assets/Resources/Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/frames/idle";
+        const string UnderwaterLayersDir = "Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/Assets/PNG/layers";
+        const string TheDrownedDir = "Assets/Resources/Art/Hub/Background/the_drowned/the_drowned/1x";
 
         [MenuItem("WaterTurn/Hub/烘焙潮汐大厅到场景", false, 24)]
         public static void BakeToScene()
         {
             var whiteSprite = EnsureWhiteSprite();
+            EnsureHubArtImporters();
             var scene = SceneManager.GetActiveScene();
             if (scene.path != HubScenePath && File.Exists(HubScenePath))
                 scene = EditorSceneManager.OpenScene(HubScenePath, OpenSceneMode.Single);
@@ -80,6 +85,41 @@ namespace WaterTurn.EditorTools
             }
 
             return AssetDatabase.LoadAssetAtPath<Sprite>(WhitePngPath);
+        }
+
+        static void EnsureHubArtImporters()
+        {
+            AssetDatabase.Refresh();
+            ConfigureSpriteFolder(WaterTempleSlicedDir, 16f);
+            ConfigureSpriteFolder(TidePortalIdleDir, 32f);
+            ConfigureSpriteFolder(UnderwaterLayersDir, 16f);
+            ConfigureSpriteFolder(TheDrownedDir, 16f);
+        }
+
+        static void ConfigureSpriteFolder(string folder, float ppu)
+        {
+            if (!Directory.Exists(folder)) return;
+            foreach (var file in Directory.GetFiles(folder, "*.png"))
+            {
+                string assetPath = file.Replace('\\', '/');
+                AssetDatabase.ImportAsset(assetPath, ImportAssetOptions.Default);
+                var importer = AssetImporter.GetAtPath(assetPath) as TextureImporter;
+                if (importer == null) continue;
+                if (importer.textureType == TextureImporterType.Sprite &&
+                    importer.spriteImportMode == SpriteImportMode.Single &&
+                    Mathf.Approximately(importer.spritePixelsPerUnit, ppu) &&
+                    importer.filterMode == FilterMode.Point &&
+                    importer.textureCompression == TextureImporterCompression.Uncompressed)
+                    continue;
+
+                importer.textureType = TextureImporterType.Sprite;
+                importer.spriteImportMode = SpriteImportMode.Single;
+                importer.spritePixelsPerUnit = ppu;
+                importer.filterMode = FilterMode.Point;
+                importer.textureCompression = TextureImporterCompression.Uncompressed;
+                importer.mipmapEnabled = false;
+                importer.SaveAndReimport();
+            }
         }
 
         static void EnsureCamera()
