@@ -210,6 +210,7 @@ namespace WaterTurn
         [SerializeField, HideInInspector] Sprite runtimeSolid;
         Sprite solid;
         AudioSource splashSource;
+        InteractionAudio interactionAudio;
         AudioClip[] splashClips;
         int lastSplash = -1;
         Button overviewButton, undoButton;
@@ -299,6 +300,7 @@ namespace WaterTurn
 
             LoadArt(null);
             LoadSplashAudio();
+            interactionAudio = new InteractionAudio(gameObject);
             BuildWorld();
             BuildHud();
             SelectTarget(targetChapter, userInitiated: false);
@@ -1209,7 +1211,7 @@ namespace WaterTurn
             if (Room.Dead) return;
             var room = Room;
             var paths = room.Level.HasPortal ? new List<PortalTransit>[room.State.Water.Length] : null;
-            Position next = Puzzle.Apply(room.Level, room.State, move, out Block block, paths, out var boxTransit);
+            Position next = Puzzle.Apply(room.Level, room.State, move, out Block block, paths, out var boxTransit, out _);
             bool fatal = false;
             if (next == null && block == Block.Grate)
             {
@@ -1274,6 +1276,8 @@ namespace WaterTurn
         IEnumerator SlideChamber(Chamber room, Position start, Position next,
             List<PortalTransit>[] paths, BoxTransit? boxTransit, float duration, bool reversing)
         {
+            interactionAudio.PlayCrateMovement(start, next);
+            var portalCues = InteractionAudio.PortalCueTimes(paths, boxTransit.HasValue);
             bool waterMoved = false;
             for (int i = 0; i < room.Water.Length && i < start.Water.Length && i < next.Water.Length; i++)
                 if (start.Water[i] != next.Water[i]) { waterMoved = true; break; }
@@ -1301,6 +1305,7 @@ namespace WaterTurn
             for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
             {
                 float progress = Mathf.Clamp01(elapsed / duration);
+                interactionAudio.PlayPortalCues(portalCues, progress);
                 float t = Mathf.SmoothStep(0f, 1f, progress);
                 portalFlashes.Clear();
 
@@ -1356,6 +1361,7 @@ namespace WaterTurn
 
             portalFlashes.Clear();
             if (!reversing) TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
+            interactionAudio.PlayPortalCues(portalCues, 1f);
             hubWaterSliding = false;
         }
 
@@ -1376,6 +1382,7 @@ namespace WaterTurn
             yield return SlideChamber(room, start, next, paths, boxTransit,
                 SlideDuration(room.Level, start, next, mostTransits), reversing: false);
 
+            interactionAudio.PlayGateChanges(room.Level, start, next);
             room.State = next;
             room.Dead = fatal || Puzzle.OnGate(room.Level, next);
             DrawState(room, next);
@@ -1416,6 +1423,7 @@ namespace WaterTurn
             CancelUndoHold();
             dying = true;
             busy = true;
+            interactionAudio.PlayDeath();
             status.text = reason;
             if (Room.Fish != null)
             {
@@ -2389,6 +2397,7 @@ namespace WaterTurn
             if (Mathf.Abs(turnDelta) > .01f)
                 yield return RotateWorldDelta(target.Turn, turnDelta, quick ? UndoQuickTurnTime : UndoTurnTime);
 
+            interactionAudio.PlayGateChanges(room.Level, source, target);
             room.State = target;
             room.Dead = false;
             worldTurn = target.Turn;

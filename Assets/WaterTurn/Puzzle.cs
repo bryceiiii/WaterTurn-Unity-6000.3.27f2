@@ -254,7 +254,7 @@ namespace WaterTurn
         public static int[] Xs => X;
         public static int[] Ys => Y;
 
-        public static Position Begin(Level level) => Fall(level, level.Start, out _);
+        public static Position Begin(Level level) => Fall(level, level.Start, out _, out _);
 
         public static bool Won(Level level, Position p) =>
             p.Fish == level.Exit && (level.Pearl < 0 || p.Pearl);
@@ -272,18 +272,20 @@ namespace WaterTurn
             );
 
         public static Position Apply(Level level, Position p, Move move, out Block block) =>
-            Apply(level, p, move, out block, null, out _);
+            Apply(level, p, move, out block, null, out _, out _);
 
         internal static Position Apply(Level level, Position p, Move move, out Block block,
-            List<PortalTransit>[] portalPaths, out BoxTransit? boxTransit)
+            List<PortalTransit>[] portalPaths, out BoxTransit? boxTransit, out int absorbedRider, int[] spongeCells = null)
         {
             block = Block.None;
             boxTransit = null;
+            absorbedRider = -1;
+            if (spongeCells != null) Array.Fill(spongeCells, -1);
             if (move == Move.Turn || move == Move.TurnLeft)
             {
                 int turn = (p.Turn + (move == Move.Turn ? 1 : 3)) % 4;
                 return Fall(level, new Position(p.Water, p.Rider, p.Boxes, turn, p.Gate, p.Pearl, false, p.PlateGate),
-                    out block, portalPaths);
+                    out block, out absorbedRider, portalPaths, spongeCells);
             }
 
             int direction = ((int)move - p.Turn + 4) % 4;
@@ -317,7 +319,7 @@ namespace WaterTurn
             boxes[Array.IndexOf(boxes, step)] = dest;
             Array.Sort(boxes);
             return Fall(level, new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate),
-                out block, portalPaths);
+                out block, out absorbedRider, portalPaths, spongeCells);
         }
 
         static int PushDestination(Level level, Position p, int box, int direction, out BoxTransit? transit)
@@ -561,9 +563,11 @@ namespace WaterTurn
             return true;
         }
 
-        static Position Fall(Level level, Position p, out Block block, List<PortalTransit>[] portalPaths = null)
+        static Position Fall(Level level, Position p, out Block block, out int absorbedRider,
+            List<PortalTransit>[] portalPaths = null, int[] spongeCells = null)
         {
             block = Block.None;
+            absorbedRider = -1;
             int direction = (6 - p.Turn) % 4;
             int width = level.Width;
             // 传送门可能把水送回它刚走过的位置，给每次落定一个硬上限。
@@ -603,6 +607,7 @@ namespace WaterTurn
                     block = Block.None;
                     // Only animate the pass that produced the returned water positions.
                     if (portalPaths != null) Array.Clear(portalPaths, 0, portalPaths.Length);
+                    if (spongeCells != null) Array.Fill(spongeCells, -1);
                     water = (int[])p.Water.Clone();
                     var wet = new HashSet<int>(water);
                     // 每块水在本趟落定中已触发过的入口传送门集合（跨重力收敛轮保留，彻底杜绝死循环）。
@@ -639,14 +644,16 @@ namespace WaterTurn
                                     if (outlet >= 0 && level.Tiles[outlet] == 'A')
                                     {
                                         // 出口正对海绵：水直接被海绵吸干。
+                                        if (spongeCells != null) spongeCells[i] = outlet;
+                                        if (portalPaths != null)
+                                            (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far, outlet));
                                         if (i == p.Rider)
                                         {
                                             block = Block.Sponge;
+                                            absorbedRider = i;
                                             return null;
                                         }
                                         entered.Add(cell);
-                                        if (portalPaths != null)
-                                            (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far, outlet));
                                         eaten = true;
                                         break;
                                     }
@@ -709,9 +716,11 @@ namespace WaterTurn
                                 if (level.Tiles[next] == 'A')
                                 {
                                     // 海绵把整格水喝掉：这格水从此不存在；载着鱼就是鱼也被吸走。
+                                    if (spongeCells != null) spongeCells[i] = next;
                                     if (i == p.Rider)
                                     {
                                         block = Block.Sponge;
+                                        absorbedRider = i;
                                         return null;
                                     }
                                     eaten = true;

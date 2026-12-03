@@ -271,6 +271,7 @@ namespace WaterTurn
         bool leaving;
 
         AudioSource splashSource;
+        InteractionAudio interactionAudio;
         AudioClip[] splashClips;
         int lastSplash = -1;
         const float SplashVolume = .55f;
@@ -305,6 +306,7 @@ namespace WaterTurn
             FishArt.Death();            // preload the 6-frame death animation so dying never hitches
             LoadArt();
             LoadSplashAudio();
+            interactionAudio = new InteractionAudio(gameObject);
             EnsureTurnButtons();
             WireHud();
             Load();
@@ -545,9 +547,7 @@ namespace WaterTurn
         // ------------------------------------------------------------- room audio
 
         /// <summary>
-        /// The two splash takes that ship under Resources/Audio are the only sound
-        /// in a chamber: one plays every time the room turns.  They are loaded up
-        /// front so the first turn of a level does not stutter.
+        /// Preload both room-turn splash takes.
         /// </summary>
         void LoadSplashAudio()
         {
@@ -1401,12 +1401,13 @@ namespace WaterTurn
         ///   3. HUD 的水位当场掉一格，停一拍让玩家看清「那格水没了」，再进死亡演出。
         /// 旧版是「所有海绵一起鼓一下 + 0.26s 后直接炸」，吸水全被死亡炸屏盖掉了。
         /// </summary>
-        IEnumerator SpongeSequence(int spongeCell)
+        IEnumerator SpongeSequence(int rider, int spongeCell, bool throughPortal)
         {
             if (dying || busy) yield break;
             busy = true;
+            if (throughPortal) interactionAudio.PlayPortal();
+            interactionAudio.PlaySponge();
 
-            int rider = position.Rider;
             RectTransform body = rider >= 0 && rider < waters.Length ? waters[rider] : null;
             Image bodyImage = body != null ? body.GetComponent<Image>() : null;
             int spongeIndex = SpongeIndex(spongeCell);
@@ -1476,20 +1477,17 @@ namespace WaterTurn
 
         int SpongeIndex(int cell) => cell < 0 ? -1 : spongeCells.IndexOf(cell);
 
-        SpongeEat[] BuildSpongeEats(Position source, Position result, List<PortalTransit>[] portalPaths)
+        SpongeEat[] BuildSpongeEats(Position source, Position result, int[] absorbedAt)
         {
-            if (current == null || source == null || result == null || !current.HasSponge) return null;
-            int count = Mathf.Min(source.Water.Length, result.Water.Length);
+            if (absorbedAt == null) return null;
+            int count = absorbedAt.Length;
             var eats = new SpongeEat[count];
             var indices = new List<int>();
             for (int i = 0; i < count; i++)
             {
                 eats[i].SpongeCell = -1;
                 eats[i].SpongeIndex = -1;
-                if (source.Water[i] < 0 || result.Water[i] >= 0) continue;
-                var path = portalPaths != null && i < portalPaths.Length ? portalPaths[i] : null;
-                int startCell = path != null && path.Count > 0 ? path[path.Count - 1].Exit : source.Water[i];
-                int spongeCell = SpongeCellFrom(startCell, result.Turn);
+                int spongeCell = absorbedAt[i];
                 int spongeIdx = SpongeIndex(spongeCell);
                 if (spongeCell < 0 || spongeIdx < 0) continue;
                 eats[i].SpongeCell = spongeCell;
@@ -1616,24 +1614,6 @@ namespace WaterTurn
             }
         }
 
-        /// <summary>从一格水沿本回合的重力方向走，找到第一块接住它的海绵。</summary>
-        int SpongeCellFrom(int startCell, int turn)
-        {
-            if (current == null || startCell < 0) return -1;
-            int direction = (6 - turn) % 4;
-            int x = startCell % current.Width, y = startCell / current.Width;
-            for (int guard = 0; guard < current.Width * current.Height; guard++)
-            {
-                x += Puzzle.Xs[direction];
-                y += Puzzle.Ys[direction];
-                if (x < 0 || x >= current.Width || y < 0 || y >= current.Height) return -1;
-                int cell = x + y * current.Width;
-                if (current.Tiles[cell] == 'A') return cell;
-                if (current.Tiles[cell] == '#') return -1;
-            }
-            return -1;
-        }
-
         /// <summary>撤销＝回到吸水之前：湿图、鼓起、水位覆盖全部复原。</summary>
         void ResetSpongeSoak()
         {
@@ -1645,31 +1625,6 @@ namespace WaterTurn
                 if (i < spongeScales.Count)
                     spongeImages[i].rectTransform.localScale = spongeScales[i];
             }
-        }
-
-        /// <summary>
-        /// 这一手会把鱼送到哪块海绵嘴里。`Puzzle.Apply` 只回一个 `Block.Sponge`，
-        /// 不告诉你是哪一块；演出要对着「那一块」吸水，所以这里按落水方向自己走一遍。
-        /// </summary>
-        int SpongeCellAfter(Move move)
-        {
-            if (position == null || current == null) return -1;
-            int turn = move == Move.Turn ? (position.Turn + 1) % 4
-                : move == Move.TurnLeft ? (position.Turn + 3) % 4
-                : position.Turn;
-            int direction = (6 - turn) % 4;
-            int x = position.Fish % current.Width + Puzzle.Xs[direction];
-            int y = position.Fish / current.Width + Puzzle.Ys[direction];
-            for (int guard = 0; guard < current.Width * current.Height; guard++)
-            {
-                if (x < 0 || x >= current.Width || y < 0 || y >= current.Height) return -1;
-                int cell = x + y * current.Width;
-                if (current.Tiles[cell] == 'A') return cell;
-                if (current.Tiles[cell] == '#') return -1;
-                x += Puzzle.Xs[direction];
-                y += Puzzle.Ys[direction];
-            }
-            return -1;
         }
 
         static int AliveWater(Position p)
@@ -1815,6 +1770,7 @@ namespace WaterTurn
             if (dying) yield break;
             dying = true;
             busy = true;
+            interactionAudio.PlayDeath();
             if (hud.status != null) hud.status.text = reason;
             if (fish != null)
             {
@@ -1911,7 +1867,9 @@ namespace WaterTurn
             // 静水大厅：转动没有意义（水一格都不会动），直接忽略，免得把地图转歪。
             if (StillWaterRoom && (move == Move.Turn || move == Move.TurnLeft)) return;
             var portalPaths = current.HasPortal ? new List<PortalTransit>[position.Water.Length] : null;
-            Position result = Puzzle.Apply(current, position, move, out Block block, portalPaths, out var boxTransit);
+            var absorbedAt = current.HasSponge ? new int[position.Water.Length] : null;
+            Position result = Puzzle.Apply(current, position, move, out Block block, portalPaths, out var boxTransit,
+                out int absorbedRider, absorbedAt);
             var boxMotion = boxTransit.HasValue ? new BoxPortalMotion(boxTransit.Value) : null;
             if (result == null)
             {
@@ -1919,7 +1877,8 @@ namespace WaterTurn
                 // 鱼骑的那格水没了，鱼也就没了。
                 if (block == Block.Sponge)
                 {
-                    StartCoroutine(SpongeSequence(SpongeCellAfter(move)));
+                    StartCoroutine(SpongeSequence(absorbedRider, absorbedAt[absorbedRider],
+                        portalPaths?[absorbedRider]?.Count > 0));
                     return;
                 }
                 // Grates are lethal too: the move that would drag the fish into the
@@ -1946,11 +1905,11 @@ namespace WaterTurn
             // Rotating is always allowed, even when the turn would carry the fish
             // into a gate. The gate is what kills; the turn is just how the fish
             // got there — Animate's gate check handles it once the room settles.
-            StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion));
+            StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion, absorbedAt: absorbedAt));
         }
 
         IEnumerator Animate(Move move, Position result, bool fatal = false, List<PortalTransit>[] portalPaths = null,
-            BoxPortalMotion boxMotion = null)
+            BoxPortalMotion boxMotion = null, int[] absorbedAt = null)
         {
             busy = true;
             Position source = position;
@@ -1965,7 +1924,8 @@ namespace WaterTurn
             int mostTransits = CountLongestPortalPath(portalPaths);
             if (mostTransits == 0) portalPaths = null;
             if (boxMotion != null) mostTransits = Mathf.Max(1, mostTransits);
-            var spongeEats = BuildSpongeEats(source, result, portalPaths);
+            interactionAudio.PlayGateChanges(current, source, result);
+            var spongeEats = BuildSpongeEats(source, result, absorbedAt);
             int maxEats = MaxSpongeEatGroup(spongeEats);
             float duration = SlideDuration(mostTransits, maxEats);
             yield return SlideBoard(source, result, angle, duration, portalPaths, boxMotion: boxMotion, spongeEats: spongeEats);
@@ -2058,6 +2018,8 @@ namespace WaterTurn
             List<PortalTransit>[] portalPaths, bool reversing = false, BoxPortalMotion boxMotion = null,
             SpongeEat[] spongeEats = null)
         {
+            interactionAudio.PlayCrateMovement(source, target);
+            var portalCues = InteractionAudio.PortalCueTimes(portalPaths, boxMotion != null);
             bool moved = false;
             for (int i = 0; i < source.Water.Length && i < target.Water.Length; i++)
                 if (source.Water[i] != target.Water[i]) { moved = true; break; }
@@ -2074,6 +2036,7 @@ namespace WaterTurn
             for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
             {
                 float progress = t / duration;
+                interactionAudio.PlayPortalCues(portalCues, progress);
                 Paint(source, target, angle, progress, portalPaths, reversing, boxMotion, spongeEats);
                 if (trackHudWater)
                     TriggerSpongeEats(spongeEats, progress, eatTriggered);
@@ -2086,6 +2049,7 @@ namespace WaterTurn
                 TriggerSpongeEats(spongeEats, 1f, eatTriggered);
                 waterShownOverride = -1;
             }
+            interactionAudio.PlayPortalCues(portalCues, 1f);
             if (!reversing) TriggerWaterMerges(source, target, mergeTriggered);
             waterSliding = false;
         }
@@ -2099,6 +2063,7 @@ namespace WaterTurn
                 float endP = SpongeEatEnd(spongeEats[i]);
                 if (progress < endP) continue;
                 triggered[i] = true;
+                interactionAudio.PlaySponge();
                 TriggerSpongeGulp(spongeEats[i].SpongeIndex);
                 if (waterShownOverride > 0)
                 {
@@ -2712,6 +2677,7 @@ namespace WaterTurn
             bool moved = source.Fish != target.Fish || !SameBoxes(source, target);
             for (int i = 0; i < source.Water.Length && !moved; i++)
                 moved = source.Water[i] != target.Water[i];
+            interactionAudio.PlayGateChanges(current, source, target);
             if (moved || portalPaths != null || boxMotion != null)
             {
                 int mostTransits = CountLongestPortalPath(portalPaths);
