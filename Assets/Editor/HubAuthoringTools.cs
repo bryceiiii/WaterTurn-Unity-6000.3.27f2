@@ -181,7 +181,7 @@ namespace WaterTurn.EditorTools
             if (noG != null && ch1Full != null && noG.Length >= ch1Full.Length)
                 issues.Add("消融失败: 去掉尖刺 G 后第 1 章步数未缩短");
 
-            if (SolveHubAblated(1, rows => ReplaceChar(ReplaceChar(rows, '1', '#'), '2', '#')) != null)
+            if (SolveHubAblated(1, rows => ReplaceChar(rows, 'R', '#')) != null)
                 issues.Add("消融失败: 去掉传送门后第 2 章仍可解");
 
             if (SolveHubAblated(1, rows => ReplaceChar(rows, '^', 'v')) != null)

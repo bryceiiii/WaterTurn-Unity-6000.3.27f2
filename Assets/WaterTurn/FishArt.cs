@@ -115,6 +115,42 @@ namespace WaterTurn
             return death;
         }
 
+        /// <summary>The six-frame joyful bounce set for returning to the Tidal Hall.</summary>
+        static Sprite[] bounce;
+        static bool bounceReady;
+
+        public const int BounceFrameCount = 6;
+        public static readonly float[] BounceSeconds = { .07f, .075f, .075f, .075f, .075f, .075f };
+
+        public static float BounceTotalSeconds
+        {
+            get
+            {
+                float total = 0f;
+                foreach (float seconds in BounceSeconds) total += seconds;
+                return total;
+            }
+        }
+
+        public static Sprite[] Bounce()
+        {
+            if (!bounceReady)
+            {
+                var frames = new Sprite[BounceFrameCount];
+                bool complete = true;
+                for (int i = 0; i < BounceFrameCount; i++)
+                {
+                    frames[i] = Resources.Load<Sprite>("Art/Fish/Bounce/bounce_right_" + i);
+                    if (frames[i] == null) complete = false;
+                }
+                bounce = frames;
+                bounceReady = complete;
+                if (!complete)
+                    Debug.LogWarning("WaterTurn: 小鱼弹跳动画缺失（Art/Fish/Bounce/bounce_right_0..5）。");
+            }
+            return bounce;
+        }
+
         /// <summary>Current animation frame for a running clock, in seconds.</summary>
         public static int FrameAt(float seconds) =>
             Mathf.FloorToInt(seconds / FrameSeconds) % FrameCount;

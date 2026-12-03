@@ -31,7 +31,7 @@ class Level:
         self.name, self.rows = name, rows
         self.w, self.h = len(rows[0]), len(rows)
         assert all(len(r) == self.w for r in rows), f"{name}: 行宽不一致"
-        self.tiles = "".join(rows)
+        self.tiles = "".join(rows).replace("x", "X")
         self.exit = self.tiles.find("E")
         self.sensor = self.tiles.find("S")
         self.latch = self.tiles.find("s")
@@ -40,7 +40,7 @@ class Level:
         self.inverted = "d" in self.tiles
         self.has_membrane = "M" in self.tiles
         self.membrane_limit = self.w * self.h
-        self.plates = [p for p, t in enumerate(self.tiles) if t in "Xx"]
+        self.plates = [p for p, t in enumerate(self.tiles) if t == "X"]
         self.sponges = [p for p, t in enumerate(self.tiles) if t == "A"]
         self.springs = [p for p, t in enumerate(self.tiles) if t == "o"]
         # 传送门按对配对 1<->2, 3<->4
@@ -161,7 +161,7 @@ def fall(lv, st):
             for i in order:
                 if water2[i] < 0:
                     continue
-                if lv.tiles[water2[i]] == "o" or water2[i] in boxes:
+                if lv.tiles[water2[i]] == "o":
                     continue
                 wet.discard(water2[i])
                 cell = water2[i]
@@ -293,8 +293,6 @@ def apply(lv, st, mv):
     if nxt in boxes:
         dest = lv.step(nxt, d)
         if dest < 0 or dest in boxes or lv.tiles[dest] in "#GEMA":
-            return None, "crate"
-        if lv.tiles[dest] == "x" and -1 not in water:
             return None, "crate"
         if lv.tiles[dest] in "Dd" and not gate:
             return None, "crate"

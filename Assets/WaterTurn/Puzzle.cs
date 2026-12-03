@@ -146,7 +146,8 @@ namespace WaterTurn
             Width = rows[0].Length;
             Height = rows.Length;
             if (rows.Any(row => row.Length != Width)) throw new ArgumentException(name);
-            Tiles = string.Concat(rows);
+            // Older boards used lowercase x for a drain-locked plate.
+            Tiles = string.Concat(rows).Replace('x', 'X');
             Exit = Tiles.IndexOf('E');
             Exits = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'E').ToArray();
             HasPlateGate = Tiles.IndexOf('H') >= 0;
@@ -177,7 +178,7 @@ namespace WaterTurn
                 PortalDir[mouths[1]] = PortalDirectionOf(Tiles[mouths[1]]);
             }
 
-            Plates = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'X' || Tiles[p] == 'x').ToArray();
+            Plates = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'X').ToArray();
             Sponges = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'A').ToArray();
 
             var water = new List<int>();
@@ -343,7 +344,6 @@ namespace WaterTurn
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
             if (tile == '#' || tile == 'G' || tile == 'E' || tile == 'M' || tile == 'A') return false;
-            if (tile == 'x' && Array.IndexOf(p.Water, -1) < 0) return false;
             if ((tile == 'D' || tile == 'd') && !p.Gate) return false;
             if (tile == 'H' && !p.PlateGate) return false;
             if (p.HasBox(cell)) return false;
@@ -438,7 +438,7 @@ namespace WaterTurn
                 var wet = new HashSet<int>(water);
                 foreach (int i in order)
                 {
-                    if (water[i] < 0 || level.Tiles[water[i]] == 'o' || p.HasBox(water[i])) continue;
+                    if (water[i] < 0 || level.Tiles[water[i]] == 'o') continue;
                     wet.Remove(water[i]);
                     int next = Step(level, water[i], direction);
                     while (next >= 0 && Free(level, next, gate) && !p.HasBox(next) && !wet.Contains(next))
@@ -620,7 +620,7 @@ namespace WaterTurn
                             // 被海绵吸干的水格不再参与流动，也不占位。
                             if (water[i] < 0) continue;
                             // 泉眼不动：房间怎么转，它都还是那一格水。桥因此是"不会走"的。
-                            if (level.Tiles[water[i]] == 'o' || p.HasBox(water[i])) continue;
+                            if (level.Tiles[water[i]] == 'o') continue;
                             int startCell = water[i];
                             wet.Remove(startCell);
                             int cell = startCell;
@@ -790,7 +790,7 @@ namespace WaterTurn
                 {
                     int cell = water[i];
                     if (cell < 0) continue;   // 已经被海绵吸干的格子
-                    if (p.HasBox(cell)) continue; // 箱底的水由箱子挡住，不能被阀门弹走。
+                    if (p.HasBox(cell)) continue; // 水可随重力离开箱底，但不会被同一格的阀门侧向弹走。
                     if (ArrowOf(level.Tiles[cell]) < 0) continue;
                     if (!ArrowBlocks(level, cell, direction, reversed)) continue;
                     // 优先退回入口侧；入口被别的水堵住时，从两侧挤出去。
