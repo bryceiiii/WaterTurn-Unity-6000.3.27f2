@@ -34,56 +34,76 @@ namespace WaterTurn
         const double UndoHoldDelay = .35;
         const double UndoRepeatInterval = .12;
         static Sprite[] portalFrames;
+        static Sprite[][] directionalPortalFrames;
+        static readonly string[] PortalDirNames = { "up", "right", "down", "left" };
 
-        public static Sprite PortalSprite
+        static void EnsurePortalFrames()
         {
-            get
+            if (directionalPortalFrames != null) return;
+            int total = PortalIdleFrameCount + PortalFlashFrameCount;
+            directionalPortalFrames = new Sprite[4][];
+            for (int d = 0; d < 4; d++)
             {
-                if (portalFrames == null)
+                var frames = new Sprite[total];
+                string prefix = "Art/Portal/portal_" + PortalDirNames[d] + "_";
+                for (int i = 0; i < total; i++)
+                    frames[i] = Resources.Load<Sprite>(prefix + i);
+                directionalPortalFrames[d] = frames;
+            }
+            if (portalFrames == null)
+            {
+                portalFrames = new Sprite[total];
+                foreach (var sprite in Resources.LoadAll<Sprite>(DungeonSkinPreview.AtlasPath))
                 {
-                    portalFrames = new Sprite[PortalIdleFrameCount + PortalFlashFrameCount];
-                    foreach (var sprite in Resources.LoadAll<Sprite>(DungeonSkinPreview.AtlasPath))
+                    switch (sprite.name)
                     {
-                        switch (sprite.name)
-                        {
-                            case "T16_9": portalFrames[0] = sprite; break;
-                            case "T17_9": portalFrames[1] = sprite; break;
-                            case "T18_9": portalFrames[2] = sprite; break;
-                            case "T19_9": portalFrames[3] = sprite; break;
-                            case "T20_9": portalFrames[4] = sprite; break;
-                            case "T21_9": portalFrames[5] = sprite; break;
-                            case "T22_9": portalFrames[6] = sprite; break;
-                            case "T23_9": portalFrames[7] = sprite; break;
-                            case "T24_9": portalFrames[8] = sprite; break;
-                            case "T25_9": portalFrames[9] = sprite; break;
-                        }
+                        case "T16_9": portalFrames[0] = sprite; break;
+                        case "T17_9": portalFrames[1] = sprite; break;
+                        case "T18_9": portalFrames[2] = sprite; break;
+                        case "T19_9": portalFrames[3] = sprite; break;
+                        case "T20_9": portalFrames[4] = sprite; break;
+                        case "T21_9": portalFrames[5] = sprite; break;
+                        case "T22_9": portalFrames[6] = sprite; break;
+                        case "T23_9": portalFrames[7] = sprite; break;
+                        case "T24_9": portalFrames[8] = sprite; break;
+                        case "T25_9": portalFrames[9] = sprite; break;
                     }
                 }
-                return portalFrames[0];
             }
         }
+
+        public static Sprite PortalSpriteOf(int dir)
+        {
+            EnsurePortalFrames();
+            int d = dir >= 0 && dir < 4 ? dir : 2;
+            return directionalPortalFrames[d][0] ?? portalFrames[0];
+        }
+
+        public static Sprite PortalSprite => PortalSpriteOf(2);
 
         internal static void AnimatePortals(List<Image> images)
         {
             if (images.Count == 0) return;
-            var sprite = PortalIdleFrame();
+            var sprite = PortalIdleFrame(2);
             foreach (var image in images)
                 if (image != null && image.sprite != sprite)
                     image.sprite = sprite;
         }
 
-        internal static Sprite PortalIdleFrame()
+        internal static Sprite PortalIdleFrame(int dir = 2)
         {
-            var firstFrame = PortalSprite;
+            EnsurePortalFrames();
+            int d = dir >= 0 && dir < 4 ? dir : 2;
             int frame = (int)(Time.unscaledTimeAsDouble * PortalFramesPerSecond % PortalIdleFrameCount);
-            return portalFrames[frame] ?? firstFrame;
+            return directionalPortalFrames[d][frame] ?? directionalPortalFrames[d][0] ?? portalFrames[frame] ?? portalFrames[0];
         }
 
-        internal static Sprite PortalFlashFrame(float progress)
+        internal static Sprite PortalFlashFrame(float progress, int dir = 2)
         {
-            var idle = PortalIdleFrame();
+            var idle = PortalIdleFrame(dir);
+            int d = dir >= 0 && dir < 4 ? dir : 2;
             int frame = Mathf.Clamp((int)(progress * PortalFlashFrameCount), 0, PortalFlashFrameCount - 1);
-            return portalFrames[PortalIdleFrameCount + frame] ?? idle;
+            return directionalPortalFrames[d][PortalIdleFrameCount + frame] ?? portalFrames[PortalIdleFrameCount + frame] ?? idle;
         }
 
         GameHud hud;
@@ -1091,9 +1111,15 @@ namespace WaterTurn
             if (gate != null) gate.rectTransform.SetParent(valveLayer, false);
             if (gateFrame != null) gateFrame.rectTransform.SetParent(valveLayer, false);
 
+            // 定向传送门移到水层之上（与单向阀/闸门同层），水停在门格上时依然清晰可见，
+            // 且新素材 U 型内部留有透明窗口能看出格子里是否有水。
+            foreach (var portal in portalImages)
+                if (portal.Value != null) portal.Value.rectTransform.SetParent(valveLayer, true);
+
             int membraneIndex = 0;
             for (int p = 0; p < current.Tiles.Length; p++)
             {
+
                 char tile = current.Tiles[p];
                 if (tile == 'X' || tile == 'x')
                 {
@@ -1862,11 +1888,15 @@ namespace WaterTurn
         void PaintPortals()
         {
             if (portalImages.Count == 0) return;
-            var idle = PortalIdleFrame();
+            EnsurePortalFrames();
             foreach (var portal in portalImages)
             {
+                int dir = current != null && portal.Key < current.PortalDir.Length && current.PortalDir[portal.Key] >= 0
+                    ? current.PortalDir[portal.Key]
+                    : 2;
+                var idle = PortalIdleFrame(dir);
                 var sprite = portalFlashes.TryGetValue(portal.Key, out int frame)
-                    ? portalFrames[PortalIdleFrameCount + frame] ?? idle
+                    ? directionalPortalFrames[dir][PortalIdleFrameCount + frame] ?? portalFrames[PortalIdleFrameCount + frame] ?? idle
                     : idle;
                 if (portal.Value.sprite != sprite) portal.Value.sprite = sprite;
             }
@@ -1892,10 +1922,13 @@ namespace WaterTurn
                 if (phase < 3f)
                 {
                     if (showFlash) RecordPortalFlash(transit.Exit, 3f - phase);
-                    scale = Mathf.SmoothStep(0f, 1f, phase - 2f);
-                    return Point(transit.Exit);
+                    float reveal = Mathf.SmoothStep(0f, 1f, phase - 2f);
+                    scale = reveal;
+                    return transit.ExitLand >= 0 && transit.ExitLand != transit.Exit
+                        ? Vector2.Lerp(Point(transit.Exit), Point(transit.ExitLand), reveal)
+                        : Point(transit.Exit);
                 }
-                from = transit.Exit;
+                from = transit.ExitLand >= 0 ? transit.ExitLand : transit.Exit;
                 phase -= 3f;
             }
             return Vector2.Lerp(Point(from), Point(to), Mathf.SmoothStep(0f, 1f, phase));
@@ -2137,7 +2170,7 @@ namespace WaterTurn
                   " / " + position.Water.Length : "";
             hud.readout.text = "步数 " + history.Count + gateState + pearlState + spongeState;
             hud.mechanism.text = Campaign.Chapters[Campaign.Chapter(index)] +
-                (current.HasPortal ? "   ·   蓝色光环为传送门" : "") +
+                (current.HasPortal ? "   ·   传送门须顺箭头进入，堵口右溢、满则穿过" : "") +
                 (current.HasLatch ? "   ·   感应格进水时亮青色" : "") +
                 (current.HasValve ? "   ·   白箭头为单向阀" : "") +
                 (current.HasReverse ? "   ·   红钮被水压住时全场箭头反向" : "") +

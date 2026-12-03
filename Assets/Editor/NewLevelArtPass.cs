@@ -114,7 +114,7 @@ namespace WaterTurn.EditorTools
             foreach (int index in all)
             {
                 var level = Campaign.Levels[index];
-                if (level.Tiles.IndexOfAny(new[] { '1', '2' }) < 0) continue;
+                if (!level.HasPortal) continue;
 
                 string path = "Assets/Scenes/Level_" + (index + 1).ToString("00") + ".unity";
                 if (!File.Exists(path)) continue;
@@ -139,7 +139,7 @@ namespace WaterTurn.EditorTools
                 int w = level.Width, h = level.Height;
                 var cells = new List<int>();
                 for (int p = 0; p < level.Tiles.Length; p++)
-                    if (level.Tiles[p] == '1' || level.Tiles[p] == '2') cells.Add(p);
+                    if (level.Portal[p] >= 0) cells.Add(p);
                 cells.Sort();   // 从左到右、从上到下，和 Position.Portal 的顺序一致
 
                 var images = new List<Image>();

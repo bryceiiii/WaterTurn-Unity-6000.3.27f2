@@ -135,7 +135,17 @@ namespace WaterTurn.Forge
                 case '~': return water != null ? water : (water = Resources.Load<Sprite>("Art/Water/water_0"));
                 case 'P': return fish != null ? fish : (fish = Resources.Load<Sprite>("Art/Fish/swim_right_0"));
                 case '1':
-                case '2': return WaterGame.PortalSprite;
+                case '2':
+                case '3':
+                case '4':
+                case 'V':
+                case '7': return WaterGame.PortalSpriteOf(2);
+                case 'U':
+                case '5': return WaterGame.PortalSpriteOf(0);
+                case 'R':
+                case '6': return WaterGame.PortalSpriteOf(1);
+                case 'L':
+                case '8': return WaterGame.PortalSpriteOf(3);
                 case 'B':
                 case 'b': return ForgeTerrain.Crate;
                 default: return null;

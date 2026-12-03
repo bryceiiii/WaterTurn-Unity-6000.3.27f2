@@ -19,6 +19,7 @@ sealed class PixelArtImport : AssetPostprocessor
         bool water = assetPath.Contains("/Art/Water/");
         // Ground tiles are authored seamless, so they must repeat, not clamp.
         bool ground = assetPath.Contains("/Art/Ground/");
+        bool portal = assetPath.Contains("/Art/Portal/");
 
         // Cave sheets are cropped into sprites at runtime, so keep them as
         // plain readable textures.  The water frames are also upscaled and
@@ -32,7 +33,7 @@ sealed class PixelArtImport : AssetPostprocessor
         importer.isReadable = cave || water;
         importer.npotScale = TextureImporterNPOTScale.None;
         importer.maxTextureSize = 2048;
-        importer.spritePixelsPerUnit = 16f;
+        importer.spritePixelsPerUnit = portal ? 32f : 16f;
         importer.spriteImportMode = SpriteImportMode.Single;
 
         var settings = new TextureImporterSettings();

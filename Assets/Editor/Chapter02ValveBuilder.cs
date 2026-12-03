@@ -24,19 +24,44 @@ namespace WaterTurn.EditorTools
     /// </summary>
     public static class Chapter02ValveBuilder
     {
-        /// <summary>08 / 09 / 10 的 0 基下标。</summary>
-        static readonly int[] Targets = {7, 8, 9};
+        /// <summary>07 / 08 / 09 / 10 的 0 基下标。</summary>
+        static readonly int[] Targets = {6, 7, 8, 9};
 
         /// <summary>PunyDungeon 图集里传送门那一格（和 NewLevelArtPass.BuildPortals 一致）。</summary>
         const long PortalSpriteId = 2886974934954737696L;
         const float PortalScale = .86f;
 
-        [MenuItem("WaterTurn/第二章/重建 08-10 单向阀三关", false, 61)]
+        [MenuItem("WaterTurn/第二章/重建 07-10 定向传送门四关", false, 61)]
         public static void RebuildAll()
         {
             foreach (int index in Targets) Rebuild(index);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
+            VerifyCampaign();
+        }
+
+        [MenuItem("WaterTurn/第二章/校验全部关卡可解性", false, 62)]
+        public static void VerifyCampaign()
+        {
+            int failed = 0;
+            for (int i = 0; i < Campaign.Levels.Length; i++)
+            {
+                var lv = Campaign.Levels[i];
+                string route = Puzzle.Solve(lv);
+                if (route == null)
+                {
+                    Debug.LogError($"WaterTurn Verify FAIL: {(i + 1):00} 「{lv.Name}」无解！");
+                    failed++;
+                }
+                else
+                {
+                    int turns = route.Count(c => c == '4' || c == '5');
+                    int steps = route.Length - turns;
+                    Debug.Log($"WaterTurn Verify OK: {(i + 1):00} 「{lv.Name}」 par={route.Length} ({turns}转/{steps}步)");
+                }
+            }
+            if (failed > 0)
+                throw new System.InvalidOperationException($"WaterTurn Verify: {failed} 关校验失败");
         }
 
         public static void Rebuild(int index)

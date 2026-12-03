@@ -25,6 +25,15 @@ NAMES = {UP: "↑", RIGHT: "→", DOWN: "↓", LEFT: "←", TURN: "R", TURNLEFT:
 X = [0, 1, 0, -1]
 Y = [-1, 0, 1, 0]
 ARROW = {"^": 0, ">": 1, "v": 2, "<": 3}
+PORTAL_DIR = {
+    "U": 0, "R": 1, "V": 2, "L": 3,
+    "5": 0, "6": 1, "7": 2, "8": 3,
+    "1": 2, "2": 2, "3": 2, "4": 2,
+}
+PORTAL_PAIR = {
+    "U": 0, "R": 0, "V": 0, "L": 0, "1": 0, "2": 0,
+    "5": 1, "6": 1, "7": 1, "8": 1, "3": 1, "4": 1,
+}
 
 
 class Level:
@@ -36,17 +45,17 @@ class Level:
         self.exit = self.tiles.find("E")
         self.reverse = self.tiles.find("r")
         self.portals = {}
-        mouths = {}
-        for p, t in enumerate(self.tiles):
-            if t in "1234":
-                mouths.setdefault(t, []).append(p)
-        for pair in ("12", "34"):
-            a, b = mouths.get(pair[0], []), mouths.get(pair[1], [])
-            if not a and not b:
+        self.portal_dirs = {}
+        for pair in (0, 1):
+            mouths = [p for p, t in enumerate(self.tiles) if PORTAL_PAIR.get(t) == pair]
+            if not mouths:
                 continue
-            if len(a) != 1 or len(b) != 1:
-                raise ValueError(f"{name}: 传送门 {pair[0]}/{pair[1]} 必须各一道")
-            self.portals[a[0]], self.portals[b[0]] = b[0], a[0]
+            if len(mouths) != 2:
+                raise ValueError(f"{name}: 传送门 pair {pair} 必须恰好两道，当前 {len(mouths)}")
+            a, b = mouths[0], mouths[1]
+            self.portals[a], self.portals[b] = b, a
+            self.portal_dirs[a] = PORTAL_DIR[self.tiles[a]]
+            self.portal_dirs[b] = PORTAL_DIR[self.tiles[b]]
         water, rider = [], -1
         for p, t in enumerate(self.tiles):
             if t == "P":
@@ -81,73 +90,76 @@ def free(lv, cell):
     return lv.tiles[cell] not in "#"
 
 
-def side_step(lv, frm, d, rev):
-    if frm < 0:
-        return -1
-    nxt = lv.step(frm, d)
-    if not free(lv, nxt) or nxt in lv.portals or not lv.arrow_ok(nxt, d, rev):
-        return -1
-    return nxt
+def can_portal_exit_land(lv, wet, outlet, exit_d, rev):
+    if outlet < 0:
+        return False
+    if not free(lv, outlet) or outlet in wet:
+        return False
+    if not lv.arrow_ok(outlet, exit_d, rev):
+        return False
+    return True
 
 
-def overflow(lv, wet, outlet, d, rev):
-    """门的出口第一格被占：沿"斜坡"往两侧横移，找最近的空格（Unity 同款）。"""
-    cw, ccw = (d + 1) % 4, (d + 3) % 4
-    c, cc = outlet, outlet
-    while c >= 0 or cc >= 0:
-        c = side_step(lv, c, cw, rev)
-        cc = side_step(lv, cc, ccw, rev)
-        if c >= 0 and c not in wet:
-            return c
-        if cc >= 0 and cc not in wet:
-            return cc
+def portal_right_overflow(lv, wet, outlet, gravity_d, rev):
+    """出口格被堵住时，沿屏幕视角右侧 (gravity_d + 3) % 4 扫描最近可用空格；无则返回 -1。"""
+    if outlet < 0 or lv.tiles[outlet] == "#":
+        return -1
+    screen_right = (gravity_d + 3) % 4
+    cell = outlet
+    for _ in range(lv.w + lv.h):
+        nxt = lv.step(cell, screen_right)
+        if nxt < 0 or not free(lv, nxt) or nxt in lv.portals or not lv.arrow_ok(nxt, screen_right, rev):
+            return -1
+        if nxt not in wet:
+            return nxt
+        cell = nxt
     return -1
 
 
 def settle(lv, water, rider, d, rev):
-    """单趟落定（含链式传送 / 环闭合 / 阀门弹回）。"""
+    """单趟落定（定向传送门 + 出口右溢/穿透 + 全局多轮重力收敛 + 阀门弹回），与 Puzzle.cs 严格等价。"""
     water = list(water)
     proj = lambda c: X[d] * (c % lv.w) + Y[d] * (c // lv.w)
-    order = [i for i in sorted(range(len(water)), key=lambda i: -proj(water[i])) if water[i] >= 0]
     wet = {c for c in water if c >= 0}
-    guard = lv.w * lv.h * 8
-    for i in order:
-        cell = water[i]
-        wet.discard(cell)
-        entered = set()
-        # 进环前最后一格地板：环闭合时水退回这里，绝不停在门格上（否则鱼卡在圆环里）。
-        last_dry = cell if cell not in lv.portals else -1
-        hops = 0
-        while hops < guard:
-            hops += 1
-            far = lv.portals.get(cell)
-            if far is not None:
-                if cell in entered:          # 环闭合：退回入口侧地板，不停门格
-                    if last_dry >= 0 and last_dry not in wet:
-                        cell = last_dry
+    guard = lv.w * lv.h * 4
+    entered_by_water = [set() for _ in water]
+    max_rounds = len(water) + 4
+    for _ in range(max_rounds):
+        any_moved = False
+        order = [i for i in sorted(range(len(water)), key=lambda i: -proj(water[i])) if water[i] >= 0]
+        for i in order:
+            start_cell = water[i]
+            wet.discard(start_cell)
+            cell = start_cell
+            entered = entered_by_water[i]
+            hops = 0
+            while hops < guard:
+                hops += 1
+                far = lv.portals.get(cell)
+                if far is not None and lv.portal_dirs[cell] == d and cell not in entered:
+                    exit_d = lv.portal_dirs[far]
+                    outlet = lv.step(far, exit_d)
+                    if can_portal_exit_land(lv, wet, outlet, exit_d, rev):
+                        exit_land = outlet
+                    else:
+                        exit_land = portal_right_overflow(lv, wet, outlet, d, rev)
+                    if exit_land >= 0:
+                        entered.add(cell)
+                        cell = exit_land
+                        continue
+                    # 出口及右侧均无空位：传送失效，直接穿过入口传送门继续下落
+                nxt = lv.step(cell, d)
+                if nxt < 0 or not lv.arrow_ok(nxt, d, rev):
                     break
-                entered.add(cell)
-                out = lv.step(far, d)
-                if not free(lv, out):
+                if not free(lv, nxt) or nxt in wet:
                     break
-                if out in wet:               # 出口被占：沿斜坡往两侧找一格
-                    out = overflow(lv, wet, out, d, rev)
-                    if out < 0:
-                        break
-                cell = out
-                if cell not in lv.portals:
-                    last_dry = cell
-                continue
-            if cell not in lv.portals:
-                last_dry = cell
-            nxt = lv.step(cell, d)
-            if nxt < 0 or not lv.arrow_ok(nxt, d, rev):
-                break
-            if not free(lv, nxt) or nxt in wet:
-                break
-            cell = nxt
-        water[i] = cell
-        wet.add(cell)
+                cell = nxt
+            water[i] = cell
+            wet.add(cell)
+            if cell != start_cell:
+                any_moved = True
+        if not any_moved:
+            break
     # 阀格是通道不是水库：转向前进到阀里的水，在这里弹回入口侧
     for i, cell in enumerate(water):
         if cell < 0 or lv.arrow(cell) < 0 or lv.arrow_ok(cell, d, rev):

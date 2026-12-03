@@ -619,7 +619,18 @@ namespace WaterTurn
                 {
                     case '1':
                     case '2':
-                        mechanisms[i] = SpriteAt(mechRoot, "Portal " + type, WaterGame.PortalSprite, at, .9f, Color.white, 5);
+                    case '3':
+                    case '4':
+                    case 'U':
+                    case 'R':
+                    case 'V':
+                    case 'L':
+                    case '5':
+                    case '6':
+                    case '7':
+                    case '8':
+                        int pDir = level.PortalDir[i] >= 0 ? level.PortalDir[i] : 2;
+                        mechanisms[i] = SpriteAt(mechRoot, "Portal " + type, WaterGame.PortalSpriteOf(pDir), at, .9f, Color.white, 5);
                         room.PortalCells.Add(i);
                         Mark(mechRoot, at + new Vector2(0, .36f), type.ToString(), Aqua, 6);
                         break;
@@ -1605,9 +1616,13 @@ namespace WaterTurn
             {
                 var portal = Room.Mechanisms[cell];
                 if (portal == null) continue;
+                int dir = Room.Level != null && cell < Room.Level.PortalDir.Length && Room.Level.PortalDir[cell] >= 0
+                    ? Room.Level.PortalDir[cell]
+                    : 2;
                 portal.sprite = portalFlashes.TryGetValue(cell, out float flashProgress)
-                    ? WaterGame.PortalFlashFrame(flashProgress)
-                    : WaterGame.PortalIdleFrame();
+                    ? WaterGame.PortalFlashFrame(flashProgress, dir)
+                    : WaterGame.PortalIdleFrame(dir);
+                Size(portal, .9f);
             }
             if (Room.Fish != null && world != null)
                 Room.Fish.transform.localRotation = Quaternion.Euler(0, 0, -world.localEulerAngles.z);

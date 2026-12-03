@@ -9,12 +9,13 @@ namespace WaterTurn
 
     internal readonly struct PortalTransit
     {
-        public readonly int Entrance, Exit;
+        public readonly int Entrance, Exit, ExitLand;
 
-        public PortalTransit(int entrance, int exit)
+        public PortalTransit(int entrance, int exit, int exitLand = -1)
         {
             Entrance = entrance;
             Exit = exit;
+            ExitLand = exitLand;
         }
     }
 
@@ -42,10 +43,43 @@ namespace WaterTurn
 
         /// <summary>
         /// 传送门配对表：每格记录它的姊妹门下标，-1 表示这一格不是门。
-        /// 水（和骑在上面的鱼）进入门格，会从姊妹门下游的第一格冒出来继续落；
-        /// 水永远不会停在门格里。
         /// </summary>
         public readonly int[] Portal;
+
+        /// <summary>
+        /// 定向传送门朝向表（房间坐标系：0=上 1=右 2=下 3=左，-1 表示非门格）。
+        /// 水块顺着入口门朝向进入时触发传送，从姊妹门朝向推出一格后再受重力落到底；
+        /// 出口被堵时优先向右溢出，右侧无空位或方向不符时直接穿过入口门。
+        /// </summary>
+        public readonly int[] PortalDir;
+
+        public static int PortalDirectionOf(char tile)
+        {
+            switch (tile)
+            {
+                case 'U': case '5': return 0;
+                case 'R': case '6': return 1;
+                case 'V': case '7': return 2;
+                case 'L': case '8': return 3;
+                case '1': case '2': case '3': case '4': return 2;
+                default: return -1;
+            }
+        }
+
+        public static int PortalPairOf(char tile)
+        {
+            switch (tile)
+            {
+                case 'U': case 'R': case 'V': case 'L':
+                case '1': case '2':
+                    return 0;
+                case '5': case '6': case '7': case '8':
+                case '3': case '4':
+                    return 1;
+                default:
+                    return -1;
+            }
+        }
 
         /// <summary>重压格：只有箱子能压住它，压住以后闸门永久打开。</summary>
         public readonly int[] Plates;
@@ -126,21 +160,21 @@ namespace WaterTurn
             HasInvertedGate = Tiles.IndexOf('d') >= 0;
             MembraneLimit = Width * Height;
 
-            // 门按「对」配对：1↔2、3↔4。两对是上限，用来拼四道门的环（水在门之间
-            // 被重力无限传送）；只写一对的旧关完全不受影响。
+            // 门按「对」配对：Pair 0（U/R/V/L 或兼容旧 1/2）、Pair 1（5/6/7/8 或兼容旧 3/4）。
             Portal = Enumerable.Repeat(-1, Tiles.Length).ToArray();
+            PortalDir = Enumerable.Repeat(-1, Tiles.Length).ToArray();
             for (int pair = 0; pair < 2; pair++)
             {
-                char first = pair == 0 ? '1' : '3';
-                char second = pair == 0 ? '2' : '4';
                 var mouths = new List<int>();
                 for (int p = 0; p < Tiles.Length; p++)
-                    if (Tiles[p] == first || Tiles[p] == second) mouths.Add(p);
+                    if (PortalPairOf(Tiles[p]) == pair) mouths.Add(p);
                 if (mouths.Count == 0) continue;
                 if (mouths.Count != 2)
-                    throw new ArgumentException(name + ": 传送门必须成对（" + first + " 和 " + second + "）");
+                    throw new ArgumentException(name + ": 传送门必须成对（pair " + pair + "）");
                 Portal[mouths[0]] = mouths[1];
                 Portal[mouths[1]] = mouths[0];
+                PortalDir[mouths[0]] = PortalDirectionOf(Tiles[mouths[0]]);
+                PortalDir[mouths[1]] = PortalDirectionOf(Tiles[mouths[1]]);
             }
 
             Plates = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'X' || Tiles[p] == 'x').ToArray();
@@ -293,12 +327,14 @@ namespace WaterTurn
 
             int exit = level.Portal[entrance];
             if (exit < 0 || p.HasBox(exit)) return entrance;
+            int entranceDir = level.PortalDir[entrance];
+            if (entranceDir >= 0 && entranceDir != direction) return entrance;
 
-            // The box comes out one tile past the paired mouth, in the push direction.
-            // If that tile is blocked, the box stays at the mouth it was pushed onto.
-            int landing = Step(level, exit, direction);
+            // 箱子顺入口门朝向推入，从姊妹门朝向推出一格；若落点被挡则停在入口门格上。
+            int exitDir = level.PortalDir[exit] >= 0 ? level.PortalDir[exit] : direction;
+            int landing = Step(level, exit, exitDir);
             if (!CanPushInto(level, landing, p) || level.Portal[landing] >= 0) return entrance;
-            transit = new BoxTransit(box, landing, new PortalTransit(entrance, exit));
+            transit = new BoxTransit(box, landing, new PortalTransit(entrance, exit, landing));
             return landing;
         }
 
@@ -493,34 +529,36 @@ namespace WaterTurn
             return -1;
         }
 
-        // The outlet's first cell is full. Follow its row across the slope to the
-        // nearest free cell on either side, stopping at barriers and portal mouths.
-        static int PortalOverflow(Level level, Position p, HashSet<int> wet, int outlet,
-            int direction, bool gate, bool carriesFish, bool reversed)
+        /// <summary>
+        /// 传送门出口格被堵住时，沿当前屏幕视角右侧（gravityDir 逆时针 90°）寻找最近的可用空位。
+        /// 遇到墙、边界、箱子、传送门、逆向单向阀或（载鱼时的）尖刺即停止扫描；找不到则返回 -1。
+        /// </summary>
+        static int PortalRightOverflow(Level level, Position p, HashSet<int> wet, int outlet,
+            int gravityDir, bool gate, bool carriesFish, bool reversed)
         {
-            int clockwise = (direction + 1) % 4;
-            int counterclockwise = (direction + 3) % 4;
-            int clockwiseCell = outlet, counterclockwiseCell = outlet;
-            while (clockwiseCell >= 0 || counterclockwiseCell >= 0)
+            if (outlet < 0 || level.Tiles[outlet] == '#') return -1;
+            int screenRight = (gravityDir + 3) % 4;
+            int cell = outlet;
+            for (int steps = 0; steps < level.Width + level.Height; steps++)
             {
-                clockwiseCell = PortalSideStep(level, p, clockwiseCell, clockwise, gate, carriesFish, reversed);
-                counterclockwiseCell = PortalSideStep(level, p, counterclockwiseCell, counterclockwise, gate,
-                    carriesFish, reversed);
-                if (clockwiseCell >= 0 && !wet.Contains(clockwiseCell)) return clockwiseCell;
-                if (counterclockwiseCell >= 0 && !wet.Contains(counterclockwiseCell)) return counterclockwiseCell;
+                int next = Step(level, cell, screenRight);
+                if (next < 0 || !Free(level, next, gate) || p.HasBox(next) || level.Portal[next] >= 0
+                    || ArrowBlocks(level, next, screenRight, reversed) || (carriesFish && level.Tiles[next] == 'G'))
+                    return -1;
+                if (!wet.Contains(next)) return next;
+                cell = next;
             }
             return -1;
         }
 
-        static int PortalSideStep(Level level, Position p, int from, int direction, bool gate, bool carriesFish,
-            bool reversed)
+        static bool CanPortalExitLand(Level level, Position p, HashSet<int> wet, int outlet,
+            int exitDir, bool gate, bool carriesFish, bool reversed)
         {
-            if (from < 0) return -1;
-            int next = Step(level, from, direction);
-            if (!Free(level, next, gate) || p.HasBox(next) || level.Portal[next] >= 0
-                || ArrowBlocks(level, next, direction, reversed) || (carriesFish && level.Tiles[next] == 'G'))
-                return -1;
-            return next;
+            if (outlet < 0) return false;
+            if (!Free(level, outlet, gate) || p.HasBox(outlet) || wet.Contains(outlet)) return false;
+            if (ArrowBlocks(level, outlet, exitDir, reversed)) return false;
+            if (carriesFish && level.Tiles[outlet] == 'G') return false;
+            return true;
         }
 
         static Position Fall(Level level, Position p, out Block block, List<PortalTransit>[] portalPaths = null)
@@ -566,134 +604,155 @@ namespace WaterTurn
                     // Only animate the pass that produced the returned water positions.
                     if (portalPaths != null) Array.Clear(portalPaths, 0, portalPaths.Length);
                     water = (int[])p.Water.Clone();
-                    int[] order = Enumerable.Range(0, water.Length)
-                        .OrderByDescending(i => X[direction] * (water[i] % width) + Y[direction] * (water[i] / width))
-                        .ToArray();
                     var wet = new HashSet<int>(water);
-                    foreach (int i in order)
+                    // 每块水在本趟落定中已触发过的入口传送门集合（跨重力收敛轮保留，彻底杜绝死循环）。
+                    var enteredByWater = new HashSet<int>[water.Length];
+                    int maxRounds = water.Length + 4;
+                    for (int round = 0; round < maxRounds; round++)
                     {
-                        // 被海绵吸干的水格不再参与流动，也不占位。
-                        if (water[i] < 0) continue;
-                        // 泉眼不动：房间怎么转，它都还是那一格水。桥因此是"不会走"的。
-                        if (level.Tiles[water[i]] == 'o' || p.HasBox(water[i])) continue;
-                        wet.Remove(water[i]);
-                        int cell = water[i];
-                        bool eaten = false;
-                        int hops = 0;
-                        // 这一格水这一趟已经进过的门：第二次再进就是闭环，
-                        // 说明重力把它送回原处了。此时退回进环前的最后一格地板，
-                        // 绝不停在门格上——否则载着鱼的水会卡在圆环里下不来。
-                        var entered = new HashSet<int>();
-                        int lastDry = level.Portal[cell] >= 0 ? -1 : cell;
-                        while (hops++ < guard)
+                        bool anyMoved = false;
+                        int[] order = Enumerable.Range(0, water.Length)
+                            .OrderByDescending(i => water[i] < 0 ? int.MinValue
+                                : X[direction] * (water[i] % width) + Y[direction] * (water[i] / width))
+                            .ToArray();
+                        foreach (int i in order)
                         {
-                            int far = level.Portal[cell];
-                            if (far >= 0)
+                            // 被海绵吸干的水格不再参与流动，也不占位。
+                            if (water[i] < 0) continue;
+                            // 泉眼不动：房间怎么转，它都还是那一格水。桥因此是"不会走"的。
+                            if (level.Tiles[water[i]] == 'o' || p.HasBox(water[i])) continue;
+                            int startCell = water[i];
+                            wet.Remove(startCell);
+                            int cell = startCell;
+                            bool eaten = false;
+                            int hops = 0;
+                            var entered = enteredByWater[i] ??= new HashSet<int>();
+                            while (hops++ < guard)
                             {
-                                // 门被箱子塞住（这一头或那一头）就不再送水。
-                                if (p.HasBox(cell) || p.HasBox(far)) break;
-                                // 环闭合：退回入口侧地板。若那格已被别的水占了，
-                                // 只能留在门上兜底（求解器与运行时都能收敛，不会转死）。
-                                if (!entered.Add(cell))
+                                int far = level.Portal[cell];
+                                if (far >= 0 && !p.HasBox(cell) && !p.HasBox(far)
+                                    && level.PortalDir[cell] == direction && !entered.Contains(cell))
                                 {
-                                    if (lastDry >= 0 && !wet.Contains(lastDry)) cell = lastDry;
+                                    int exitDir = level.PortalDir[far] >= 0 ? level.PortalDir[far] : direction;
+                                    int outlet = Step(level, far, exitDir);
+                                    int exitLand = -1;
+                                    if (outlet >= 0 && level.Tiles[outlet] == 'A')
+                                    {
+                                        // 出口正对海绵：水直接被海绵吸干。
+                                        if (i == p.Rider)
+                                        {
+                                            block = Block.Sponge;
+                                            return null;
+                                        }
+                                        entered.Add(cell);
+                                        if (portalPaths != null)
+                                            (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far, outlet));
+                                        eaten = true;
+                                        break;
+                                    }
+                                    if (CanPortalExitLand(level, p, wet, outlet, exitDir, gate, i == p.Rider, reversed))
+                                    {
+                                        exitLand = outlet;
+                                    }
+                                    else
+                                    {
+                                        exitLand = PortalRightOverflow(level, p, wet, outlet, direction, gate,
+                                            i == p.Rider, reversed);
+                                    }
+
+                                    if (exitLand >= 0)
+                                    {
+                                        entered.Add(cell);
+                                        if (portalPaths != null)
+                                            (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far, exitLand));
+                                        if (i == p.Rider && level.Tiles[exitLand] == 'D' && !gate)
+                                        {
+                                            crossed = true;
+                                            if (gateDeathCell < 0)
+                                            {
+                                                gateDeathCell = exitLand;
+                                                gateDeathPortals = portalPaths?[i]?.Count ?? 0;
+                                            }
+                                        }
+                                        if (i == p.Rider && level.Tiles[exitLand] == 'H' && !plateGate)
+                                        {
+                                            plateCrossed = true;
+                                            if (gateDeathCell < 0)
+                                            {
+                                                gateDeathCell = exitLand;
+                                                gateDeathPortals = portalPaths?[i]?.Count ?? 0;
+                                            }
+                                        }
+                                        cell = exitLand;
+                                        continue;
+                                    }
+                                    // 出口与右侧均无空位：传送失效，水直接穿过入口传送门继续受重力下落。
+                                }
+
+                                int next = Step(level, cell, direction);
+                                if (next < 0) break;
+                                if (ArrowBlocks(level, next, direction, reversed)) break;
+
+                                // 定向输送阀：水顺箭头进入阀格，下游有干箱子就把水送到它脚下。
+                                // 干箱 = 箱子压着但当前 wet 里没有水；用落定中的 wet 判定，
+                                // 与求解器 AgentScripts/wt_full.py 的 conduit_target 严格同规则。
+                                if (i != p.Rider && ArrowOf(level.Tiles[next]) >= 0)
+                                {
+                                    int target = ConduitTarget(level, next, direction, p, wet);
+                                    if (target >= 0)
+                                    {
+                                        cell = target;
+                                        break;
+                                    }
+                                }
+
+                                if (level.Tiles[next] == 'A')
+                                {
+                                    // 海绵把整格水喝掉：这格水从此不存在；载着鱼就是鱼也被吸走。
+                                    if (i == p.Rider)
+                                    {
+                                        block = Block.Sponge;
+                                        return null;
+                                    }
+                                    eaten = true;
                                     break;
                                 }
-                                int outlet = Step(level, far, direction);
-                                if (!Free(level, outlet, gate) || p.HasBox(outlet)) break;
-                                if (wet.Contains(outlet))
+
+                                if (!Free(level, next, gate) || wet.Contains(next) || p.HasBox(next)) break;
+                                if (i == p.Rider && level.Tiles[next] == 'G')
                                 {
-                                    outlet = PortalOverflow(level, p, wet, outlet, direction, gate,
-                                        i == p.Rider, reversed);
-                                    if (outlet < 0) break;
+                                    block = Block.Grate;
+                                    return null;
                                 }
-                                if (portalPaths != null)
-                                    (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far));
-                                // 链式传送：出门的落点如果又是一道门，下一轮循环接着进。
-                                if (i == p.Rider && level.Tiles[outlet] == 'D' && !gate)
+                                // 水照样流过关着的门格，鱼却会死：记下鱼骑的水经过了关着的石门，
+                                // 并记录首次被拦截的门格，让表现层把鱼停在门格内、水继续往下流。
+                                // 门开的那一趟流过不算。逆闸 'd' 是水口，不在此列。
+                                if (i == p.Rider && level.Tiles[next] == 'D' && !gate)
                                 {
                                     crossed = true;
                                     if (gateDeathCell < 0)
                                     {
-                                        gateDeathCell = outlet;
+                                        gateDeathCell = next;
                                         gateDeathPortals = portalPaths?[i]?.Count ?? 0;
                                     }
                                 }
-                                if (i == p.Rider && level.Tiles[outlet] == 'H' && !plateGate)
+                                if (i == p.Rider && level.Tiles[next] == 'H' && !plateGate)
                                 {
                                     plateCrossed = true;
                                     if (gateDeathCell < 0)
                                     {
-                                        gateDeathCell = outlet;
+                                        gateDeathCell = next;
                                         gateDeathPortals = portalPaths?[i]?.Count ?? 0;
                                     }
                                 }
-                                cell = outlet;
-                                if (level.Portal[cell] < 0) lastDry = cell;
-                                continue;
+                                cell = next;
                             }
-
-                            if (level.Portal[cell] < 0) lastDry = cell;
-                            int next = Step(level, cell, direction);
-                            if (next < 0) break;
-                            if (ArrowBlocks(level, next, direction, reversed)) break;
-
-                            // 定向输送阀：水顺箭头进入阀格，下游有干箱子就把水送到它脚下。
-                            // 干箱 = 箱子压着但当前 wet 里没有水；用落定中的 wet 判定，
-                            // 与求解器 AgentScripts/wt_full.py 的 conduit_target 严格同规则。
-                            if (i != p.Rider && ArrowOf(level.Tiles[next]) >= 0)
-                            {
-                                int target = ConduitTarget(level, next, direction, p, wet);
-                                if (target >= 0)
-                                {
-                                    cell = target;
-                                    break;
-                                }
-                            }
-
-                            if (level.Tiles[next] == 'A')
-                            {
-                                // 海绵把整格水喝掉：这格水从此不存在；载着鱼就是鱼也被吸走。
-                                if (i == p.Rider)
-                                {
-                                    block = Block.Sponge;
-                                    return null;
-                                }
-                                eaten = true;
-                                break;
-                            }
-
-                            if (!Free(level, next, gate) || wet.Contains(next) || p.HasBox(next)) break;
-                            if (i == p.Rider && level.Tiles[next] == 'G')
-                            {
-                                block = Block.Grate;
-                                return null;
-                            }
-                            // 水照样流过关着的门格，鱼却会死：记下鱼骑的水经过了关着的石门，
-                            // 并记录首次被拦截的门格，让表现层把鱼停在门格内、水继续往下流。
-                            // 门开的那一趟流过不算。逆闸 'd' 是水口，不在此列。
-                            if (i == p.Rider && level.Tiles[next] == 'D' && !gate)
-                            {
-                                crossed = true;
-                                if (gateDeathCell < 0)
-                                {
-                                    gateDeathCell = next;
-                                    gateDeathPortals = portalPaths?[i]?.Count ?? 0;
-                                }
-                            }
-                            if (i == p.Rider && level.Tiles[next] == 'H' && !plateGate)
-                            {
-                                plateCrossed = true;
-                                if (gateDeathCell < 0)
-                                {
-                                    gateDeathCell = next;
-                                    gateDeathPortals = portalPaths?[i]?.Count ?? 0;
-                                }
-                            }
-                            cell = next;
+                            int finalCell = eaten ? -1 : cell;
+                            water[i] = finalCell;
+                            if (finalCell >= 0) wet.Add(finalCell);
+                            if (finalCell != startCell) anyMoved = true;
                         }
-                        water[i] = eaten ? -1 : cell;
-                        if (water[i] >= 0) wet.Add(water[i]);
+                        if (!anyMoved) break;
                     }
 
                     pearl = p.Pearl || water[p.Rider] == level.Pearl;
