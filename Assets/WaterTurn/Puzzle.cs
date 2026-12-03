@@ -181,11 +181,18 @@ namespace WaterTurn
         /// <summary>独立重压石闸 'H' 是否已打开（仅受重压格 X/x 控制，与 S/s 隔离）。</summary>
         public readonly bool PlateGate;
         public readonly bool PlateGateCrossed;
+        /// <summary>被关闭闸门（D/H）拦截死亡时的闸门格下标；-1 表示未在落定途中撞闸门。</summary>
+        public readonly int GateDeathCell;
+        /// <summary>撞上关闭闸门前鱼已经穿过的传送门次数，用于表现层截断鱼的传送路径。</summary>
+        public readonly int GateDeathPortalCount;
 
         public int Fish => Water[Rider];
+        /// <summary>小鱼表现层落点：撞闸门死亡时停在闸门格内，而水继续流走。</summary>
+        public int FishVisual => GateDeathCell >= 0 ? GateDeathCell : Fish;
 
         public Position(int[] water, int rider, int[] boxes, int turn, bool gate, bool pearl,
-            bool gateCrossed = false, bool plateGate = false, bool plateGateCrossed = false)
+            bool gateCrossed = false, bool plateGate = false, bool plateGateCrossed = false,
+            int gateDeathCell = -1, int gateDeathPortalCount = 0)
         {
             Water = water;
             Rider = rider;
@@ -196,6 +203,8 @@ namespace WaterTurn
             GateCrossed = gateCrossed;
             PlateGate = plateGate;
             PlateGateCrossed = plateGateCrossed;
+            GateDeathCell = gateDeathCell;
+            GateDeathPortalCount = gateDeathPortalCount;
         }
 
         public bool HasBox(int cell) => Array.IndexOf(Boxes, cell) >= 0;
@@ -530,6 +539,7 @@ namespace WaterTurn
             int[] still = null;
             bool stillGate = false, stillPearl = false, stillCrossed = false;
             bool stillPlateGate = false, stillPlateCrossed = false;
+            int stillGateDeathCell = -1, stillGateDeathPortals = 0;
 
             for (int settle = 0; settle < 4; settle++)
             {
@@ -539,6 +549,8 @@ namespace WaterTurn
                 bool pearl = p.Pearl;
                 bool crossed = false;
                 bool plateCrossed = false;
+                int gateDeathCell = -1;
+                int gateDeathPortals = 0;
 
                 // 闸门可能在同一次落定里开或关，最多重落三趟：普通感应格只会「开」，
                 // 时效格还会「关」，两者都靠这一个循环收敛。
@@ -548,6 +560,8 @@ namespace WaterTurn
                     // 门被压开而重落，那一趟的水路根本没被采用，不能据此判鱼死。
                     crossed = false;
                     plateCrossed = false;
+                    gateDeathCell = -1;
+                    gateDeathPortals = 0;
                     block = Block.None;
                     // Only animate the pass that produced the returned water positions.
                     if (portalPaths != null) Array.Clear(portalPaths, 0, portalPaths.Length);
@@ -596,6 +610,24 @@ namespace WaterTurn
                                 if (portalPaths != null)
                                     (portalPaths[i] ??= new List<PortalTransit>()).Add(new PortalTransit(cell, far));
                                 // 链式传送：出门的落点如果又是一道门，下一轮循环接着进。
+                                if (i == p.Rider && level.Tiles[outlet] == 'D' && !gate)
+                                {
+                                    crossed = true;
+                                    if (gateDeathCell < 0)
+                                    {
+                                        gateDeathCell = outlet;
+                                        gateDeathPortals = portalPaths?[i]?.Count ?? 0;
+                                    }
+                                }
+                                if (i == p.Rider && level.Tiles[outlet] == 'H' && !plateGate)
+                                {
+                                    plateCrossed = true;
+                                    if (gateDeathCell < 0)
+                                    {
+                                        gateDeathCell = outlet;
+                                        gateDeathPortals = portalPaths?[i]?.Count ?? 0;
+                                    }
+                                }
                                 cell = outlet;
                                 if (level.Portal[cell] < 0) lastDry = cell;
                                 continue;
@@ -637,10 +669,27 @@ namespace WaterTurn
                                 block = Block.Grate;
                                 return null;
                             }
-                            // 水照样流过关着的门格，鱼却会死：记下鱼骑的水经过了关着的石门。
+                            // 水照样流过关着的门格，鱼却会死：记下鱼骑的水经过了关着的石门，
+                            // 并记录首次被拦截的门格，让表现层把鱼停在门格内、水继续往下流。
                             // 门开的那一趟流过不算。逆闸 'd' 是水口，不在此列。
-                            if (i == p.Rider && level.Tiles[next] == 'D' && !gate) crossed = true;
-                            if (i == p.Rider && level.Tiles[next] == 'H' && !plateGate) plateCrossed = true;
+                            if (i == p.Rider && level.Tiles[next] == 'D' && !gate)
+                            {
+                                crossed = true;
+                                if (gateDeathCell < 0)
+                                {
+                                    gateDeathCell = next;
+                                    gateDeathPortals = portalPaths?[i]?.Count ?? 0;
+                                }
+                            }
+                            if (i == p.Rider && level.Tiles[next] == 'H' && !plateGate)
+                            {
+                                plateCrossed = true;
+                                if (gateDeathCell < 0)
+                                {
+                                    gateDeathCell = next;
+                                    gateDeathPortals = portalPaths?[i]?.Count ?? 0;
+                                }
+                            }
                             cell = next;
                         }
                         water[i] = eaten ? -1 : cell;
@@ -710,14 +759,19 @@ namespace WaterTurn
                 stillCrossed = crossed;
                 stillPlateGate = plateGate;
                 stillPlateCrossed = plateCrossed;
+                stillGateDeathCell = gateDeathCell;
+                stillGateDeathPortals = gateDeathPortals;
 
                 bool pressedNow = level.Reverse >= 0 && Array.IndexOf(water, level.Reverse) >= 0;
                 if (pressedNow == reversed) break;
                 reversed = pressedNow;
             }
 
+            bool lethalGateCross = (!stillGate && stillCrossed) || (level.HasPlateGate && !stillPlateGate && stillPlateCrossed);
             return new Position(still, p.Rider, p.Boxes, p.Turn, stillGate, stillPearl, stillCrossed,
-                stillPlateGate, stillPlateCrossed);
+                stillPlateGate, stillPlateCrossed,
+                lethalGateCross ? stillGateDeathCell : -1,
+                lethalGateCross ? stillGateDeathPortals : 0);
         }
 
         public static string Solve(Level level, Position start = null)

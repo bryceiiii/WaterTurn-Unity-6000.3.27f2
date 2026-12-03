@@ -459,6 +459,21 @@ namespace WaterTurn
 
         // -------------------------------------------------------- death blast
 
+        /// <summary>Soft fade to solid black after the fish death animation finishes.</summary>
+        public IEnumerator FadeToBlack(float seconds = .35f)
+        {
+            blackout.enabled = true;
+            var targetColor = new Color32(5, 8, 10, 255);
+            float duration = Mathf.Max(.05f, seconds);
+            for (float t = 0f; t < duration; t += Dt)
+            {
+                float alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
+                blackout.color = new Color(targetColor.r / 255f, targetColor.g / 255f, targetColor.b / 255f, alpha);
+                yield return null;
+            }
+            blackout.color = targetColor;
+        }
+
         /// <summary>Cold flash, shock ring, diamond-grid shatter and pixel debris.</summary>
         public IEnumerator DeathBlast(Vector2 screenPoint)
         {

@@ -13,12 +13,19 @@ namespace WaterTurn
 {
     public sealed class HubGame : MonoBehaviour
     {
-        const float TurnTime = .37f;
-        const float FlowTime = .17f;
+        const float TurnTime = .19f;
+        const float FlowTime = .16f;
+        const float UndoTurnTime = .24f;
+        const float UndoQuickTurnTime = .18f;
+        const double UndoHoldDelay = .35;
+        const double UndoRepeatInterval = .12;
+        const float CameraSmoothTime = .10f;
+        const float OverviewSmoothTime = .18f;
         const float SplashVolume = .55f;
-        const float PalaceSealSize = .86f;
+        const float PalaceSealSize = 1.75f;
         const string WaterTempleSlicedFolder = "Art/Hub/Tiles/Sliced";
-        const string TidePortalIdleFolder = "Art/Hub/Portal/free-pixel-portals-and-runes-v1.1.0/Free_Pixel_Portals_and_Runes/effects/04_tide_portal/64x64/frames/idle";
+        const string TidePortalIdleFolder = "Art/Hub/Portal/SeaweedPortal/idle";
+        const string TidePortalClearedFolder = "Art/Hub/Portal/SeaweedPortal/cleared";
         const string UnderwaterFantasyFolder = "Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/Assets/PNG/layers";
         const string TheDrownedFolder = "Art/Hub/Background/the_drowned/the_drowned/1x";
 
@@ -109,7 +116,8 @@ namespace WaterTurn
         {
             public readonly Level Level;
             public readonly Transform Root;
-            public readonly Stack<Position> History = new Stack<Position>();
+            public readonly Stack<(Position State, List<PortalTransit>[] PortalPaths, BoxTransit? BoxTransit)> History =
+                new Stack<(Position, List<PortalTransit>[], BoxTransit?)>();
             public readonly List<int> PortalCells = new List<int>();
             public readonly SpriteRenderer[] Water, Boxes, Mechanisms;
             public readonly SpriteRenderer[] GateFrames;
@@ -170,6 +178,7 @@ namespace WaterTurn
         readonly Sprite[] wtWalls = new Sprite[3];
         Sprite wtWallDark, wtFloor0, wtFloor1, wtFloorSpring, wtPillar, wtStairs, wtArchDoor, wtLamp;
         Sprite[] tidePortalFrames;
+        Sprite[] tidePortalClearedFrames;
         readonly Sprite[][] fishSwim = new Sprite[4][];
         readonly Sprite[][] fishIdle = new Sprite[4][];
         Sprite[] fishBubbleR, fishBubbleL, fishDozeUp, fishDozeDown;
@@ -187,7 +196,7 @@ namespace WaterTurn
         AudioSource splashSource;
         AudioClip[] splashClips;
         int lastSplash = -1;
-        Button overviewButton;
+        Button overviewButton, undoButton;
         Text title, goal, status, sceneTitle, guideBannerText;
         RectTransform guideBanner;
         SpriteRenderer guideRing;
@@ -197,7 +206,15 @@ namespace WaterTurn
         bool introActive;
         Image upperMatte, lowerMatte;
         CanvasGroup hudGroup;
-        float cinematic, nextUndo, nextSwim;
+        float cinematic;
+        int? undoPointerId;
+        bool undoPointerRepeated;
+        int suppressUndoClickFrame = -1;
+        double pointerUndoAt = double.PositiveInfinity;
+        double keyboardUndoAt = double.PositiveInfinity;
+        double nextUndoRepeatAt;
+        readonly Dictionary<int, float> portalFlashes = new Dictionary<int, float>();
+        Coroutine moveRoutine;
         bool busy, dying, overview;
         Vector2? passageFocus, rotationFocus;
         Vector2 cameraVelocity;
@@ -318,16 +335,8 @@ namespace WaterTurn
             wtStairs = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_stairs");
             wtArchDoor = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_arch_door");
             wtLamp = Resources.Load<Sprite>(WaterTempleSlicedFolder + "/wt_lamp");
-            var portals = Resources.LoadAll<Sprite>(TidePortalIdleFolder);
-            if (portals != null && portals.Length > 0)
-            {
-                Array.Sort(portals, (a, b) => string.CompareOrdinal(a.name, b.name));
-                tidePortalFrames = portals;
-            }
-            else
-            {
-                tidePortalFrames = null;
-            }
+            tidePortalFrames = LoadSortedSprites(TidePortalIdleFolder);
+            tidePortalClearedFrames = LoadSortedSprites(TidePortalClearedFolder);
             for (int i = 0; i < 4; i++)
             {
                 var facing = (FishFacing)i;
@@ -339,6 +348,21 @@ namespace WaterTurn
             fishDozeUp = FishArt.Doze(FishFacing.Up);
             fishDozeDown = FishArt.Doze(FishFacing.Down);
             FishArt.Death();
+        }
+
+        static Sprite[] LoadSortedSprites(string folder)
+        {
+            var sprites = Resources.LoadAll<Sprite>(folder);
+            if (sprites == null || sprites.Length == 0) return null;
+            Array.Sort(sprites, (a, b) => string.CompareOrdinal(a.name, b.name));
+            return sprites;
+        }
+
+        Sprite[] PortalFramesFor(int chapter, bool cleared)
+        {
+            if (cleared && tidePortalClearedFrames != null && tidePortalClearedFrames.Length > 0)
+                return tidePortalClearedFrames;
+            return tidePortalFrames;
         }
 
         void LoadSplashAudio()
@@ -496,15 +520,15 @@ namespace WaterTurn
         {
             if (seal == null) return;
             bool cleared = GameSession.IsChapterCleared(chapter);
-            Color sealColor = cleared
-                ? new Color32(255, 224, 138, 255)
-                : (tidePortalFrames != null && tidePortalFrames.Length > 0
-                    ? Color.Lerp(Color.white, PalaceStone[chapter], .28f)
-                    : Aqua);
+            var frames = PortalFramesFor(chapter, cleared);
+            bool hasFrames = frames != null && frames.Length > 0;
+            Color sealColor = hasFrames
+                ? Color.white
+                : (cleared ? new Color32(255, 224, 138, 255) : Aqua);
             seal.color = sealColor;
-            if (tidePortalFrames != null && tidePortalFrames.Length > 0)
+            if (hasFrames)
             {
-                seal.sprite = tidePortalFrames[(chapter * 2) % tidePortalFrames.Length];
+                seal.sprite = frames[(chapter * 2) % frames.Length];
                 Size(seal, PalaceSealSize);
             }
             var facade = seal.transform.parent;
@@ -740,18 +764,19 @@ namespace WaterTurn
             Color templeTint = Color.Lerp(Color.white, stone, .22f);
             Color pillarTint = Color.Lerp(new Color32(220, 234, 246, 255), stone, .25f);
             bool cleared = checkCleared && GameSession.IsChapterCleared(chapter);
-            bool hasTide = tidePortalFrames != null && tidePortalFrames.Length > 0;
-            Color sealColor = cleared
-                ? new Color32(255, 224, 138, 255)
-                : (hasTide ? Color.Lerp(Color.white, stone, .26f) : Aqua);
+            var frames = PortalFramesFor(chapter, cleared);
+            bool hasTide = frames != null && frames.Length > 0;
+            Color sealColor = hasTide
+                ? Color.white
+                : (cleared ? new Color32(255, 224, 138, 255) : Aqua);
             Color tagColor = cleared ? new Color32(255, 224, 138, 255) : Aqua;
 
             Sprite bridgeSprite = wtStairs != null ? wtStairs : (wtFloor0 != null ? wtFloor0 : ForgeTerrain.Floor);
-            GateStone(facade, "Temple stairs", bridgeSprite, new Vector2(0, -.52f), new Vector2(.92f, .52f), pillarTint, 1);
+            GateStone(facade, "Temple stairs", bridgeSprite, new Vector2(0, -.56f), new Vector2(.92f, .44f), pillarTint, 1);
 
-            if (wtArchDoor != null)
+            if (!hasTide && wtArchDoor != null)
             {
-                // Native 16x32 Water Temple arched stone doorway + carved side pillars & lamps
+                // Fallback: Water Temple arched stone doorway + carved side pillars & lamps
                 GateStone(facade, "Temple arch", wtArchDoor, new Vector2(0, .14f), new Vector2(1.06f, 1.48f), templeTint, 4);
                 Sprite pillarSprite = wtPillar != null ? wtPillar : (wtWalls[0] != null ? wtWalls[0] : ForgeTerrain.WallPreview);
                 Sprite lampSprite = wtLamp != null ? wtLamp : pearl;
@@ -764,7 +789,7 @@ namespace WaterTurn
                         Color.Lerp(Color.white, tagColor, .45f), 6);
                 }
             }
-            else
+            else if (!hasTide)
             {
                 Color shadow = Color.Lerp(stone, Ink, .68f);
                 Sprite block = wtWalls[0] != null ? wtWalls[0] : ForgeTerrain.WallPreview;
@@ -774,9 +799,9 @@ namespace WaterTurn
                     GateStone(facade, "Stone column", block, new Vector2(side * .54f, -.04f), new Vector2(.30f, .88f), shadow, 4);
             }
 
-            Sprite sealSprite = hasTide ? tidePortalFrames[(chapter * 2) % tidePortalFrames.Length] : WaterGame.PortalSprite;
+            Sprite sealSprite = hasTide ? frames[(chapter * 2) % frames.Length] : WaterGame.PortalSprite;
             var seal = SpriteAt(facade, "Tidal seal", sealSprite,
-                new Vector2(0, .02f), hasTide ? PalaceSealSize : .56f, sealColor, 5);
+                new Vector2(0, hasTide ? .06f : .02f), hasTide ? PalaceSealSize : .56f, sealColor, 5);
             string tag = (chapter + 1).ToString("00") + (cleared ? " ✓" : "");
             Mark(facade, new Vector2(0, .92f), tag, tagColor, 7);
             Mark(facade, new Vector2(0, -.84f), Palaces[chapter].ShortName, stone, 7);
@@ -902,7 +927,30 @@ namespace WaterTurn
             ActionButton(hud, "Q 左转", 40, 650, 100, () => Play(Move.TurnLeft));
             ActionButton(hud, "E 右转", 146, 650, 100, () => Play(Move.Turn));
             ActionButton(hud, "H 提示", 252, 650, 93, Hint);
-            ActionButton(hud, "Z 撤回", 351, 650, 93, Undo);
+            undoButton = ActionButton(hud, "Z 撤回", 351, 650, 93, () =>
+            {
+                if (suppressUndoClickFrame != Time.frameCount) Undo();
+            });
+            undoButton.interactable = false;
+            var undoEvents = undoButton.GetComponent<EventTrigger>() ?? undoButton.gameObject.AddComponent<EventTrigger>();
+            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerDown, pointer =>
+            {
+                if (undoPointerId.HasValue || !undoButton.IsInteractable()) return;
+                undoPointerId = pointer.pointerId;
+                undoPointerRepeated = false;
+                pointerUndoAt = Time.unscaledTimeAsDouble + UndoHoldDelay;
+            });
+            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerExit, pointer =>
+            {
+                if (undoPointerId == pointer.pointerId) pointerUndoAt = double.PositiveInfinity;
+            });
+            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerUp, pointer =>
+            {
+                if (undoPointerId != pointer.pointerId) return;
+                if (undoPointerRepeated) suppressUndoClickFrame = Time.frameCount;
+                undoPointerId = null;
+                pointerUndoAt = double.PositiveInfinity;
+            });
             ActionButton(hud, "R 重置", 450, 650, 93, ResetRoom);
             if (GameSession.HiddenUnlocked)
                 ActionButton(hud, "回声暗门", 1098, 650, 148, () => WaterFx.GoToLevel(Campaign.VisibleLevels));
@@ -1038,8 +1086,134 @@ namespace WaterTurn
             else if (move == Move.Left) fishFacing = FishFacing.Left;
             else hasTurnedInHub = true;
 
-            Room.History.Push(room.State);
-            StartCoroutine(AnimateMove(room, move, next, fatal, paths, boxTransit));
+            Room.History.Push((room.State, paths, boxTransit));
+            if (undoButton != null) undoButton.interactable = Room.History.Count > 0;
+            moveRoutine = StartCoroutine(AnimateMove(room, move, next, fatal, paths, boxTransit));
+        }
+
+        static int CountLongestPortalPath(List<PortalTransit>[] portalPaths)
+        {
+            int longest = 0;
+            if (portalPaths != null)
+                foreach (var path in portalPaths)
+                    if (path != null) longest = Mathf.Max(longest, path.Count);
+            return longest;
+        }
+
+        static int MaxSlideCells(Level level, Position start, Position next)
+        {
+            if (level == null || start == null || next == null) return 0;
+            int w = level.Width;
+            int maxDist = Mathf.Abs(start.Fish % w - next.Fish % w) + Mathf.Abs(start.Fish / w - next.Fish / w);
+            for (int i = 0; i < start.Water.Length && i < next.Water.Length; i++)
+            {
+                int a = start.Water[i], b = next.Water[i];
+                if (a < 0 || b < 0 || a == b) continue;
+                int dist = Mathf.Abs(a % w - b % w) + Mathf.Abs(a / w - b / w);
+                if (dist > maxDist) maxDist = dist;
+            }
+            return maxDist;
+        }
+
+        static float SlideDuration(Level level, Position start, Position next, int transits)
+        {
+            int cells = MaxSlideCells(level, start, next);
+            float baseTime = Mathf.Clamp(FlowTime + Mathf.Max(0, cells - 2) * .045f, FlowTime, .60f);
+            return transits == 0 ? baseTime : Mathf.Max(baseTime, Mathf.Min(1.6f, .4f + transits * .4f));
+        }
+
+        void RecordPortalFlash(int cell, float progress)
+        {
+            if (!portalFlashes.TryGetValue(cell, out float previous) || progress > previous)
+                portalFlashes[cell] = progress;
+        }
+
+        IEnumerator SlideChamber(Chamber room, Position start, Position next,
+            List<PortalTransit>[] paths, BoxTransit? boxTransit, float duration, bool reversing)
+        {
+            bool waterMoved = false;
+            for (int i = 0; i < room.Water.Length && i < start.Water.Length && i < next.Water.Length; i++)
+                if (start.Water[i] != next.Water[i]) { waterMoved = true; break; }
+            hubWaterSliding = !reversing && waterMoved;
+            if (hubWaterSliding) hubWaterFlowUntil = Time.unscaledTime + duration + .42f;
+            bool[] mergeTriggered = new bool[room.Water.Length];
+            int movingBox = -1;
+            BoxTransit[] singleBoxPath = null;
+            PortalTransit[] boxPortalPath = null;
+            if (boxTransit.HasValue)
+            {
+                movingBox = Array.IndexOf(start.Boxes, boxTransit.Value.From);
+                singleBoxPath = new[] { boxTransit.Value };
+                boxPortalPath = new[] { boxTransit.Value.Portal };
+            }
+
+            int fishFromCell = start.FishVisual;
+            int fishToCell = next.FishVisual;
+            if (fishToCell != fishFromCell)
+            {
+                Vector2 delta = world.TransformVector(room.Cell(fishToCell) - room.Cell(fishFromCell));
+                fishFacing = FishArt.FacingOf(delta * 100f, fishFacing);
+            }
+
+            for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
+            {
+                float progress = Mathf.Clamp01(elapsed / duration);
+                float t = Mathf.SmoothStep(0f, 1f, progress);
+                portalFlashes.Clear();
+
+                for (int i = 0; i < room.Water.Length; i++)
+                {
+                    if (hubWaterMasks != null && i < hubWaterMasks.Length && i < start.Water.Length && i < next.Water.Length)
+                    {
+                        int targetMask = WaterGame.ComputeWaterMask(room.Level, next.Water[i], next.Water);
+                        if (!reversing && progress < .72f && start.Water[i] != next.Water[i])
+                            hubWaterMasks[i] = WaterGame.ComputeWaterMask(room.Level, start.Water[i], start.Water) | targetMask;
+                        else
+                            hubWaterMasks[i] = targetMask;
+                    }
+                    if (start.Water[i] == next.Water[i]) continue;
+                    var path = paths?[i];
+                    Vector2 at = FlowPosition(room, start.Water[i], next.Water[i], path, progress, out float size, showFlash: true);
+                    room.Water[i].transform.localPosition = at;
+                    Size(room.Water[i], 1.015f * size);
+                }
+
+                var rawFishPath = paths?[reversing ? start.Rider : next.Rider];
+                IReadOnlyList<PortalTransit> fishPath = rawFishPath;
+                if (!reversing && next.GateDeathCell >= 0)
+                {
+                    if (rawFishPath == null || next.GateDeathPortalCount <= 0) fishPath = null;
+                    else if (next.GateDeathPortalCount < rawFishPath.Count)
+                        fishPath = rawFishPath.GetRange(0, next.GateDeathPortalCount);
+                }
+                Vector2 fishAt = FlowPosition(room, fishFromCell, fishToCell, fishPath, progress, out float fishSize, showFlash: false);
+                FaceFish(room, fishAt, .83f * fishSize);
+
+                if (!reversing && progress >= .72f)
+                    TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
+
+                for (int i = 0; i < room.Boxes.Length; i++)
+                {
+                    int from = start.Boxes[i];
+                    int to = next.HasBox(from) ? from : Array.Find(next.Boxes, cell => !start.HasBox(cell));
+                    if (i == movingBox && singleBoxPath != null)
+                    {
+                        var transit = singleBoxPath[0];
+                        room.Boxes[i].transform.localPosition = FlowPosition(room, from, transit.To,
+                            boxPortalPath, progress, out float size, showFlash: true);
+                        Size(room.Boxes[i], .84f * size);
+                    }
+                    else
+                    {
+                        room.Boxes[i].transform.localPosition = Vector2.Lerp(room.Cell(from), room.Cell(to), t);
+                    }
+                }
+                yield return null;
+            }
+
+            portalFlashes.Clear();
+            if (!reversing) TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
+            hubWaterSliding = false;
         }
 
         IEnumerator AnimateMove(Chamber room, Move move, Position next, bool fatal,
@@ -1051,77 +1225,20 @@ namespace WaterTurn
             {
                 PlaySplash();
                 yield return RotateWorld(move);
-                if (next.Fish != start.Fish)
-                {
-                    Vector2 delta = world.TransformVector(room.Cell(next.Fish) - room.Cell(start.Fish));
-                    fishFacing = FishArt.FacingOf(delta * 100f, fishFacing);
-                }
             }
 
-            int hops = boxTransit.HasValue ? 1 : 0;
-            if (paths != null)
-                foreach (var path in paths)
-                    if (path != null) hops = Mathf.Max(hops, path.Count);
-            float duration = FlowTime + .24f * hops;
-            bool waterMoved = false;
-            for (int i = 0; i < room.Water.Length && i < start.Water.Length && i < next.Water.Length; i++)
-                if (start.Water[i] != next.Water[i]) { waterMoved = true; break; }
-            hubWaterSliding = waterMoved;
-            if (waterMoved) hubWaterFlowUntil = Time.unscaledTime + duration + .42f;
-            bool[] mergeTriggered = new bool[room.Water.Length];
-            int movingBox = -1;
-            if (boxTransit.HasValue) movingBox = Array.IndexOf(start.Boxes, boxTransit.Value.From);
-            for (float elapsed = 0; elapsed < duration; elapsed += Time.unscaledDeltaTime)
-            {
-                float progress = elapsed / duration;
-                float t = Mathf.SmoothStep(0, 1, progress);
-                for (int i = 0; i < room.Water.Length; i++)
-                {
-                    if (hubWaterMasks != null && i < hubWaterMasks.Length && i < start.Water.Length && i < next.Water.Length)
-                    {
-                        int targetMask = WaterGame.ComputeWaterMask(room.Level, next.Water[i], next.Water);
-                        if (progress < .72f && start.Water[i] != next.Water[i])
-                            hubWaterMasks[i] = WaterGame.ComputeWaterMask(room.Level, start.Water[i], start.Water) | targetMask;
-                        else
-                            hubWaterMasks[i] = targetMask;
-                    }
-                    if (start.Water[i] == next.Water[i] && i != next.Rider) continue;
-                    var path = paths?[i];
-                    Vector2 at = FlowPosition(room, start.Water[i], next.Water[i], path, t, out float size);
-                    room.Water[i].transform.localPosition = at;
-                    Size(room.Water[i], 1.015f * size);
-                    if (i == next.Rider)
-                    {
-                        Vector2 fishAt = start.Rider == next.Rider || t > .99f ? at :
-                            Vector2.Lerp(room.Cell(start.Fish), at, t);
-                        FaceFish(room, fishAt, .83f * size);
-                    }
-                }
-                if (progress >= .72f)
-                    TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
-                for (int i = 0; i < room.Boxes.Length; i++)
-                {
-                    int from = start.Boxes[i];
-                    int to = next.HasBox(from) ? from : Array.Find(next.Boxes, cell => !start.HasBox(cell));
-                    if (i == movingBox && boxTransit.HasValue)
-                    {
-                        var transit = boxTransit.Value;
-                        room.Boxes[i].transform.localPosition = FlowPosition(room, from, transit.To,
-                            transit.Portal, t, out float size);
-                        Size(room.Boxes[i], .84f * size);
-                    }
-                    else
-                        room.Boxes[i].transform.localPosition = Vector2.Lerp(room.Cell(from), room.Cell(to), t);
-                }
-                yield return null;
-            }
-            TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
-            hubWaterSliding = false;
+            int mostTransits = CountLongestPortalPath(paths);
+            if (mostTransits == 0) paths = null;
+            if (boxTransit.HasValue) mostTransits = Mathf.Max(1, mostTransits);
+            yield return SlideChamber(room, start, next, paths, boxTransit,
+                SlideDuration(room.Level, start, next, mostTransits), reversing: false);
+
             room.State = next;
             room.Dead = fatal || Puzzle.OnGate(room.Level, next);
             DrawState(room, next);
             RefreshOnboarding();
             busy = false;
+            moveRoutine = null;
             if (room.Dead)
             {
                 StartCoroutine(DeathSequence(fatal
@@ -1152,15 +1269,17 @@ namespace WaterTurn
         IEnumerator DeathSequence(string reason)
         {
             if (dying) yield break;
+            CancelUndoHold();
             dying = true;
             busy = true;
             status.text = reason;
-            if (Room.Fish != null) Room.Fish.flipX = fishFacing == FishFacing.Left;
-            StartCoroutine(PlayDeathAnimation());
-            Vector2 screen = view != null && Room.Fish != null
-                ? (Vector2)view.WorldToScreenPoint(Room.Fish.transform.position)
-                : new Vector2(Screen.width * .5f, Screen.height * .5f);
-            yield return WaterFx.Instance.DeathBlast(screen);
+            if (Room.Fish != null)
+            {
+                Room.Fish.color = Paper;
+                Room.Fish.flipX = fishFacing == FishFacing.Left;
+            }
+            yield return PlayDeathAnimation();
+            yield return WaterFx.Instance.FadeToBlack(.35f);
             ResetStateImmediate();
             FocusCamera(CameraTarget());
             yield return WaterFx.Open(.4f);
@@ -1183,33 +1302,33 @@ namespace WaterTurn
             }
         }
 
-        Vector2 FlowPosition(Chamber room, int from, int to, List<PortalTransit> path, float t, out float scale)
+        Vector2 FlowPosition(Chamber room, int from, int to, IReadOnlyList<PortalTransit> path, float progress,
+            out float scale, bool showFlash = false)
         {
-            scale = 1;
-            if (path == null || path.Count == 0) return Vector2.Lerp(room.Cell(from), room.Cell(to), t);
-            float leg = t * (path.Count + 1);
-            int index = Mathf.Min((int)leg, path.Count);
-            float progress = leg - index;
-            int origin = index == 0 ? from : path[index - 1].Exit;
-            int target = index == path.Count ? to : path[index].Entrance;
-            if (index > 0 && progress < .55f)
-                room.Mechanisms[origin].sprite = WaterGame.PortalFlashFrame(.5f + progress * .9f);
-            if (index < path.Count && progress > .55f)
-                room.Mechanisms[target].sprite = WaterGame.PortalFlashFrame((progress - .55f) * 1.1f);
-            if (index > 0) scale = Mathf.Min(scale, .06f + progress * 3);
-            if (index < path.Count) scale = Mathf.Min(scale, .06f + (1 - progress) * 3);
-            return Vector2.Lerp(room.Cell(origin), room.Cell(target), progress);
-        }
-
-        Vector2 FlowPosition(Chamber room, int from, int to, PortalTransit transit, float t, out float scale)
-        {
-            bool entering = t < .5f;
-            float progress = entering ? t * 2 : (t - .5f) * 2;
-            if ((entering && progress > .55f) || (!entering && progress < .55f))
-                room.Mechanisms[entering ? transit.Entrance : transit.Exit].sprite = WaterGame.PortalFlashFrame(t);
-            scale = Mathf.Clamp(.06f + (entering ? 1 - progress : progress) * 3, .06f, 1);
-            return Vector2.Lerp(room.Cell(entering ? from : transit.Exit),
-                room.Cell(entering ? transit.Entrance : to), progress);
+            scale = 1f;
+            if (path == null || path.Count == 0)
+                return Vector2.Lerp(room.Cell(from), room.Cell(to), Mathf.SmoothStep(0f, 1f, progress));
+            float phase = progress * (path.Count * 3 + 1);
+            foreach (var transit in path)
+            {
+                if (phase < 1f)
+                    return Vector2.Lerp(room.Cell(from), room.Cell(transit.Entrance), Mathf.SmoothStep(0f, 1f, phase));
+                if (phase < 2f)
+                {
+                    if (showFlash) RecordPortalFlash(transit.Entrance, phase - 1f);
+                    scale = 1f - Mathf.SmoothStep(0f, 1f, phase - 1f);
+                    return room.Cell(transit.Entrance);
+                }
+                if (phase < 3f)
+                {
+                    if (showFlash) RecordPortalFlash(transit.Exit, 3f - phase);
+                    scale = Mathf.SmoothStep(0f, 1f, phase - 2f);
+                    return room.Cell(transit.Exit);
+                }
+                from = transit.Exit;
+                phase -= 3f;
+            }
+            return Vector2.Lerp(room.Cell(from), room.Cell(to), Mathf.SmoothStep(0f, 1f, phase));
         }
 
         void DrawState(Chamber room, Position state)
@@ -1237,8 +1356,8 @@ namespace WaterTurn
                 room.Boxes[i].transform.localPosition = room.Cell(state.Boxes[i]);
                 Size(room.Boxes[i], .84f);
             }
-            room.Fish.color = room.Dead ? Warning : Paper;
-            FaceFish(room, room.Cell(state.Fish), .83f);
+            room.Fish.color = Paper;
+            FaceFish(room, room.Cell(state.FishVisual), .83f);
 
             bool reversed = Puzzle.Reversed(room.Level, state);
             foreach (var (arrow, baseDir) in room.ValveArrows)
@@ -1290,6 +1409,7 @@ namespace WaterTurn
         IEnumerator EnterLevelScene(int level, int chapter)
         {
             if (busy || WaterFx.Busy) yield break;
+            CancelUndoHold();
             busy = true;
             overview = false;
             hudGroup.interactable = false;
@@ -1315,11 +1435,12 @@ namespace WaterTurn
                 room.Fish.color = new Color(fishColor.r, fishColor.g, fishColor.b, 1 - pull);
                 if (seal != null)
                 {
-                    if (tidePortalFrames != null && tidePortalFrames.Length > 0)
+                    var frames = PortalFramesFor(chapter, GameSession.IsChapterCleared(chapter));
+                    if (frames != null && frames.Length > 0)
                     {
-                        int frameIdx = Mathf.FloorToInt(t * 24f) % tidePortalFrames.Length;
-                        seal.sprite = tidePortalFrames[frameIdx];
-                        Size(seal, Mathf.Lerp(PalaceSealSize, PalaceSealSize * 1.32f, cinematic));
+                        int frameIdx = Mathf.FloorToInt(t * 16f) % frames.Length;
+                        seal.sprite = frames[frameIdx];
+                        Size(seal, Mathf.Lerp(PalaceSealSize, PalaceSealSize * 1.24f, cinematic));
                     }
                     else
                     {
@@ -1411,54 +1532,83 @@ namespace WaterTurn
                 : spec.Guide;
         }
 
+        static void AddUndoPointerEvent(EventTrigger trigger, EventTriggerType type, Action<PointerEventData> handle)
+        {
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(data =>
+            {
+                if (data is PointerEventData pointer &&
+                    (type == EventTriggerType.PointerExit || pointer.button == PointerEventData.InputButton.Left))
+                    handle(pointer);
+            });
+            trigger.triggers.Add(entry);
+        }
+
+        bool CanUndo => Room != null && !busy && !dying && !overview && !introActive && !WaterFx.Busy && Room.History.Count > 0;
+
         void Update()
         {
-            if (Room == null || busy || dying || WaterFx.Busy) return;
-            foreach (int cell in Room.PortalCells) Room.Mechanisms[cell].sprite = WaterGame.PortalIdleFrame();
-            if (introActive) return;
+            if (Room == null || dying || introActive || WaterFx.Busy) return;
             var keys = Keyboard.current;
             if (keys == null) return;
-            if (keys.tabKey.wasPressedThisFrame) ToggleOverview();
-            else if (keys.hKey.wasPressedThisFrame) Hint();
-            else if (keys.rKey.wasPressedThisFrame) ResetRoom();
-            else if (keys.zKey.wasPressedThisFrame || (keys.zKey.isPressed && Time.unscaledTime >= nextUndo))
-            {
-                Undo();
-                nextUndo = Time.unscaledTime + (keys.zKey.wasPressedThisFrame ? .35f : .12f);
-            }
+            if (keys.tabKey.wasPressedThisFrame && !busy) { ToggleOverview(); return; }
+            if (keys.rKey.wasPressedThisFrame && !overview) { ResetRoom(); return; }
+            UpdateUndoHold(keys);
+            if (keys.zKey.isPressed || keys.zKey.wasPressedThisFrame) return;
+            if (busy || overview) return;
+            if (keys.hKey.wasPressedThisFrame) Hint();
             else if (keys.qKey.wasPressedThisFrame) Play(Move.TurnLeft);
             else if (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame) Play(Move.Turn);
-            else if (!overview) ReadSwimInput(keys);
+            else if (keys.upArrowKey.wasPressedThisFrame || keys.wKey.wasPressedThisFrame) Play(Move.Up);
+            else if (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame) Play(Move.Right);
+            else if (keys.downArrowKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame) Play(Move.Down);
+            else if (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame) Play(Move.Left);
         }
 
-        void ReadSwimInput(Keyboard keys)
+        void UpdateUndoHold(Keyboard keys)
         {
-            Move? move = SwimDirection(keys, true);
-            if (!move.HasValue && Time.unscaledTime >= nextSwim)
-                move = SwimDirection(keys, false);
-            if (!move.HasValue) return;
+            double now = Time.unscaledTimeAsDouble;
+            if (keys.zKey.wasPressedThisFrame)
+            {
+                keyboardUndoAt = now + UndoHoldDelay;
+                Undo();
+            }
+            if (!keys.zKey.isPressed) keyboardUndoAt = double.PositiveInfinity;
 
-            nextSwim = Time.unscaledTime + .12f;
-            Play(move.Value);
+            bool pointerHeld = now >= pointerUndoAt;
+            if ((!pointerHeld && now < keyboardUndoAt) || now < nextUndoRepeatAt || !CanUndo) return;
+            if (pointerHeld) undoPointerRepeated = true;
+            nextUndoRepeatAt = now + UndoRepeatInterval;
+            moveRoutine = StartCoroutine(AnimateUndo(quick: true));
         }
 
-        static Move? SwimDirection(Keyboard keys, bool pressedThisFrame)
+        void CancelUndoHold()
         {
-            bool Active(UnityEngine.InputSystem.Controls.KeyControl key) =>
-                pressedThisFrame ? key.wasPressedThisFrame : key.isPressed;
-
-            if (Active(keys.wKey) || Active(keys.upArrowKey)) return Move.Up;
-            if (Active(keys.dKey) || Active(keys.rightArrowKey)) return Move.Right;
-            if (Active(keys.sKey) || Active(keys.downArrowKey)) return Move.Down;
-            if (Active(keys.aKey) || Active(keys.leftArrowKey)) return Move.Left;
-            return null;
+            undoPointerId = null;
+            pointerUndoAt = keyboardUndoAt = double.PositiveInfinity;
+            nextUndoRepeatAt = 0;
         }
+
+        void OnApplicationFocus(bool hasFocus)
+        {
+            if (!hasFocus) CancelUndoHold();
+        }
+
+        void OnDisable() => CancelUndoHold();
 
         void LateUpdate()
         {
             if (view == null || Room == null) return;
             AnimateHallFish(Time.unscaledDeltaTime);
             AnimateHubWater();
+            foreach (int cell in Room.PortalCells)
+            {
+                var portal = Room.Mechanisms[cell];
+                if (portal == null) continue;
+                portal.sprite = portalFlashes.TryGetValue(cell, out float flashProgress)
+                    ? WaterGame.PortalFlashFrame(flashProgress)
+                    : WaterGame.PortalIdleFrame();
+            }
             if (Room.Fish != null && world != null)
                 Room.Fish.transform.localRotation = Quaternion.Euler(0, 0, -world.localEulerAngles.z);
             if (guideRing != null && guideRing.gameObject.activeSelf)
@@ -1472,20 +1622,23 @@ namespace WaterTurn
             if (!introActive)
             {
                 Vector2 target = overview ? (Vector2)world.position : CameraTarget();
+                float smooth = overview ? OverviewSmoothTime : CameraSmoothTime;
                 FocusCamera(Vector2.SmoothDamp(view.transform.position, target, ref cameraVelocity,
-                    .28f, Mathf.Infinity, Time.unscaledDeltaTime));
+                    smooth, Mathf.Infinity, Time.unscaledDeltaTime));
                 float zoom = overview ? Mathf.Max(10.5f, 13.5f / view.aspect) : Mathf.Max(6.5f, 9.2f / view.aspect);
                 zoom *= Mathf.Lerp(1f, .71f, cinematic);
                 view.orthographicSize = Mathf.Lerp(view.orthographicSize, zoom, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
             }
             if (tidePortalFrames != null && tidePortalFrames.Length > 0 && passageFocus == null)
             {
-                int baseFrame = Mathf.FloorToInt(Time.unscaledTime * 10f);
+                int baseFrame = Mathf.FloorToInt(Time.unscaledTime * 7f);
                 for (int i = 0; i < palaceSeals.Length; i++)
                 {
                     var seal = palaceSeals[i];
                     if (seal == null) continue;
-                    seal.sprite = tidePortalFrames[(baseFrame + i * 2) % tidePortalFrames.Length];
+                    var frames = PortalFramesFor(i, GameSession.IsChapterCleared(i));
+                    if (frames == null || frames.Length == 0) continue;
+                    seal.sprite = frames[(baseFrame + i * 2) % frames.Length];
                 }
             }
             if (backdropLayers != null && backdropLayers.Length > 0)
@@ -1599,23 +1752,29 @@ namespace WaterTurn
 
         IEnumerator RotateWorld(Move move)
         {
-            float start = -90 * worldTurn;
-            float delta = move == Move.Turn ? -90 : 90;
+            float delta = move == Move.Turn ? -90f : 90f;
             int targetTurn = (worldTurn + (move == Move.Turn ? 1 : 3)) & 3;
+            yield return RotateWorldDelta(targetTurn, delta, TurnTime);
+        }
+
+        IEnumerator RotateWorldDelta(int targetTurn, float delta, float duration)
+        {
+            float start = -90f * worldTurn;
             Vector3 focus = Room.Fish.transform.position;
             Vector3 pivot = world.InverseTransformPoint(focus);
             rotationFocus = (Vector2)focus;
-            for (float elapsed = 0; elapsed < TurnTime; elapsed += Time.unscaledDeltaTime)
+            for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
             {
-                float k = elapsed / TurnTime;
-                RotateAround(start + delta * Mathf.SmoothStep(0, 1, k), pivot, focus);
+                float k = Mathf.Clamp01(elapsed / duration);
+                RotateAround(start + delta * Mathf.SmoothStep(0f, 1f, k), pivot, focus);
                 if (k >= .5f) hubActiveTurn = targetTurn;
                 yield return null;
             }
-            worldTurn = (worldTurn + (move == Move.Turn ? 1 : 3)) % 4;
+            worldTurn = targetTurn & 3;
             hubActiveTurn = worldTurn;
-            RotateAround(-90 * worldTurn, pivot, focus);
+            RotateAround(-90f * worldTurn, pivot, focus);
             rotationFocus = null;
+            cameraVelocity = Vector2.zero;
         }
 
         void RotateAround(float angle, Vector3 pivot, Vector3 focus)
@@ -1629,6 +1788,7 @@ namespace WaterTurn
         void ToggleOverview()
         {
             if (busy || dying || introActive || WaterFx.Busy) return;
+            CancelUndoHold();
             overview = !overview;
             ForgeUi.SetLabel(overviewButton, overview ? "返回探索 · Tab" : "潮汐图 · Tab");
             RefreshGuidance();
@@ -1636,38 +1796,102 @@ namespace WaterTurn
 
         void Undo()
         {
-            if (busy || dying || overview || introActive || WaterFx.Busy || Room.History.Count == 0) return;
-            Vector3 focus = Room.Fish.transform.position;
-            Room.State = Room.History.Pop();
-            Room.Dead = false;
-            worldTurn = Room.State.Turn;
-            Vector3 pivot = world.InverseTransformPoint(Room.Root.TransformPoint(Room.Cell(Room.State.Fish)));
-            RotateAround(-90 * worldTurn, pivot, focus);
-            DrawState(Room, Room.State);
+            if (CanUndo) moveRoutine = StartCoroutine(AnimateUndo(quick: false));
+        }
+
+        IEnumerator AnimateUndo(bool quick)
+        {
+            busy = true;
+            if (undoButton != null) undoButton.interactable = false;
+            var room = Room;
+            var source = room.State;
+            var previous = room.History.Pop();
+            var target = previous.State;
+            var portalPaths = previous.PortalPaths;
+            BoxTransit? reversedBox = null;
+            if (previous.BoxTransit.HasValue)
+            {
+                var bt = previous.BoxTransit.Value;
+                reversedBox = new BoxTransit(bt.To, bt.From, new PortalTransit(bt.Portal.Exit, bt.Portal.Entrance));
+            }
+            if (portalPaths != null)
+            {
+                foreach (var path in portalPaths)
+                {
+                    if (path == null) continue;
+                    path.Reverse();
+                    for (int i = 0; i < path.Count; i++)
+                        path[i] = new PortalTransit(path[i].Exit, path[i].Entrance);
+                }
+            }
+
+            bool moved = source.Fish != target.Fish || source.Boxes.Length != target.Boxes.Length;
+            for (int i = 0; i < source.Boxes.Length && !moved; i++)
+                moved = source.Boxes[i] != target.Boxes[i];
+            for (int i = 0; i < source.Water.Length && !moved; i++)
+                moved = source.Water[i] != target.Water[i];
+
+            if (moved || portalPaths != null || reversedBox.HasValue)
+            {
+                int mostTransits = CountLongestPortalPath(portalPaths);
+                if (reversedBox.HasValue) mostTransits = Mathf.Max(1, mostTransits);
+                yield return SlideChamber(room, source, target, portalPaths, reversedBox,
+                    SlideDuration(room.Level, source, target, mostTransits) * (quick ? .5f : 1f), reversing: true);
+            }
+
+            float turnDelta = Mathf.DeltaAngle(-90f * worldTurn, -90f * target.Turn);
+            if (Mathf.Abs(turnDelta) > .01f)
+                yield return RotateWorldDelta(target.Turn, turnDelta, quick ? UndoQuickTurnTime : UndoTurnTime);
+
+            room.State = target;
+            room.Dead = false;
+            worldTurn = target.Turn;
+            hubActiveTurn = worldTurn;
+            DrawState(room, room.State);
             RefreshGuidance();
             RefreshOnboarding();
-            status.text = "已回退一步。";
+            busy = false;
+            moveRoutine = null;
+            if (undoButton != null) undoButton.interactable = room.History.Count > 0;
+            status.text = "已恢复到上一步。";
         }
 
         void ResetStateImmediate()
         {
+            CancelUndoHold();
+            portalFlashes.Clear();
+            hubWaterSliding = false;
+            rotationFocus = null;
+            cameraVelocity = Vector2.zero;
             Room.State = Room.Initial;
             Room.History.Clear();
             Room.Dead = false;
             worldTurn = 0;
+            hubActiveTurn = 0;
             hasTurnedInHub = false;
             fishFacing = FishFacing.Right;
             if (Room.Fish != null) Room.Fish.flipX = false;
             world.localPosition = Vector3.zero;
             world.localRotation = Quaternion.identity;
             DrawState(Room, Room.State);
+            if (undoButton != null) undoButton.interactable = false;
             RefreshGuidance();
             RefreshOnboarding();
         }
 
         void ResetRoom()
         {
-            if (busy || dying || overview || introActive || WaterFx.Busy) return;
+            if (dying || overview || introActive || WaterFx.Busy) return;
+            if (moveRoutine != null)
+            {
+                StopCoroutine(moveRoutine);
+                moveRoutine = null;
+                busy = false;
+                hubWaterSliding = false;
+                rotationFocus = null;
+                portalFlashes.Clear();
+            }
+            if (busy) return;
             StartCoroutine(ResetRoomRoutine());
         }
 

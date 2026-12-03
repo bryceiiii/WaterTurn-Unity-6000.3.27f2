@@ -239,6 +239,7 @@ namespace WaterTurn
             FishArt.Idle(fishFacing);   // and the idle hovers, so the first one does not hitch
             FishArt.Bubble(fishFacing); // preload both one-off sets (33 sprites)
             FishArt.Doze(fishFacing);
+            FishArt.Death();            // preload the 6-frame death animation so dying never hitches
             LoadArt();
             LoadSplashAudio();
             EnsureTurnButtons();
@@ -1388,11 +1389,10 @@ namespace WaterTurn
                 spongeSoaked[spongeIndex] = true;
                 if (sponge != null) sponge.localScale = spongeBase * 1.05f;
             }
-            // 第 3 拍：水位掉一格，停一拍再死，让「水少了」这件事先落地。
-            // 这一段必须够长：后面的死亡炸屏是白闪 + 碎裂，会把海绵的变化整个盖掉。
+            // 第 3 拍：水位掉一格，停一拍再进小鱼死亡动画，让「水少了」先落地。
             waterShownOverride = Mathf.Max(0, AliveWater(position) - 1);
             Refresh();
-            for (float t = 0f; t < .55f; t += Time.unscaledDeltaTime) yield return null;
+            for (float t = 0f; t < .30f; t += Time.unscaledDeltaTime) yield return null;
 
             busy = false;
             StartCoroutine(DeathSequence("海绵把那格水吸干了 —— 鱼跟着一起没了。"));
@@ -1521,10 +1521,8 @@ namespace WaterTurn
         }
 
         /// <summary>
-        /// Gates and grates both kill. A gate kills when the fish ends up standing on
-        /// it (swimming in, or a turn carrying it there); a grate kills the moment a
-        /// move would drag the fish into the bars. Either way the death set plays,
-        /// the screen shatters, and the chamber reloads from black.
+        /// Gates, grates and sponges all kill. Play the full 6-frame fish death
+        /// animation first, then softly fade to black and reload the chamber.
         /// </summary>
         IEnumerator DeathSequence(string reason = "小鱼碰到了闸门 —— 冷光一闪。")
         {
@@ -1533,10 +1531,12 @@ namespace WaterTurn
             busy = true;
             if (hud.status != null) hud.status.text = reason;
             if (fish != null)
+            {
                 fish.localScale = new Vector3(fishFacing == FishFacing.Left ? -1f : 1f, 1f, 1f);
-            StartCoroutine(PlayDeathAnimation());
-            Vector2 screen = fish != null ? (Vector2)fish.position : Vector2.zero;
-            yield return WaterFx.Instance.DeathBlast(screen);
+                fish.SetAsLastSibling();
+            }
+            yield return PlayDeathAnimation();
+            yield return WaterFx.Instance.FadeToBlack(.35f);
             if (hubMode)
             {
                 dying = false;
@@ -1721,9 +1721,14 @@ namespace WaterTurn
                 StartCoroutine(ClearSequence());
             }
             else if (Puzzle.OnGate(current, position) || fatal)
+            {
+                Paint(result, result, result.Turn * 90f, 1);
+                Refresh();
                 StartCoroutine(DeathSequence(Puzzle.OnGate(current, position)
                     ? "小鱼碰到了闸门 —— 冷光一闪。"
                     : "小鱼撞上了危险障碍。"));
+                yield break;
+            }
             else
                 hud.status.text =
                     AliveWater(result) < AliveWater(source) ? "海绵吸走了一格水 —— 它不会再回来了。" :
@@ -2082,11 +2087,20 @@ namespace WaterTurn
             }
             if (fish != null)
             {
-                Vector2 from = Point(source.Fish), to = Point(target.Fish);
+                int fromCell = source.FishVisual;
+                int toCell = target.FishVisual;
+                Vector2 from = Point(fromCell), to = Point(toCell);
                 float scale = 1f;
-                var path = portalPaths?[reversing ? source.Rider : target.Rider];
+                var rawPath = portalPaths?[reversing ? source.Rider : target.Rider];
+                IReadOnlyList<PortalTransit> path = rawPath;
+                if (!reversing && target.GateDeathCell >= 0)
+                {
+                    if (rawPath == null || target.GateDeathPortalCount <= 0) path = null;
+                    else if (target.GateDeathPortalCount < rawPath.Count)
+                        path = rawPath.GetRange(0, target.GateDeathPortalCount);
+                }
                 fish.anchoredPosition = path == null ? Vector2.Lerp(from, to, fraction)
-                    : PortalPosition(source.Fish, target.Fish, path, progress, out scale);
+                    : PortalPosition(fromCell, toCell, path, progress, out scale);
                 fish.localScale = Vector3.one * scale;
                 fish.localRotation = Quaternion.Euler(0, 0, angle);
                 fishFacing = ScreenFacing(to - from, angle);
