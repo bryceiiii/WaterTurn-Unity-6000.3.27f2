@@ -16,8 +16,14 @@ namespace WaterTurn.EditorTools
         const string HubScenePath = "Assets/Scenes/WaterTurnHub.unity";
         const string WhitePngPath = "Assets/Resources/Art/Hub/hub_white.png";
         const string WaterTempleSlicedDir = "Assets/Resources/Art/Hub/Tiles/Sliced";
-        const string TidePortalIdleDir = "Assets/Resources/Art/Hub/Portal/SeaweedPortal/idle";
-        const string TidePortalClearedDir = "Assets/Resources/Art/Hub/Portal/SeaweedPortal/cleared";
+        static readonly string[] ChapterPortalDirs =
+        {
+            "Assets/Resources/Art/Hub/Portal/SeaweedPortal",
+            "Assets/Resources/Art/Hub/Portal/TideShellPortal",
+            "Assets/Resources/Art/Hub/Portal/AmethystRunePortal",
+            "Assets/Resources/Art/Hub/Portal/BronzeGearPortal",
+            "Assets/Resources/Art/Hub/Portal/CoralArchPortal",
+        };
         const string UnderwaterLayersDir = "Assets/Resources/Art/Hub/Background/underwater-fantasy-files/underwater-fantasy-files/Assets/PNG/layers";
         const string TheDrownedDir = "Assets/Resources/Art/Hub/Background/the_drowned/the_drowned/1x";
 
@@ -92,8 +98,11 @@ namespace WaterTurn.EditorTools
         {
             AssetDatabase.Refresh();
             ConfigureSpriteFolder(WaterTempleSlicedDir, 16f);
-            ConfigureSpriteFolder(TidePortalIdleDir, 16f);
-            ConfigureSpriteFolder(TidePortalClearedDir, 16f);
+            foreach (var portalDir in ChapterPortalDirs)
+            {
+                ConfigureSpriteFolder(portalDir + "/idle", 16f);
+                ConfigureSpriteFolder(portalDir + "/cleared", 16f);
+            }
             ConfigureSpriteFolder(UnderwaterLayersDir, 16f);
             ConfigureSpriteFolder(TheDrownedDir, 16f);
         }

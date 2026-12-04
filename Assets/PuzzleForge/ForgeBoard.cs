@@ -25,24 +25,8 @@ namespace WaterTurn.Forge
             return atlas.TryGetValue(name, out var result) ? result : null;
         }
 
-        public static Sprite Wall(string[] board, int x, int y)
-        {
-            if (y == board.Length - 1 || OpenAt(board, x, y + 1)) return Tile("T2_3");
-            bool left = OpenAt(board, x - 1, y);
-            bool right = OpenAt(board, x + 1, y);
-            bool downRight = OpenAt(board, x + 1, y + 1);
-            if (left && right) return Tile("T0_1");
-            if (left && downRight) return Tile("T6_13");
-            if (left) return Tile("T2_13");
-            if (right) return Tile("T4_13");
-            if (downRight) return Tile("T1_1");
-            if (OpenAt(board, x - 1, y + 1)) return Tile("T3_1");
-            return WallPreview;
-        }
-
-        static bool OpenAt(string[] board, int x, int y) =>
-            y >= 0 && y < board.Length && board[y] != null &&
-            x >= 0 && x < board[y].Length && board[y][x] != '#';
+        public static Sprite Wall(string[] board, int x, int y) =>
+            Tile(DungeonWallTiles.SpriteName(board, x, y));
     }
 
     /// <summary>
@@ -131,21 +115,13 @@ namespace WaterTurn.Forge
             {
                 case '#': return ForgeTerrain.WallPreview;
                 case '.': return ForgeTerrain.Floor;
-                case 'E': return exit != null ? exit : (exit = Resources.Load<Sprite>("Art/Ground/exit_rounded"));
+                case 'E': return exit != null ? exit : (exit = Resources.Load<Sprite>("Art/Exit/exit_1") ?? Resources.Load<Sprite>("Art/Ground/exit_rounded"));
                 case '~': return water != null ? water : (water = Resources.Load<Sprite>("Art/Water/water_0"));
                 case 'P': return fish != null ? fish : (fish = Resources.Load<Sprite>("Art/Fish/swim_right_0"));
                 case '1':
                 case '2':
                 case '3':
-                case '4':
-                case 'V':
-                case '7': return WaterGame.PortalSpriteOf(2);
-                case 'U':
-                case '5': return WaterGame.PortalSpriteOf(0);
-                case 'R':
-                case '6': return WaterGame.PortalSpriteOf(1);
-                case 'L':
-                case '8': return WaterGame.PortalSpriteOf(3);
+                case '4': return WaterGame.PortalSprite;
                 case 'B':
                 case 'b': return ForgeTerrain.Crate;
                 default: return null;

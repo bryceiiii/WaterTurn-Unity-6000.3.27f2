@@ -20,6 +20,7 @@ namespace WaterTurn
         public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
         public const string HiddenClearedKey = "WaterTurn.HiddenCleared.v1";
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
+        internal const string HubControlsSeenKey = "WaterTurn.HubControlsSeen.v1";
         const string KnowledgeKey = "WaterTurn.ChapterKnowledge.v2";
         const string ChapterClearedMaskKey = "WaterTurn.ChapterClearedMask.v1";
 
@@ -48,6 +49,23 @@ namespace WaterTurn
         public static int LastCompletedLevel = -1;
 
         public static int LevelsCleared => PlayerPrefs.GetInt(ProgressKey, 0);
+
+        public static void ResetProgress()
+        {
+            PlayerPrefs.DeleteKey(ProgressKey);
+            PlayerPrefs.DeleteKey(KnowledgeKey);
+            PlayerPrefs.DeleteKey(ChapterClearedMaskKey);
+            PlayerPrefs.DeleteKey(HiddenUnlockedKey);
+            PlayerPrefs.DeleteKey(HiddenClearedKey);
+            PlayerPrefs.DeleteKey(HubPearlKey);
+            PlayerPrefs.DeleteKey(HubControlsSeenKey);
+            HubProgress.ClearProgress();
+            PlayerPrefs.Save();
+
+            StartLevel = LastCompletedLevel = ReturnLevel = ReturnChapter = -1;
+            RestartPalaceRoute();
+            EndChapterRun();
+        }
         public static int CurrentPalace => PalaceLevelsCleared == Campaign.VisibleLevels
             ? -1 : Campaign.Chapter(PalaceLevelsCleared);
 

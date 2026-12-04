@@ -1,41 +1,177 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace WaterTurn
 {
     internal sealed class InteractionAudio
     {
-        readonly AudioSource source;
-        readonly AudioClip sponge, gateOpen, gateClose, crate, portal, death;
+        internal const float RoomRotateVolume = .28f;
+        internal const float ButtonHoverVolume = .16f;
+        internal const float ButtonClickVolume = .30f;
+        internal const float LevelClearVolume = .38f;
 
-        public InteractionAudio(GameObject owner)
+        internal const double RoomRotateCooldown = .15d;
+        internal const double ButtonHoverCooldown = .12d;
+        internal const double ButtonClickCooldown = .09d;
+        internal const double LevelClearCooldown = 1.0d;
+
+        static InteractionAudio current;
+
+        readonly AudioSource source;
+        readonly AudioSource dynamicSource;
+        readonly AudioClip sponge, gateOpen, gateClose, crate, portal, death;
+        readonly AudioClip roomRotate, buttonHover, buttonClick, levelClear;
+
+        double lastRoomRotateAt = double.NegativeInfinity;
+        double lastButtonHoverAt = double.NegativeInfinity;
+        double lastButtonClickAt = double.NegativeInfinity;
+        double lastLevelClearAt = double.NegativeInfinity;
+
+        internal bool HasRoomRotateClip => roomRotate != null;
+        internal int RoomRotatePlayCount { get; private set; }
+        internal int ButtonHoverPlayCount { get; private set; }
+        internal int ButtonClickPlayCount { get; private set; }
+        internal int LevelClearPlayCount { get; private set; }
+
+        public InteractionAudio(GameObject owner, AudioSource sharedDynamicSource = null)
         {
             // Some authored levels use a screen-space canvas and have no listener.
             if (UnityEngine.Object.FindFirstObjectByType<AudioListener>() == null)
                 owner.AddComponent<AudioListener>();
 
-            source = owner.AddComponent<AudioSource>();
+            AudioSource existing = null;
+            foreach (var candidate in owner.GetComponents<AudioSource>())
+            {
+                if (candidate != sharedDynamicSource)
+                {
+                    existing = candidate;
+                    break;
+                }
+            }
+
+            source = existing != null ? existing : owner.AddComponent<AudioSource>();
             source.playOnAwake = false;
             source.spatialBlend = 0f;
+            source.pitch = 1f;
+
+            dynamicSource = sharedDynamicSource != null ? sharedDynamicSource : source;
+
             sponge = Resources.Load<AudioClip>("Audio/SpongeAbsorb");
             gateOpen = Resources.Load<AudioClip>("Audio/GateOpen");
             gateClose = Resources.Load<AudioClip>("Audio/GateClose");
             crate = Resources.Load<AudioClip>("Audio/CratePush");
             portal = Resources.Load<AudioClip>("Audio/PortalTransit");
             death = Resources.Load<AudioClip>("Audio/FishDeath");
+
+            roomRotate = Resources.Load<AudioClip>("Audio/RoomRotate");
+            buttonHover = Resources.Load<AudioClip>("Audio/ButtonHover");
+            buttonClick = Resources.Load<AudioClip>("Audio/ButtonClick");
+            levelClear = Resources.Load<AudioClip>("Audio/LevelClear");
+
+            current = this;
         }
 
-        public void PlaySponge() => source.PlayOneShot(sponge);
-        public void PlayPortal() => source.PlayOneShot(portal);
-        public void PlayDeath() => source.PlayOneShot(death);
+        public void PlaySponge() => PlaySteadyOneShot(sponge);
+        public void PlayPortal() => PlaySteadyOneShot(portal);
+        public void PlayDeath() => PlaySteadyOneShot(death);
+
+        public bool PlayRoomRotate(bool stopPrevious = true)
+        {
+            if (roomRotate == null || dynamicSource == null) return false;
+            double now = Time.unscaledTimeAsDouble;
+            if (now - lastRoomRotateAt < RoomRotateCooldown) return false;
+            lastRoomRotateAt = now;
+
+            if (stopPrevious && dynamicSource != source)
+                dynamicSource.Stop();
+            if (dynamicSource != source)
+                dynamicSource.pitch = UnityEngine.Random.Range(.97f, 1.03f);
+
+            dynamicSource.PlayOneShot(roomRotate, RoomRotateVolume);
+            RoomRotatePlayCount++;
+            return true;
+        }
+
+        public bool PlayButtonHover()
+        {
+            if (buttonHover == null || source == null) return false;
+            double now = Time.unscaledTimeAsDouble;
+            if (now - lastButtonHoverAt < ButtonHoverCooldown) return false;
+            if (now - lastButtonClickAt < ButtonHoverCooldown) return false;
+            lastButtonHoverAt = now;
+
+            PlaySteadyOneShot(buttonHover, ButtonHoverVolume);
+            ButtonHoverPlayCount++;
+            return true;
+        }
+
+        public bool PlayButtonClick()
+        {
+            if (buttonClick == null || source == null) return false;
+            double now = Time.unscaledTimeAsDouble;
+            if (now - lastButtonClickAt < ButtonClickCooldown) return false;
+            lastButtonClickAt = now;
+
+            PlaySteadyOneShot(buttonClick, ButtonClickVolume);
+            ButtonClickPlayCount++;
+            return true;
+        }
+
+        public bool PlayLevelClear()
+        {
+            if (levelClear == null || source == null) return false;
+            double now = Time.unscaledTimeAsDouble;
+            if (now - lastLevelClearAt < LevelClearCooldown) return false;
+            lastLevelClearAt = now;
+
+            PlaySteadyOneShot(levelClear, LevelClearVolume);
+            LevelClearPlayCount++;
+            return true;
+        }
+
+        public void BindButtons(Transform root)
+        {
+            if (root == null) return;
+            foreach (var button in root.GetComponentsInChildren<Button>(true))
+                BindButton(button);
+        }
+
+        public static void BindButton(Button button)
+        {
+            if (button == null) return;
+            var hook = button.GetComponent<UiButtonAudio>();
+            if (hook == null)
+                hook = button.gameObject.AddComponent<UiButtonAudio>();
+            hook.Bind(button);
+        }
+
+        internal static bool PlayCurrentButtonHover()
+        {
+            return current != null && current.source != null && current.PlayButtonHover();
+        }
+
+        internal static bool PlayCurrentButtonClick()
+        {
+            return current != null && current.source != null && current.PlayButtonClick();
+        }
+
+        void PlaySteadyOneShot(AudioClip clip, float volumeScale = 1f)
+        {
+            if (clip == null || source == null) return;
+            if (!Mathf.Approximately(source.pitch, 1f))
+                source.pitch = 1f;
+            source.PlayOneShot(clip, volumeScale);
+        }
 
         public void PlayCrateMovement(Position before, Position after)
         {
             for (int i = 0; i < before.Boxes.Length; i++)
             {
                 if (before.Boxes[i] == after.Boxes[i]) continue;
-                source.PlayOneShot(crate);
+                PlaySteadyOneShot(crate);
                 break;
             }
         }
@@ -46,9 +182,9 @@ namespace WaterTurn
                 (level.Tiles.IndexOf('D') >= 0 || level.HasInvertedGate);
             bool plateChanged = level.HasPlateGate && before.PlateGate != after.PlateGate;
             if ((mainChanged && after.Gate) || (plateChanged && after.PlateGate))
-                source.PlayOneShot(gateOpen);
+                PlaySteadyOneShot(gateOpen);
             if ((mainChanged && !after.Gate) || (plateChanged && !after.PlateGate))
-                source.PlayOneShot(gateClose);
+                PlaySteadyOneShot(gateClose);
         }
 
         public static Queue<float> PortalCueTimes(List<PortalTransit>[] paths, bool boxTransits)
@@ -75,6 +211,30 @@ namespace WaterTurn
                 times.Dequeue();
                 PlayPortal();
             }
+        }
+    }
+
+    internal sealed class UiButtonAudio : MonoBehaviour, IPointerEnterHandler
+    {
+        Button boundButton;
+
+        public void Bind(Button button)
+        {
+            if (button == null || boundButton == button) return;
+            boundButton = button;
+            button.onClick.AddListener(HandleClick);
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (boundButton == null || !boundButton.IsInteractable()) return;
+            InteractionAudio.PlayCurrentButtonHover();
+        }
+
+        void HandleClick()
+        {
+            if (boundButton == null || !boundButton.IsInteractable()) return;
+            InteractionAudio.PlayCurrentButtonClick();
         }
     }
 }

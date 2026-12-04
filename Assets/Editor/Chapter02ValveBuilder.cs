@@ -31,7 +31,7 @@ namespace WaterTurn.EditorTools
         const long PortalSpriteId = 2886974934954737696L;
         const float PortalScale = .86f;
 
-        [MenuItem("WaterTurn/第二章/重建 07-10 定向传送门四关", false, 61)]
+        [MenuItem("WaterTurn/第二章/重建 07-10 传送门四关", false, 61)]
         public static void RebuildAll()
         {
             foreach (int index in Targets) Rebuild(index);

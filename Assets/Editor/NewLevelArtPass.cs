@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -15,28 +16,12 @@ namespace WaterTurn.EditorTools
     /// 同一块砖的精灵、颜色 (1,1,1)、外层尺寸 cell+1、Rock 尺寸 0（铺满父级）。
     /// 只刷外层的话 Rock 会留着预制体默认的 wall_tile 把砖盖住，看起来就不是 PunyDungeon 了。
     ///
-    /// 选砖规则来自 21 个手工关的统计（样本 800+ 块，一致率 97%–100%），
-    /// 只看「下方有没有墙 + 左右通不通」，上方是否相邻不影响：
-    ///
-    /// <code>
-    /// 条件                     出现次数   砖块
-    /// 下方不是墙                 —       主砖 -5555972504869420778
-    /// 下方是墙、左右都通         40      2921777881939758227
-    /// 下方是墙、只有左边通       96      7023207376607897737
-    /// 下方是墙、只有右边通      101      8676511518069586933
-    /// 下方是墙、左右都不通      ~700     主砖
-    /// </code>
-    ///
     /// 地板：构建器写的是 cell-2，手工关都是贴满 cell；颜色 (0.85, 0.81, 0.74)。
     /// </summary>
     public static class NewLevelArtPass
     {
         const string Atlas = "Assets/Resources/PunyDungeon/punyworld-dungeon-tileset.png";
 
-        const long WallPlain = -5555972504869420778L;
-        const long WallOpenRight = 8676511518069586933L;   // 右边是通的
-        const long WallOpenLeft = 7023207376607897737L;    // 左边是通的
-        const long WallVertical = 2921777881939758227L;    // 左右都通
         const long FloorTile = -2683533541935687579L;
         const long PortalSprite = 2886974934954737696L;
         const float PortalScale = .86f;   // 手工关里门 = 格子 × 0.86
@@ -181,6 +166,7 @@ namespace WaterTurn.EditorTools
             int w = level.Width, h = level.Height;
             string tiles = level.Tiles;
             float cell = board.cell;
+            var wallSprites = sprites.Values.ToDictionary(sprite => sprite.name);
 
             for (int i = 0; i < board.room.childCount; i++)
             {
@@ -189,10 +175,9 @@ namespace WaterTurn.EditorTools
                 if (image == null) continue;
                 RectTransform rect = image.rectTransform;
 
-                if (child.name.StartsWith("Wall "))
+                if (TryGetWallPosition(child, out int p))
                 {
-                    int p = int.Parse(child.name.Substring(5));
-                    Sprite sprite = sprites[WallSpriteFor(tiles, w, h, p)];
+                    Sprite sprite = wallSprites[WallSpriteFor(tiles, w, h, p)];
 
                     image.sprite = sprite;
                     image.color = WallTint;
@@ -227,26 +212,83 @@ namespace WaterTurn.EditorTools
             }
         }
 
-        /// <summary>按下方/左右邻居挑砖块：规则取自手工关的统计结果。</summary>
-        public static long WallSpriteFor(string tiles, int w, int h, int p)
+        [MenuItem("WaterTurn/Refresh All Level Wall Sprites", false, 43)]
+        public static void RefreshAllWalls()
         {
-            int r = p / w, c = p % w;
-
-            bool Solid(int rr, int cc)
+            var wallSprites = LoadSprites().Values.ToDictionary(sprite => sprite.name);
+            for (int index = 0; index < Campaign.Levels.Length; index++)
             {
-                if (rr < 0 || rr >= h || cc < 0 || cc >= w) return true;   // 盘外按墙算
-                return tiles[rr * w + cc] == '#';
+                string path = $"Assets/Scenes/Level_{index + 1:00}.unity";
+                Scene scene = SceneManager.GetSceneByPath(path);
+                bool openedHere = !scene.isLoaded;
+                if (openedHere) scene = EditorSceneManager.OpenScene(path, OpenSceneMode.Additive);
+                try
+                {
+                    if (scene.isDirty)
+                        throw new System.InvalidOperationException($"Save the open scene before refreshing its walls: {path}");
+
+                    var roots = scene.GetRootGameObjects();
+                    var definition = roots.Select(root => root.GetComponentInChildren<LevelDefinition>(true))
+                        .FirstOrDefault(component => component != null);
+                    var board = roots.Select(root => root.GetComponentInChildren<LevelBoard>(true))
+                        .FirstOrDefault(component => component != null);
+                    if (definition == null || board == null || board.room == null)
+                        throw new System.InvalidOperationException($"Missing level board or definition: {path}");
+
+                    Level level = definition.ToLevel();
+                    var walls = new List<(Image tile, Image rock, Sprite sprite)>();
+                    foreach (Transform child in board.room)
+                    {
+                        if (!TryGetWallPosition(child, out int p)) continue;
+                        if (p < 0 || p >= level.Tiles.Length || level.Tiles[p] != '#')
+                            throw new System.InvalidOperationException($"Unexpected wall {child.name}: {path}");
+
+                        var tile = child.GetComponent<Image>();
+                        var rock = child.Find("Rock")?.GetComponent<Image>();
+                        if (tile == null || rock == null)
+                            throw new System.InvalidOperationException($"Missing wall Image on {child.name}: {path}");
+
+                        walls.Add((tile, rock, wallSprites[WallSpriteFor(level.Tiles, level.Width, level.Height, p)]));
+                    }
+
+                    if (walls.Count != level.Tiles.Count(tile => tile == '#'))
+                        throw new System.InvalidOperationException($"Incomplete wall views: {path}");
+
+                    bool changed = false;
+                    foreach (var wall in walls)
+                    {
+                        changed |= SetWallSprite(wall.tile, wall.sprite);
+                        changed |= SetWallSprite(wall.rock, wall.sprite);
+                    }
+
+                    if (changed && (!EditorSceneManager.MarkSceneDirty(scene) || !EditorSceneManager.SaveScene(scene)))
+                        throw new System.InvalidOperationException($"Could not save wall sprites: {path}");
+                }
+                finally
+                {
+                    if (openedHere) EditorSceneManager.CloseScene(scene, true);
+                }
             }
-
-            bool down = Solid(r + 1, c);
-            bool left = Solid(r, c - 1), right = Solid(r, c + 1);
-            if (!down) return WallPlain;                                    // 下方没墙，走主砖
-
-            if (!left && !right) return WallVertical;                       // 左右都通
-            if (!left) return WallOpenLeft;
-            if (!right) return WallOpenRight;
-            return WallPlain;
         }
+
+        static bool TryGetWallPosition(Transform child, out int position)
+        {
+            position = -1;
+            return child.name.StartsWith("Wall ", System.StringComparison.Ordinal) &&
+                int.TryParse(child.name.Substring(5), out position);
+        }
+
+        static bool SetWallSprite(Image image, Sprite sprite)
+        {
+            if (image.sprite == sprite) return false;
+            image.sprite = sprite;
+            PrefabUtility.RecordPrefabInstancePropertyModifications(image);
+            return true;
+        }
+
+        public static string WallSpriteFor(string tiles, int w, int h, int p) =>
+            DungeonWallTiles.SpriteName(p % w, p / w, (x, y) =>
+                x < 0 || x >= w || y < 0 || y >= h || tiles[y * w + x] == '#');
 
         public static Dictionary<long, Sprite> LoadSprites()
         {

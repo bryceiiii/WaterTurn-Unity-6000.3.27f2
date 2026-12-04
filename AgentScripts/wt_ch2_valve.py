@@ -25,15 +25,7 @@ NAMES = {UP: "↑", RIGHT: "→", DOWN: "↓", LEFT: "←", TURN: "R", TURNLEFT:
 X = [0, 1, 0, -1]
 Y = [-1, 0, 1, 0]
 ARROW = {"^": 0, ">": 1, "v": 2, "<": 3}
-PORTAL_DIR = {
-    "U": 0, "R": 1, "V": 2, "L": 3,
-    "5": 0, "6": 1, "7": 2, "8": 3,
-    "1": 2, "2": 2, "3": 2, "4": 2,
-}
-PORTAL_PAIR = {
-    "U": 0, "R": 0, "V": 0, "L": 0, "1": 0, "2": 0,
-    "5": 1, "6": 1, "7": 1, "8": 1, "3": 1, "4": 1,
-}
+PORTAL_PAIR = {"1": 0, "2": 0, "3": 1, "4": 1}
 
 
 class Level:
@@ -45,7 +37,6 @@ class Level:
         self.exit = self.tiles.find("E")
         self.reverse = self.tiles.find("r")
         self.portals = {}
-        self.portal_dirs = {}
         for pair in (0, 1):
             mouths = [p for p, t in enumerate(self.tiles) if PORTAL_PAIR.get(t) == pair]
             if not mouths:
@@ -54,8 +45,6 @@ class Level:
                 raise ValueError(f"{name}: 传送门 pair {pair} 必须恰好两道，当前 {len(mouths)}")
             a, b = mouths[0], mouths[1]
             self.portals[a], self.portals[b] = b, a
-            self.portal_dirs[a] = PORTAL_DIR[self.tiles[a]]
-            self.portal_dirs[b] = PORTAL_DIR[self.tiles[b]]
         water, rider = [], -1
         for p, t in enumerate(self.tiles):
             if t == "P":
@@ -90,25 +79,23 @@ def free(lv, cell):
     return lv.tiles[cell] not in "#"
 
 
-def can_portal_exit_land(lv, wet, outlet, exit_d, rev):
+def can_portal_exit_land(lv, wet, outlet, gravity_d, rev):
     if outlet < 0:
         return False
     if not free(lv, outlet) or outlet in wet:
         return False
-    if not lv.arrow_ok(outlet, exit_d, rev):
+    if not lv.arrow_ok(outlet, gravity_d, rev):
         return False
     return True
 
 
-def portal_right_overflow(lv, wet, outlet, gravity_d, rev):
-    """出口格被堵住时，沿屏幕视角右侧 (gravity_d + 3) % 4 扫描最近可用空格；无则返回 -1。"""
-    if outlet < 0 or lv.tiles[outlet] == "#":
+def scan_side_from(lv, wet, origin, side_d, rev):
+    if origin < 0 or lv.tiles[origin] == "#":
         return -1
-    screen_right = (gravity_d + 3) % 4
-    cell = outlet
+    cell = origin
     for _ in range(lv.w + lv.h):
-        nxt = lv.step(cell, screen_right)
-        if nxt < 0 or not free(lv, nxt) or nxt in lv.portals or not lv.arrow_ok(nxt, screen_right, rev):
+        nxt = lv.step(cell, side_d)
+        if nxt < 0 or not free(lv, nxt) or nxt in lv.portals or not lv.arrow_ok(nxt, side_d, rev):
             return -1
         if nxt not in wet:
             return nxt
@@ -116,8 +103,24 @@ def portal_right_overflow(lv, wet, outlet, gravity_d, rev):
     return -1
 
 
+def portal_side_overflow(lv, wet, far, outlet, gravity_d, rev):
+    """出口被遮挡时的铺水优先级：先铺满屏幕右侧，再铺满屏幕左侧；全满返回 -1。"""
+    screen_right = (gravity_d + 3) % 4
+    screen_left = (gravity_d + 1) % 4
+    r = scan_side_from(lv, wet, outlet, screen_right, rev)
+    if r >= 0:
+        return r
+    r = scan_side_from(lv, wet, far, screen_right, rev)
+    if r >= 0:
+        return r
+    l = scan_side_from(lv, wet, outlet, screen_left, rev)
+    if l >= 0:
+        return l
+    return scan_side_from(lv, wet, far, screen_left, rev)
+
+
 def settle(lv, water, rider, d, rev):
-    """单趟落定（定向传送门 + 出口右溢/穿透 + 全局多轮重力收敛 + 阀门弹回），与 Puzzle.cs 严格等价。"""
+    """单趟落定（无向对称传送门 + 铺水优先级 下→右→左→穿透 + 单次防死循环 + 全局重力收敛），与 Puzzle.cs 严格等价。"""
     water = list(water)
     proj = lambda c: X[d] * (c % lv.w) + Y[d] * (c // lv.w)
     wet = {c for c in water if c >= 0}
@@ -136,18 +139,17 @@ def settle(lv, water, rider, d, rev):
             while hops < guard:
                 hops += 1
                 far = lv.portals.get(cell)
-                if far is not None and lv.portal_dirs[cell] == d and cell not in entered:
-                    exit_d = lv.portal_dirs[far]
-                    outlet = lv.step(far, exit_d)
-                    if can_portal_exit_land(lv, wet, outlet, exit_d, rev):
+                if far is not None and cell not in entered:
+                    outlet = lv.step(far, d)
+                    if can_portal_exit_land(lv, wet, outlet, d, rev):
                         exit_land = outlet
                     else:
-                        exit_land = portal_right_overflow(lv, wet, outlet, d, rev)
+                        exit_land = portal_side_overflow(lv, wet, far, outlet, d, rev)
                     if exit_land >= 0:
                         entered.add(cell)
                         cell = exit_land
                         continue
-                    # 出口及右侧均无空位：传送失效，直接穿过入口传送门继续下落
+                    # 下、右、左均无空位：传送失效，直接穿过当前传送门继续下落
                 nxt = lv.step(cell, d)
                 if nxt < 0 or not lv.arrow_ok(nxt, d, rev):
                     break

@@ -314,11 +314,16 @@ namespace WaterTurn
             if (changed) PlayerPrefs.Save();
         }
 
-#if UNITY_EDITOR
-        public static void ResetForTests()
+        internal static void ClearProgress()
         {
             PlayerPrefs.DeleteKey(PrologueKey);
             PlayerPrefs.DeleteKey(RoomsKey);
+        }
+
+#if UNITY_EDITOR
+        public static void ResetForTests()
+        {
+            ClearProgress();
             PlayerPrefs.Save();
         }
 #endif

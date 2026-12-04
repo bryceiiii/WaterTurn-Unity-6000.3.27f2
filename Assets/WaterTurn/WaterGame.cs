@@ -18,6 +18,7 @@ namespace WaterTurn
     public sealed class WaterGame : MonoBehaviour
     {
         public bool hubMode;
+        internal RectTransform FishTransform => fish;
         public event System.Action<int> HubFocusChanged;
         public event System.Action<int> HubInteractionRequested;
         public event System.Action HubExitRequested;
@@ -25,17 +26,55 @@ namespace WaterTurn
         internal static class PressurePlateArt
         {
             internal const float Size = .94f;
-            internal static readonly Color32 PressedTint = new Color32(186, 255, 242, 255);
+            internal static readonly Color32 PressedTint = new Color32(255, 255, 255, 255);
+            internal static readonly Sprite[] IdleFrames = new Sprite[4];
             internal static readonly Sprite Released;
+            internal static readonly Sprite Pressing;
             internal static readonly Sprite Pressed;
 
             static PressurePlateArt()
             {
-                foreach (var sprite in Resources.LoadAll<Sprite>(DungeonSkinPreview.AtlasPath))
-                {
-                    if (sprite.name == "T16_15") Released = sprite;
-                    else if (sprite.name == "T17_15") Pressed = sprite;
-                }
+                for (int i = 0; i < IdleFrames.Length; i++)
+                    IdleFrames[i] = Resources.Load<Sprite>("Art/PressurePlate/plate_" + (i + 1));
+                Released = IdleFrames[0];
+                Pressing = Resources.Load<Sprite>("Art/PressurePlate/plate_5");
+                Pressed = Resources.Load<Sprite>("Art/PressurePlate/plate_6");
+            }
+
+            internal static Sprite IdleSpriteAt(int index, float time)
+            {
+                if (Released == null) return null;
+                float cycle = (time + index * 0.45f) % 2.3f;
+                if (cycle < 2.0f) return IdleFrames[0];
+                int frame = 1 + Mathf.Min(2, (int)((cycle - 2.0f) / 0.10f));
+                return IdleFrames[frame] ?? Released;
+            }
+        }
+
+        internal static class ReverseButtonArt
+        {
+            internal const float Size = .90f;
+            internal static readonly Sprite[] IdleFrames = new Sprite[4];
+            internal static readonly Sprite Released;
+            internal static readonly Sprite Pressing;
+            internal static readonly Sprite Pressed;
+
+            static ReverseButtonArt()
+            {
+                for (int i = 0; i < IdleFrames.Length; i++)
+                    IdleFrames[i] = Resources.Load<Sprite>("Art/ReverseButton/reverse_" + (i + 1));
+                Released = IdleFrames[0];
+                Pressing = Resources.Load<Sprite>("Art/ReverseButton/reverse_5");
+                Pressed = Resources.Load<Sprite>("Art/ReverseButton/reverse_6");
+            }
+
+            internal static Sprite IdleSpriteAt(float time)
+            {
+                if (Released == null) return null;
+                float cycle = time % 2.3f;
+                if (cycle < 2.0f) return IdleFrames[0];
+                int frame = 1 + Mathf.Min(2, (int)((cycle - 2.0f) / 0.10f));
+                return IdleFrames[frame] ?? Released;
             }
         }
 
@@ -57,82 +96,73 @@ namespace WaterTurn
         static readonly Color Amber = new Color32(255, 193, 124, 255);
         static readonly Color WaterTint = new Color(.88f, .98f, .99f, .94f);
         static readonly Color WaterGlowTint = new Color(.10f, .82f, .88f, .10f);
-        const float PortalFramesPerSecond = 8f;
+        const float PortalFramesPerSecond = 6f;
         const int PortalIdleFrameCount = 4;
         const int PortalFlashFrameCount = 6;
         const double UndoHoldDelay = .35;
         const double UndoRepeatInterval = .12;
         static Sprite[] portalFrames;
-        static Sprite[][] directionalPortalFrames;
-        static readonly string[] PortalDirNames = { "up", "right", "down", "left" };
 
         static void EnsurePortalFrames()
         {
-            if (directionalPortalFrames != null) return;
+            if (portalFrames != null) return;
             int total = PortalIdleFrameCount + PortalFlashFrameCount;
-            directionalPortalFrames = new Sprite[4][];
-            for (int d = 0; d < 4; d++)
+            portalFrames = new Sprite[total];
+            bool hasFx = false;
+            for (int i = 0; i < total; i++)
             {
-                var frames = new Sprite[total];
-                string prefix = "Art/Portal/portal_" + PortalDirNames[d] + "_";
-                for (int i = 0; i < total; i++)
-                    frames[i] = Resources.Load<Sprite>(prefix + i);
-                directionalPortalFrames[d] = frames;
+                portalFrames[i] = Resources.Load<Sprite>("Art/Portal/portal_fx_" + i);
+                if (portalFrames[i] != null) hasFx = true;
             }
-            if (portalFrames == null)
+            if (hasFx) return;
+            foreach (var sprite in Resources.LoadAll<Sprite>(DungeonSkinPreview.AtlasPath))
             {
-                portalFrames = new Sprite[total];
-                foreach (var sprite in Resources.LoadAll<Sprite>(DungeonSkinPreview.AtlasPath))
+                switch (sprite.name)
                 {
-                    switch (sprite.name)
-                    {
-                        case "T16_9": portalFrames[0] = sprite; break;
-                        case "T17_9": portalFrames[1] = sprite; break;
-                        case "T18_9": portalFrames[2] = sprite; break;
-                        case "T19_9": portalFrames[3] = sprite; break;
-                        case "T20_9": portalFrames[4] = sprite; break;
-                        case "T21_9": portalFrames[5] = sprite; break;
-                        case "T22_9": portalFrames[6] = sprite; break;
-                        case "T23_9": portalFrames[7] = sprite; break;
-                        case "T24_9": portalFrames[8] = sprite; break;
-                        case "T25_9": portalFrames[9] = sprite; break;
-                    }
+                    case "T16_9": portalFrames[0] = sprite; break;
+                    case "T17_9": portalFrames[1] = sprite; break;
+                    case "T18_9": portalFrames[2] = sprite; break;
+                    case "T19_9": portalFrames[3] = sprite; break;
+                    case "T20_9": portalFrames[4] = sprite; break;
+                    case "T21_9": portalFrames[5] = sprite; break;
+                    case "T22_9": portalFrames[6] = sprite; break;
+                    case "T23_9": portalFrames[7] = sprite; break;
+                    case "T24_9": portalFrames[8] = sprite; break;
+                    case "T25_9": portalFrames[9] = sprite; break;
                 }
             }
         }
 
-        public static Sprite PortalSpriteOf(int dir)
+        public static Sprite PortalSprite
         {
-            EnsurePortalFrames();
-            int d = dir >= 0 && dir < 4 ? dir : 2;
-            return directionalPortalFrames[d][0] ?? portalFrames[0];
+            get
+            {
+                EnsurePortalFrames();
+                return portalFrames[0];
+            }
         }
-
-        public static Sprite PortalSprite => PortalSpriteOf(2);
 
         internal static void AnimatePortals(List<Image> images)
         {
             if (images.Count == 0) return;
-            var sprite = PortalIdleFrame(2);
+            var sprite = PortalIdleFrame();
             foreach (var image in images)
                 if (image != null && image.sprite != sprite)
                     image.sprite = sprite;
         }
 
-        internal static Sprite PortalIdleFrame(int dir = 2)
+        internal static Sprite PortalIdleFrame()
         {
             EnsurePortalFrames();
-            int d = dir >= 0 && dir < 4 ? dir : 2;
             int frame = (int)(Time.unscaledTimeAsDouble * PortalFramesPerSecond % PortalIdleFrameCount);
-            return directionalPortalFrames[d][frame] ?? directionalPortalFrames[d][0] ?? portalFrames[frame] ?? portalFrames[0];
+            return portalFrames[frame] ?? portalFrames[0];
         }
 
-        internal static Sprite PortalFlashFrame(float progress, int dir = 2)
+        internal static Sprite PortalFlashFrame(float progress)
         {
-            var idle = PortalIdleFrame(dir);
-            int d = dir >= 0 && dir < 4 ? dir : 2;
+            var idle = PortalIdleFrame();
             int frame = Mathf.Clamp((int)(progress * PortalFlashFrameCount), 0, PortalFlashFrameCount - 1);
-            return directionalPortalFrames[d][PortalIdleFrameCount + frame] ?? portalFrames[PortalIdleFrameCount + frame] ?? idle;
+            return portalFrames[PortalIdleFrameCount + frame] ?? idle;
         }
 
         GameHud hud;
@@ -143,6 +173,7 @@ namespace WaterTurn
         Image fishImage;
         Sprite waterGlowSprite;
         RectTransform waterGlowLayer;
+        WaterSurface waterSurface;
         Image[] waterGlows;
         float fishAnim, fishIdleAnim;
         bool fishIdle, fishShownIdle;
@@ -213,13 +244,18 @@ namespace WaterTurn
         readonly Dictionary<int, int> portalFlashes = new Dictionary<int, int>();
         readonly List<Image> plateImages = new List<Image>();
         readonly List<int> plateCells = new List<int>();
+        readonly List<bool> platePressed = new List<bool>();
+        readonly List<float> plateTransitionUntil = new List<float>();
         /// <summary>阀门箭头与它们的基准朝向（0 上 1 右 2 下 3 左）。按钮压住时整体转 180°。</summary>
         readonly List<RectTransform> valveArrows = new List<RectTransform>();
         readonly List<int> valveDirs = new List<int>();
         readonly List<Image> valveSockets = new List<Image>();
-        /// <summary>反向按钮的底座与内芯，按下时缩一圈表示"正被压住"。</summary>
+        /// <summary>反向按钮的底座与内芯，按下时切到压住态（无素材时退回白模缩放）。</summary>
         RectTransform reverseButton;
         Image reverseButtonFace;
+        Image reverseButtonImage;
+        bool reversePressed;
+        float reverseTransitionUntil;
         int reverseCell = -1;
         readonly List<Image> latchImages = new List<Image>();
         readonly List<int> latchCells = new List<int>();
@@ -270,6 +306,9 @@ namespace WaterTurn
         bool panelHidden;
         bool leaving;
 
+        LevelOneSigns levelOneSigns;
+        bool IsLevelOne => !hubMode && index == 0;
+
         AudioSource splashSource;
         InteractionAudio interactionAudio;
         AudioClip[] splashClips;
@@ -306,7 +345,7 @@ namespace WaterTurn
             FishArt.Death();            // preload the 6-frame death animation so dying never hitches
             LoadArt();
             LoadSplashAudio();
-            interactionAudio = new InteractionAudio(gameObject);
+            interactionAudio = new InteractionAudio(gameObject, splashSource);
             EnsureTurnButtons();
             WireHud();
             Load();
@@ -413,15 +452,18 @@ namespace WaterTurn
                 hud.turnLeft.onClick.AddListener(() => Play(Move.TurnLeft));
             hud.panelToggle.onClick.AddListener(ToggleSidePanel);
 
-            if (hud.levelButtons == null) return;
-            for (int i = 0; i < hud.levelButtons.Length; i++)
+            if (hud.levelButtons != null)
             {
-                int target = i;
-                var button = hud.levelButtons[i];
-                if (button == null) continue;
-                levels.Add(button);
-                button.onClick.AddListener(() => NavigateToLevel(target));
+                for (int i = 0; i < hud.levelButtons.Length; i++)
+                {
+                    int target = i;
+                    var button = hud.levelButtons[i];
+                    if (button == null) continue;
+                    levels.Add(button);
+                    button.onClick.AddListener(() => NavigateToLevel(target));
+                }
             }
+            interactionAudio.BindButtons(hud.transform);
         }
 
         public void ConfigureHub(int[] doorCells, int spawnCell, string headline, string hint, string mechanism)
@@ -577,16 +619,27 @@ namespace WaterTurn
         /// turn into a machine gun.  The previous take is cut because the clip is
         /// a full second while a turn only lasts about .35 s.
         /// </summary>
-        void PlaySplash()
+        void PlaySplash(bool stopPrevious = true)
         {
             if (splashSource == null || splashClips == null || splashClips.Length == 0) return;
             int pick = splashClips.Length == 1
                 ? 0
                 : (lastSplash + 1 + Random.Range(0, splashClips.Length - 1)) % splashClips.Length;
             lastSplash = pick;
-            splashSource.Stop();
-            splashSource.pitch = Random.Range(.94f, 1.06f);
+            if (stopPrevious)
+            {
+                splashSource.Stop();
+                splashSource.pitch = Random.Range(.94f, 1.06f);
+            }
             splashSource.PlayOneShot(splashClips[pick], SplashVolume);
+        }
+
+        void PlayRoomTurnAudio()
+        {
+            if (interactionAudio.PlayRoomRotate())
+                PlaySplash(stopPrevious: false);
+            else if (!interactionAudio.HasRoomRotateClip)
+                PlaySplash(stopPrevious: true);
         }
 
         void BuildWaterVariants()
@@ -719,30 +772,6 @@ namespace WaterTurn
             return mask;
         }
 
-        internal static float WaterOpacity(Level level, Vector2 roomPositionInCells, float opacity)
-        {
-            const string mechanismTiles = "SXsr^>v<DHdGoAM12345678URVLE";
-            const float coveredOpacity = .44f;
-            Vector2 grid = new Vector2(roomPositionInCells.x + (level.Width - 1) * .5f,
-                (level.Height - 1) * .5f - roomPositionInCells.y);
-            int centerX = Mathf.RoundToInt(grid.x);
-            int centerY = Mathf.RoundToInt(grid.y);
-            float nearest = 1.08f;
-            for (int y = Mathf.Max(0, centerY - 1); y <= Mathf.Min(level.Height - 1, centerY + 1); y++)
-            {
-                for (int x = Mathf.Max(0, centerX - 1); x <= Mathf.Min(level.Width - 1, centerX + 1); x++)
-                {
-                    char tile = level.Tiles[y * level.Width + x];
-                    if (mechanismTiles.IndexOf(tile) < 0 || (tile == 'o' && level.SpringCount > 8)) continue;
-                    float distance = Mathf.Max(Mathf.Abs(grid.x - x), Mathf.Abs(grid.y - y));
-                    nearest = Mathf.Min(nearest, distance);
-                }
-            }
-
-            // Blend as water slides onto a mechanism and keep any existing fade.
-            return Mathf.Lerp(Mathf.Min(coveredOpacity, opacity), opacity, Mathf.InverseLerp(.58f, 1.08f, nearest));
-        }
-
         void CreateWaterGlowLayer()
         {
             if (geometry == null || waters == null || waters.Length == 0 || waterGlowSprite == null)
@@ -772,6 +801,7 @@ namespace WaterTurn
                 var image = glowObject.GetComponent<Image>();
                 image.sprite = waterGlowSprite;
                 image.color = WaterGlowTint;
+                image.material = waterSurface.Material;
                 image.raycastTarget = false;
                 waterGlows[i] = image;
             }
@@ -933,7 +963,10 @@ namespace WaterTurn
             AnimateTimedSensor();
             AnimateLinkedGate();
             AnimateSpikes();
+            AnimatePressurePlates();
+            AnimateReverseButton();
             var keyboard = Keyboard.current;
+            levelOneSigns?.Update(keyboard);
             if (dying || leaving || inputLocked) return;
             if (keyboard?.escapeKey.wasPressedThisFrame == true)
             {
@@ -952,9 +985,9 @@ namespace WaterTurn
                 HubInteractionRequested?.Invoke(position.Fish);
                 return;
             }
-            if (keyboard.qKey.wasPressedThisFrame) Play(Move.TurnLeft);
-            else if (keyboard.spaceKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame)
-                Play(Move.Turn);
+            if (keyboard.qKey.wasPressedThisFrame) Play(Move.TurnLeft, Key.Q);
+            else if (keyboard.eKey.wasPressedThisFrame) Play(Move.Turn, Key.E);
+            else if (keyboard.spaceKey.wasPressedThisFrame) Play(Move.Turn);
             else if (keyboard.upArrowKey.wasPressedThisFrame || keyboard.wKey.wasPressedThisFrame) Play(Move.Up);
             else if (keyboard.rightArrowKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame) Play(Move.Right);
             else if (keyboard.downArrowKey.wasPressedThisFrame || keyboard.sKey.wasPressedThisFrame) Play(Move.Down);
@@ -992,6 +1025,10 @@ namespace WaterTurn
 
         void OnDisable() => CancelUndoHold();
 
+        void LateUpdate() => waterSurface?.UpdateTransform(geometry);
+
+        void OnDestroy() => waterSurface?.Destroy();
+
         /// <summary>Bind the puzzle to the board that is already in the scene.</summary>
         void Load()
         {
@@ -1019,6 +1056,9 @@ namespace WaterTurn
 
             geometry = boardView.room;
             cell = boardView.cell;
+            waterSurface?.Destroy();
+            waterSurface = new WaterSurface(current, cell, "Art/Water/WaterUI");
+            waterSurface.UpdateTransform(geometry);
             waters = boardView.water ?? new RectTransform[0];
             foams = boardView.foam ?? new RectTransform[0];
             waterMasks = new int[waters.Length];
@@ -1041,7 +1081,10 @@ namespace WaterTurn
             for (int i = 0; i < waters.Length; i++)
             {
                 waterImages[i] = waters[i].GetComponent<Image>();
-                waterScales[i] = waters[i].localScale;
+                waterImages[i].material = waterSurface.Material;
+                // Settled tiles touch at their edges and do not blend over each other.
+                var rect = waters[i].rect;
+                waterScales[i] = new Vector3(cell / rect.width, cell / rect.height, waters[i].localScale.z);
             }
             foamImages = new Image[foams.Length];
             for (int i = 0; i < foams.Length; i++)
@@ -1079,6 +1122,14 @@ namespace WaterTurn
             if (hubMode && StillWaterRoom) ApplyStillWaterPanel();
             else if (hubMode) ApplySidePanelShown();
             else ApplySidePanelHidden();
+            if (IsLevelOne)
+            {
+                hud.panelToggle.gameObject.SetActive(false);
+                hud.home.GetComponentInChildren<Text>(true).text = "回洞穴";
+                hud.GetComponent<CanvasScaler>().screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+                if (levelOneSigns == null) levelOneSigns = new LevelOneSigns(boardFrame, MakeRounded());
+                else levelOneSigns.Reset();
+            }
             NotifyHubFocus();
         }
 
@@ -1109,6 +1160,8 @@ namespace WaterTurn
             portalFlashes.Clear();
             plateImages.Clear();
             plateCells.Clear();
+            platePressed.Clear();
+            plateTransitionUntil.Clear();
             latchImages.Clear();
             latchCells.Clear();
             authoredSensorButton = current.Sensor >= 0 && sensor != null && gateFrame != null;
@@ -1132,6 +1185,9 @@ namespace WaterTurn
             valveSockets.Clear();
             reverseButton = null;
             reverseButtonFace = null;
+            reverseButtonImage = null;
+            reversePressed = false;
+            reverseTransitionUntil = -1f;
             reverseCell = -1;
             if (geometry == null || current == null) return;
             int portalIndex = 0;
@@ -1173,8 +1229,12 @@ namespace WaterTurn
                     float plateSize = cell * PressurePlateArt.Size;
                     var plate = Box("Plate " + p, mechanismLayer, plateSize, plateSize, Color.white);
                     plate.anchoredPosition = Point(p);
+                    var plateImage = plate.GetComponent<Image>();
+                    plateImage.sprite = PressurePlateArt.Released;
                     plateCells.Add(p);
-                    plateImages.Add(plate.GetComponent<Image>());
+                    plateImages.Add(plateImage);
+                    platePressed.Add(false);
+                    plateTransitionUntil.Add(-1f);
                 }
                 else if (tile == '^' || tile == 'v' || tile == '>' || tile == '<')
                 {
@@ -1203,21 +1263,32 @@ namespace WaterTurn
                 }
                 else if (tile == 'r')
                 {
-                    // 反向按钮：珊瑚色菱形底座 + 左右两个小三角（"整排箭头对翻"的意思）。
                     reverseCell = p;
-                    var button = Box("Reverse " + p, mechanismLayer, cell * .70f, cell * .70f,
-                        new Color32(236, 116, 92, 255));
-                    button.anchoredPosition = Point(p);
-                    button.localRotation = Quaternion.Euler(0, 0, 45);
-                    reverseButton = button;
-                    reverseButtonFace = Box("Face", button, cell * .46f, cell * .46f,
-                        new Color32(30, 40, 50, 255)).GetComponent<Image>();
-                    for (int side = -1; side <= 1; side += 2)
+                    if (ReverseButtonArt.Released != null)
                     {
-                        var chevron = Box(side < 0 ? "Chevron L" : "Chevron R", button,
-                            cell * .15f, cell * .15f, new Color32(255, 214, 196, 255));
-                        chevron.anchoredPosition = new Vector2(side * cell * .13f, 0);
-                        chevron.localRotation = Quaternion.Euler(0, 0, 45);
+                        float btnSize = cell * ReverseButtonArt.Size;
+                        var button = Box("Reverse " + p, mechanismLayer, btnSize, btnSize, Color.white);
+                        button.anchoredPosition = Point(p);
+                        reverseButtonImage = button.GetComponent<Image>();
+                        reverseButtonImage.sprite = ReverseButtonArt.Released;
+                    }
+                    else
+                    {
+                        // 反向按钮白模兜底：珊瑚色菱形底座 + 左右两个小三角。
+                        var button = Box("Reverse " + p, mechanismLayer, cell * .70f, cell * .70f,
+                            new Color32(236, 116, 92, 255));
+                        button.anchoredPosition = Point(p);
+                        button.localRotation = Quaternion.Euler(0, 0, 45);
+                        reverseButton = button;
+                        reverseButtonFace = Box("Face", button, cell * .46f, cell * .46f,
+                            new Color32(30, 40, 50, 255)).GetComponent<Image>();
+                        for (int side = -1; side <= 1; side += 2)
+                        {
+                            var chevron = Box(side < 0 ? "Chevron L" : "Chevron R", button,
+                                cell * .15f, cell * .15f, new Color32(255, 214, 196, 255));
+                            chevron.anchoredPosition = new Vector2(side * cell * .13f, 0);
+                            chevron.localRotation = Quaternion.Euler(0, 0, 45);
+                        }
                     }
                 }
                 else if (tile == 's')
@@ -1435,7 +1506,6 @@ namespace WaterTurn
                     if (bodyImage != null)
                     {
                         var tint = WaterTint;
-                        tint.a = WaterOpacity(current, body.anchoredPosition / cell, tint.a);
                         tint.a *= 1f - Mathf.SmoothStep(.3f, 1f, k);
                         bodyImage.color = tint;
                     }
@@ -1668,6 +1738,39 @@ namespace WaterTurn
             spikeRoutines.Clear();
         }
 
+        void AnimatePressurePlates()
+        {
+            if (plateImages.Count == 0 || PressurePlateArt.Released == null) return;
+            float now = Time.unscaledTime;
+            for (int i = 0; i < plateImages.Count; i++)
+            {
+                var img = plateImages[i];
+                if (img == null) continue;
+                Sprite next;
+                if (now < plateTransitionUntil[i] && PressurePlateArt.Pressing != null)
+                    next = PressurePlateArt.Pressing;
+                else if (platePressed[i])
+                    next = PressurePlateArt.Pressed ?? PressurePlateArt.Released;
+                else
+                    next = PressurePlateArt.IdleSpriteAt(i, now);
+                if (img.sprite != next) img.sprite = next;
+            }
+        }
+
+        void AnimateReverseButton()
+        {
+            if (reverseButtonImage == null || ReverseButtonArt.Released == null) return;
+            float now = Time.unscaledTime;
+            Sprite next;
+            if (now < reverseTransitionUntil && ReverseButtonArt.Pressing != null)
+                next = ReverseButtonArt.Pressing;
+            else if (reversePressed)
+                next = ReverseButtonArt.Pressed ?? ReverseButtonArt.Released;
+            else
+                next = ReverseButtonArt.IdleSpriteAt(now);
+            if (reverseButtonImage.sprite != next) reverseButtonImage.sprite = next;
+        }
+
         void AnimateSpikes()
         {
             if (spikeImages.Count == 0 || SpikeArt.Idle == null || SpikeArt.Glint == null) return;
@@ -1778,15 +1881,13 @@ namespace WaterTurn
                 fish.SetAsLastSibling();
             }
             yield return PlayDeathAnimation();
-            yield return WaterFx.Instance.FadeToBlack(.35f);
-            if (hubMode)
-            {
-                dying = false;
-                Load();
-                yield return WaterFx.Open(.4f);
-                yield break;
-            }
-            WaterFx.RestartLevelUnderBlack();
+            yield return WaterFx.Instance.BubbleClose(.40f);
+            fishFacing = FishFacing.Right;
+            fishShown = (FishFacing)(-1);
+            Load();
+            busy = true;
+            yield return WaterFx.Instance.BubbleOpen(.65f);
+            busy = false;
         }
 
         IEnumerator PlayDeathAnimation()
@@ -1808,6 +1909,7 @@ namespace WaterTurn
         {
             if (leaving) yield break;
             leaving = true;
+            interactionAudio.PlayLevelClear();
             int advance = GameSession.NextLevelAfterClear(index);
             yield return new WaitForSecondsRealtime(.35f);
             string title = index >= Campaign.VisibleLevels ? "隐藏关完成"
@@ -1861,7 +1963,7 @@ namespace WaterTurn
             hud.instructions.text = current.Hint;
         }
 
-        void Play(Move move)
+        void Play(Move move, Key tutorialKey = Key.None)
         {
             if (won || busy || dying || position == null) return;
             // 静水大厅：转动没有意义（水一格都不会动），直接忽略，免得把地图转歪。
@@ -1905,6 +2007,7 @@ namespace WaterTurn
             // Rotating is always allowed, even when the turn would carry the fish
             // into a gate. The gate is what kills; the turn is just how the fish
             // got there — Animate's gate check handles it once the room settles.
+            levelOneSigns?.AcceptRotation(tutorialKey);
             StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion, absorbedAt: absorbedAt));
         }
 
@@ -1916,7 +2019,7 @@ namespace WaterTurn
             float angle = source.Turn * 90;
             if (move == Move.Turn || move == Move.TurnLeft)
             {
-                PlaySplash();
+                PlayRoomTurnAudio();
                 float direction = move == Move.Turn ? 1f : -1f;
                 yield return RotateBoard(source, angle, direction * 90f, .19f);
                 angle += direction * 90;
@@ -1931,6 +2034,7 @@ namespace WaterTurn
             yield return SlideBoard(source, result, angle, duration, portalPaths, boxMotion: boxMotion, spongeEats: spongeEats);
             history.Push((source, portalPaths, boxMotion, spongeEats));
             position = result;
+            levelOneSigns?.Moved();
             if (hubMode)
             {
                 busy = false;
@@ -2150,7 +2254,7 @@ namespace WaterTurn
 
         static float SlideDuration(int transits, int maxSpongeEats = 0)
         {
-            float baseDuration = transits == 0 ? .16f : Mathf.Min(1.6f, .4f + transits * .4f);
+            float baseDuration = transits == 0 ? .16f : Mathf.Min(2.8f, .55f + transits * .85f);
             if (maxSpongeEats <= 0) return baseDuration;
             return Mathf.Max(baseDuration, .24f + (maxSpongeEats - 1) * .11f);
         }
@@ -2166,14 +2270,11 @@ namespace WaterTurn
         {
             if (portalImages.Count == 0) return;
             EnsurePortalFrames();
+            var idle = PortalIdleFrame();
             foreach (var portal in portalImages)
             {
-                int dir = current != null && portal.Key < current.PortalDir.Length && current.PortalDir[portal.Key] >= 0
-                    ? current.PortalDir[portal.Key]
-                    : 2;
-                var idle = PortalIdleFrame(dir);
                 var sprite = portalFlashes.TryGetValue(portal.Key, out int frame)
-                    ? directionalPortalFrames[dir][PortalIdleFrameCount + frame] ?? portalFrames[PortalIdleFrameCount + frame] ?? idle
+                    ? portalFrames[PortalIdleFrameCount + frame] ?? idle
                     : idle;
                 if (portal.Value.sprite != sprite) portal.Value.sprite = sprite;
             }
@@ -2286,7 +2387,7 @@ namespace WaterTurn
                     if (waterImages[i] != null)
                     {
                         var drained = WaterTint;
-                        drained.a = WaterOpacity(current, waters[i].anchoredPosition / cell, drained.a) * alpha;
+                        drained.a *= alpha;
                         waterImages[i].color = drained;
                     }
                     if (i < foams.Length && foams[i] != null) foams[i].gameObject.SetActive(false);
@@ -2328,7 +2429,7 @@ namespace WaterTurn
                 waters[i].anchoredPosition = waterLocation;
                 if (waterPaintScales != null && i < waterPaintScales.Length) waterPaintScales[i] = scale;
                 var waterColor = WaterTint;
-                waterColor.a = WaterOpacity(current, waterLocation / cell, Mathf.Lerp(waterColor.a, .54f, exitBlend)) * undoFade;
+                waterColor.a = Mathf.Lerp(waterColor.a, .54f, exitBlend) * undoFade;
                 if (waterPaintColors != null && i < waterPaintColors.Length) waterPaintColors[i] = waterColor;
                 if (waterMergeStarts == null || i >= waterMergeStarts.Length || waterMergeStarts[i] < 0f)
                 {
@@ -2384,8 +2485,17 @@ namespace WaterTurn
             for (int i = 0; i < plateImages.Count; i++)
             {
                 bool pressed = target.HasBox(plateCells[i]);
-                plateImages[i].sprite = pressed ? PressurePlateArt.Pressed : PressurePlateArt.Released;
-                plateImages[i].color = pressed ? (Color)PressurePlateArt.PressedTint : Color.white;
+                if (pressed != platePressed[i])
+                {
+                    platePressed[i] = pressed;
+                    plateTransitionUntil[i] = Time.unscaledTime + 0.07f;
+                }
+                plateImages[i].sprite = Time.unscaledTime < plateTransitionUntil[i] && PressurePlateArt.Pressing != null
+                    ? PressurePlateArt.Pressing
+                    : pressed
+                        ? PressurePlateArt.Pressed
+                        : PressurePlateArt.IdleSpriteAt(i, Time.unscaledTime);
+                plateImages[i].color = Color.white;
             }
             for (int i = 0; i < latchImages.Count; i++)
                 latchImages[i].color = System.Array.IndexOf(target.Water, latchCells[i]) >= 0
@@ -2414,7 +2524,21 @@ namespace WaterTurn
                         ? new Color32(58, 30, 26, 255)
                         : ValveArt.SocketColor;
             }
-            if (reverseButton != null)
+            if (reverseButtonImage != null)
+            {
+                if (reversed != reversePressed)
+                {
+                    reversePressed = reversed;
+                    reverseTransitionUntil = Time.unscaledTime + 0.07f;
+                }
+                reverseButtonImage.sprite = Time.unscaledTime < reverseTransitionUntil && ReverseButtonArt.Pressing != null
+                    ? ReverseButtonArt.Pressing
+                    : reversed
+                        ? (ReverseButtonArt.Pressed ?? ReverseButtonArt.Released)
+                        : ReverseButtonArt.IdleSpriteAt(Time.unscaledTime);
+                reverseButtonImage.color = Color.white;
+            }
+            else if (reverseButton != null)
             {
                 reverseButton.localScale = Vector3.one * (reversed ? .84f : 1f);
                 if (reverseButtonFace != null)
@@ -2430,11 +2554,12 @@ namespace WaterTurn
                 float scale = 1f;
                 var rawPath = portalPaths?[reversing ? source.Rider : target.Rider];
                 IReadOnlyList<PortalTransit> path = rawPath;
-                if (!reversing && target.GateDeathCell >= 0)
+                if (!reversing && (target.GateDeathCell >= 0 || target.ExitCell >= 0))
                 {
-                    if (rawPath == null || target.GateDeathPortalCount <= 0) path = null;
-                    else if (target.GateDeathPortalCount < rawPath.Count)
-                        path = rawPath.GetRange(0, target.GateDeathPortalCount);
+                    int limitCount = target.GateDeathCell >= 0 ? target.GateDeathPortalCount : target.ExitPortalCount;
+                    if (rawPath == null || limitCount <= 0) path = null;
+                    else if (limitCount < rawPath.Count)
+                        path = rawPath.GetRange(0, limitCount);
                 }
                 fish.anchoredPosition = path == null ? Vector2.Lerp(from, to, fraction)
                     : PortalPosition(fromCell, toCell, path, progress, out scale);
@@ -2479,7 +2604,7 @@ namespace WaterTurn
                   " / " + position.Water.Length : "";
             hud.readout.text = "步数 " + history.Count + gateState + pearlState + spongeState;
             hud.mechanism.text = Campaign.Chapters[Campaign.Chapter(index)] +
-                (current.HasPortal ? "   ·   传送门须顺箭头进入，堵口右溢、满则穿过" : "") +
+                (current.HasPortal ? "   ·   蓝色光环为对称传送门，堵口先右后左溢出，满则穿过" : "") +
                 (current.HasLatch ? "   ·   感应格进水时亮青色" : "") +
                 (current.HasValve ? "   ·   白箭头为单向阀" : "") +
                 (current.HasReverse ? "   ·   红钮被水压住时全场箭头反向" : "") +
@@ -2505,7 +2630,7 @@ namespace WaterTurn
         void ToggleSidePanel()
         {
             // 静水大厅是整屏地图，面板收起来了就不再让 Tab 把它拉回来。
-            if (StillWaterRoom) return;
+            if (StillWaterRoom || IsLevelOne) return;
             ShowSidePanel(panelHidden);
         }
 
@@ -2581,7 +2706,8 @@ namespace WaterTurn
             float extent = Mathf.Max(current.Width, current.Height) * cell;
             if (extent <= 0f) return 1f;
             float room = Mathf.Min(BoardFrameWidthExpanded * .88f, BoardFrameHeight * .88f);
-            return Mathf.Clamp(room / extent, 1f, 2.6f);
+            // Reserve the side walls for the signs throughout a quarter-turn.
+            return Mathf.Clamp(room / extent, 1f, IsLevelOne ? 1.05f : 2.6f);
         }
 
         void Advance()
@@ -2692,6 +2818,7 @@ namespace WaterTurn
             position = target;
             won = false;
             busy = false;
+            levelOneSigns?.Undid();
             hud.status.text = "已恢复到上一步。";
             Paint(position, position, position.Turn * 90f, 1);
             Refresh();

@@ -26,6 +26,7 @@ namespace WaterTurn
         const int RefWidth = 1280, RefHeight = 800;
         public const float IrisSeconds = .6f;
         public const float BlackHoldSeconds = .3f;
+        const float IrisSfxVolume = .42f;
 
         static WaterFx instance;
 
@@ -38,8 +39,8 @@ namespace WaterTurn
             }
         }
 
-        /// <summary>True when a level/scene change will open the iris on load.</summary>
-        public static bool PendingIrisOpen => instance != null && instance.pendingOpen;
+        /// <summary>True when a level/scene change will open the iris or bubbles on load.</summary>
+        public static bool PendingIrisOpen => instance != null && (instance.pendingOpen || instance.pendingBubbleOpen);
 
         static WaterFx Create()
         {
@@ -58,6 +59,10 @@ namespace WaterTurn
         RectTransform debrisLayer;
         readonly List<Debris> debris = new List<Debris>();
 
+        Image bubbleBackdrop;
+        BubbleGraphic bubbleGraphic;
+        readonly BubbleItem[] bubbles = new BubbleItem[240];
+
         Image dimmer;
         RawImage blurImage;
         Texture2D blurTexture;
@@ -70,6 +75,11 @@ namespace WaterTurn
 
         bool transitioning;
         bool pendingOpen;
+        bool pendingBubbleOpen;
+        float irisSfxScale = 1f;
+        AudioSource sfxSource;
+        AudioSource bubbleSfxSource;
+        AudioClip irisCloseClip, irisOpenClip, bubbleTransitionClip;
 
         /// <summary>
         /// Presentation-only speed knob (1 = real time). Lower it to inspect a
@@ -144,7 +154,27 @@ namespace WaterTurn
             blackout.raycastTarget = false;
             blackout.enabled = false;
 
+            bubbleBackdrop = FullImage("BubbleBackdrop", new Color32(10, 48, 68, 255), false);
+            bubbleBackdrop.raycastTarget = false;
+            bubbleBackdrop.enabled = false;
+            bubbleGraphic = FullGraphic<BubbleGraphic>("BubbleCurtain");
+            bubbleGraphic.raycastTarget = false;
+            bubbleGraphic.enabled = false;
+            bubbleGraphic.sheet = Resources.Load<Texture2D>("Art/BubbleTransition/bubbles_sheet");
+            bubbleGraphic.items = bubbles;
+            bubbleGraphic.count = bubbles.Length;
+
             BuildCard();
+
+            sfxSource = gameObject.AddComponent<AudioSource>();
+            sfxSource.playOnAwake = false;
+            sfxSource.spatialBlend = 0f;
+            bubbleSfxSource = gameObject.AddComponent<AudioSource>();
+            bubbleSfxSource.playOnAwake = false;
+            bubbleSfxSource.spatialBlend = 0f;
+            irisCloseClip = Resources.Load<AudioClip>("Audio/TransitionClose");
+            irisOpenClip = Resources.Load<AudioClip>("Audio/TransitionOpen");
+            bubbleTransitionClip = Resources.Load<AudioClip>("Audio/BubbleTransition");
 
             flash = FullImage("Flash", new Color(0.82f, 0.95f, 1f, 0f), false).GetComponent<Image>();
             flash.raycastTarget = false;
@@ -255,6 +285,7 @@ namespace WaterTurn
             var button = buttonImage.gameObject.AddComponent<Button>();
             button.targetGraphic = buttonImage;
             button.onClick.AddListener(() => confirmed = true);
+            InteractionAudio.BindButton(button);
             cardAction = NewText(buttonImage.rectTransform, "Label", "", 17, new Color32(16, 43, 55, 255),
                 new Vector2(0, 1), new Vector2(230, 40), TextAnchor.MiddleCenter, FontStyle.Bold, font);
 
@@ -311,8 +342,16 @@ namespace WaterTurn
             Mathf.Sqrt(canvasRect.rect.width * canvasRect.rect.width +
                        canvasRect.rect.height * canvasRect.rect.height) * .5f + 12f;
 
+        void PlayIrisSfx(AudioClip clip)
+        {
+            if (clip == null || sfxSource == null) return;
+            sfxSource.pitch = UnityEngine.Random.Range(.97f, 1.03f);
+            sfxSource.PlayOneShot(clip, IrisSfxVolume * irisSfxScale);
+        }
+
         IEnumerator IrisCloseRoutine(float seconds)
         {
+            PlayIrisSfx(irisCloseClip);
             iris.enabled = true;
             iris.center = IrisCenter;
             float max = IrisMaxRadius;
@@ -327,20 +366,45 @@ namespace WaterTurn
             iris.SetVerticesDirty();
         }
 
-        IEnumerator IrisOpenRoutine(float seconds)
+        IEnumerator IrisOpenRoutine(float seconds, RectTransform focus = null)
         {
+            PlayIrisSfx(irisOpenClip);
             blackout.enabled = false;
             iris.enabled = true;
             iris.center = IrisCenter;
             float max = IrisMaxRadius;
+            float startRadius = 0f;
+            if (focus != null)
+            {
+                var focusCanvas = focus.GetComponentInParent<Canvas>();
+                var camera = focusCanvas != null && focusCanvas.renderMode != RenderMode.ScreenSpaceOverlay
+                    ? focusCanvas.worldCamera : null;
+                var screen = RectTransformUtility.WorldToScreenPoint(camera, focus.position);
+                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out var center);
+                iris.center = center;
+                var corner = new Vector2(canvasRect.rect.width * .5f + Mathf.Abs(center.x),
+                    canvasRect.rect.height * .5f + Mathf.Abs(center.y));
+                max = corner.magnitude + 12f;
+                startRadius = Mathf.Min(canvasRect.rect.width, canvasRect.rect.height) * .09f;
+                for (float t = 0f; t < .24f; t += Dt)
+                {
+                    iris.radius = startRadius * Mathf.SmoothStep(0f, 1f, t / .24f);
+                    iris.SetVerticesDirty();
+                    yield return null;
+                }
+                iris.radius = startRadius;
+                iris.SetVerticesDirty();
+                for (float t = 0f; t < .35f; t += Dt) yield return null;
+            }
             for (float t = 0f; t < seconds; t += Dt)
             {
                 float k = EaseOutCubic(Mathf.Clamp01(t / seconds));
-                iris.radius = max * k;
+                iris.radius = Mathf.Lerp(startRadius, max, k);
                 iris.SetVerticesDirty();
                 yield return null;
             }
             iris.enabled = false;
+            irisSfxScale = 1f;
         }
 
         // ------------------------------------------------------ scene routes
@@ -359,6 +423,7 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
+            fx.irisSfxScale = 1f;
             fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterLevel(level)));
         }
 
@@ -367,6 +432,7 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
+            fx.irisSfxScale = 1f;
             fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterHub(fromLevel)));
         }
 
@@ -375,6 +441,7 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
+            fx.irisSfxScale = .5f;
             fx.StartCoroutine(fx.GoRoutine(() => LevelManager.Instance.RestartLevel()));
         }
 
@@ -386,7 +453,19 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
+            fx.irisSfxScale = .5f;
             fx.StartCoroutine(fx.UnderBlackRoutine(() => LevelManager.Instance.RestartLevel()));
+        }
+
+        /// <summary>
+        /// The screen is already covered by the bubble curtain after death;
+        /// hold briefly, reload the level, and let the bubbles rise away.
+        /// </summary>
+        public static void RestartLevelUnderBubbles()
+        {
+            var fx = Instance;
+            if (fx.transitioning) return;
+            fx.StartCoroutine(fx.UnderBubblesRoutine(() => LevelManager.Instance.RestartLevel()));
         }
 
         /// <summary>The caller already closed the iris; hold, then load and open.</summary>
@@ -394,6 +473,7 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
+            fx.irisSfxScale = 1f;
             fx.StartCoroutine(fx.UnderBlackRoutine(() => GameSession.EnterLevel(level)));
         }
 
@@ -424,18 +504,44 @@ namespace WaterTurn
             load();
         }
 
-        void ResetOverlays()
+        IEnumerator UnderBubblesRoutine(Action load)
+        {
+            transitioning = true;
+            ResetOverlays(keepBubbles: true);
+            bubbleBackdrop.enabled = true;
+            bubbleBackdrop.color = new Color32(10, 48, 68, 255);
+            for (float t = 0f; t < .12f; t += Mathf.Min(Dt, 1f / 30f))
+            {
+                StepBubblesNoWrap(Mathf.Min(Dt, 1f / 30f), 1f);
+                yield return null;
+            }
+            pendingBubbleOpen = true;
+            load();
+        }
+
+        void ResetOverlays(bool keepBubbles = false)
         {
             dissolve.enabled = false;
             flash.enabled = false;
             ring.enabled = false;
             blackout.enabled = false;
+            if (!keepBubbles)
+            {
+                bubbleBackdrop.enabled = false;
+                if (bubbleGraphic != null) bubbleGraphic.enabled = false;
+            }
             HideCard();
             ClearDebris();
         }
 
         void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
+            if (pendingBubbleOpen)
+            {
+                pendingBubbleOpen = false;
+                StartCoroutine(OpenBubblesOnLoadRoutine());
+                return;
+            }
             if (!pendingOpen)
             {
                 transitioning = false;
@@ -443,6 +549,15 @@ namespace WaterTurn
             }
             pendingOpen = false;
             StartCoroutine(OpenOnLoadRoutine());
+        }
+
+        IEnumerator OpenBubblesOnLoadRoutine()
+        {
+            blackout.enabled = false;
+            iris.enabled = false;
+            yield return null;
+            yield return BubbleOpen(.55f);
+            transitioning = false;
         }
 
         IEnumerator OpenOnLoadRoutine()
@@ -453,7 +568,8 @@ namespace WaterTurn
             iris.radius = 0f;
             iris.SetVerticesDirty();
             yield return null;
-            yield return IrisOpenRoutine(IrisSeconds);
+            var game = FindFirstObjectByType<WaterGame>();
+            yield return IrisOpenRoutine(IrisSeconds, game != null && !game.hubMode ? game.FishTransform : null);
             transitioning = false;
         }
 
@@ -472,6 +588,186 @@ namespace WaterTurn
                 yield return null;
             }
             blackout.color = targetColor;
+        }
+
+        // -------------------------------------------------------- bubble transition
+
+        public struct BubbleItem
+        {
+            public float BaseX;
+            public float X;
+            public float Y;
+            public float Speed;
+            public float WobbleAmp;
+            public float WobbleFreq;
+            public float WobblePhase;
+            public float Age;
+            public float Size;
+            public int Frame;
+        }
+
+        /// <summary>
+        /// Single-wave SpongeBob-style bubble band: spawns a dense cluster of bubbles
+        /// below the screen that surges rapidly upward to cover the entire viewport
+        /// while the deep-sea teal backdrop fades in behind it (no trailing bubbles).
+        /// </summary>
+        public IEnumerator BubbleClose(float seconds = .40f)
+        {
+            float duration = Mathf.Max(.1f, seconds);
+            float w = Mathf.Max(RefWidth, canvasRect.rect.width);
+            float h = Mathf.Max(RefHeight, canvasRect.rect.height);
+
+            if (bubbleTransitionClip != null && bubbleSfxSource != null)
+            {
+                bubbleSfxSource.Stop();
+                bubbleSfxSource.clip = bubbleTransitionClip;
+                bubbleSfxSource.volume = .55f;
+                bubbleSfxSource.pitch = UnityEngine.Random.Range(.98f, 1.02f);
+                bubbleSfxSource.Play();
+            }
+
+            bubbleBackdrop.enabled = true;
+            bubbleBackdrop.color = new Color(10f / 255f, 48f / 255f, 68f / 255f, 0f);
+            bubbleGraphic.enabled = true;
+            bubbleGraphic.alpha = 1f;
+            bubbleGraphic.transform.SetAsLastSibling();
+
+            // A cohesive bubble band with organic wavy leading/trailing edges and ragged tail bubbles.
+            float bandHeight = h * 1.05f;
+            float travel = h + bandHeight * .15f;
+            float uniformSpeed = travel / duration;
+            float phaseA = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float phaseB = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float phaseC = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+            float phaseD = UnityEngine.Random.Range(0f, Mathf.PI * 2f);
+
+            const int cols = 16;
+            int count = bubbles.Length;
+            int rows = Mathf.CeilToInt((float)count / cols);
+            for (int i = 0; i < count; i++)
+            {
+                int spriteIdx = UnityEngine.Random.Range(0, 6);
+                int colIdx = i % cols;
+                int rowIdx = i / cols;
+                float col = (colIdx + UnityEngine.Random.Range(.08f, .92f)) / cols;
+                float row = (rowIdx + UnityEngine.Random.Range(.05f, .95f)) / rows;
+                float baseX = Mathf.Lerp(-w * .54f, w * .54f, col);
+
+                float leadWave = Mathf.Sin(col * 9.5f + phaseA) * 85f + Mathf.Sin(col * 21f + phaseB) * 40f;
+                float tailWave = Mathf.Sin(col * 7.2f + phaseC) * 120f + Mathf.Cos(col * 16f + phaseD) * 55f;
+                float edgeWave = Mathf.Lerp(tailWave, leadWave, row);
+                float extraTail = (row < .22f && UnityEngine.Random.value < .45f)
+                    ? -UnityEngine.Random.Range(60f, 220f)
+                    : 0f;
+
+                // row=1 is the leading top edge of the band; row=0 is the trailing bottom edge.
+                float startY = -h * .5f - 60f - (1f - row) * bandHeight + edgeWave
+                             + UnityEngine.Random.Range(-65f, 65f) + extraTail;
+
+                float size = spriteIdx <= 2
+                    ? UnityEngine.Random.Range(96f, 205f)
+                    : UnityEngine.Random.Range(52f, 128f);
+
+                bubbles[i] = new BubbleItem
+                {
+                    BaseX = baseX,
+                    X = baseX,
+                    Y = startY,
+                    Speed = uniformSpeed * UnityEngine.Random.Range(.88f, 1.14f),
+                    WobbleAmp = UnityEngine.Random.Range(6f, 18f),
+                    WobbleFreq = UnityEngine.Random.Range(5f, 9f),
+                    WobblePhase = UnityEngine.Random.Range(0f, Mathf.PI * 2f),
+                    Age = 0f,
+                    Size = size,
+                    Frame = spriteIdx,
+                };
+            }
+
+            for (float t = 0f; t < duration;)
+            {
+                float dt = Mathf.Min(Dt, 1f / 30f);
+                t += dt;
+                float k = Mathf.Clamp01(t / duration);
+                float bgAlpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01((k - .15f) / .75f));
+                bubbleBackdrop.color = new Color(10f / 255f, 48f / 255f, 68f / 255f, bgAlpha);
+                StepBubblesNoWrap(dt, 1f);
+                yield return null;
+            }
+
+            bubbleBackdrop.color = new Color32(10, 48, 68, 255);
+            StepBubblesNoWrap(0f, 1f);
+        }
+
+        /// <summary>
+        /// Finishes sweeping the single bubble band completely off the top of the
+        /// screen (with no trailing bubbles), then smoothly fades out the deep-sea
+        /// backdrop to reveal the freshly reset level.
+        /// </summary>
+        public IEnumerator BubbleOpen(float seconds = .65f)
+        {
+            if (bubbleGraphic == null || !bubbleGraphic.enabled)
+            {
+                bubbleBackdrop.enabled = false;
+                yield break;
+            }
+
+            float h = Mathf.Max(RefHeight, canvasRect.rect.height);
+            float moveSeconds = Mathf.Max(.1f, seconds * .54f); // ~0.35s
+            float fadeSeconds = Mathf.Max(.1f, seconds * .46f); // ~0.30s
+
+            // Ensure every bubble in the band clears past the top edge within moveSeconds.
+            float topExitY = h * .5f + 140f;
+            for (int i = 0; i < bubbles.Length; i++)
+            {
+                var b = bubbles[i];
+                float remaining = topExitY - b.Y;
+                if (remaining > 0f)
+                    b.Speed = Mathf.Max(b.Speed, remaining / (moveSeconds * .95f));
+                bubbles[i] = b;
+            }
+
+            // Phase 1: sweep the bubble band completely off the top edge (no new bubbles follow).
+            for (float t = 0f; t < moveSeconds;)
+            {
+                float dt = Mathf.Min(Dt, 1f / 30f);
+                t += dt;
+                bubbleBackdrop.color = new Color32(10, 48, 68, 255);
+                StepBubblesNoWrap(dt, 1f);
+                yield return null;
+            }
+
+            bubbleGraphic.enabled = false;
+
+            // Phase 2: after all bubbles have exited the top, fade out the backdrop.
+            for (float t = 0f; t < fadeSeconds;)
+            {
+                float dt = Mathf.Min(Dt, 1f / 30f);
+                t += dt;
+                float alpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / fadeSeconds));
+                bubbleBackdrop.color = new Color(10f / 255f, 48f / 255f, 68f / 255f, alpha);
+                bubbleBackdrop.enabled = alpha > .005f;
+                if (bubbleSfxSource != null && bubbleSfxSource.isPlaying)
+                    bubbleSfxSource.volume = .55f * alpha;
+                yield return null;
+            }
+
+            if (bubbleSfxSource != null) bubbleSfxSource.Stop();
+            bubbleBackdrop.enabled = false;
+        }
+
+        void StepBubblesNoWrap(float dt, float alpha)
+        {
+            for (int i = 0; i < bubbles.Length; i++)
+            {
+                var b = bubbles[i];
+                b.Age += dt;
+                b.Y += b.Speed * dt;
+                b.X = b.BaseX + Mathf.Sin(b.Age * b.WobbleFreq + b.WobblePhase) * b.WobbleAmp;
+                bubbles[i] = b;
+            }
+
+            bubbleGraphic.alpha = alpha;
+            bubbleGraphic.SetVerticesDirty();
         }
 
         /// <summary>Cold flash, shock ring, diamond-grid shatter and pixel debris.</summary>
@@ -887,6 +1183,51 @@ namespace WaterTurn
                 vh.AddVert(d, tint, Vector2.zero);
                 vh.AddTriangle(index, index + 1, index + 2);
                 vh.AddTriangle(index, index + 2, index + 3);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Renders all full-screen transition bubbles in a single CanvasRenderer mesh
+    /// from the 6-frame horizontal spritesheet so 240+ moving bubbles incur zero
+    /// UI layout/rebuild overhead.
+    /// </summary>
+    public sealed class BubbleGraphic : MaskableGraphic
+    {
+        public Texture sheet;
+        public WaterFx.BubbleItem[] items;
+        public int count;
+        public float alpha;
+
+        public override Texture mainTexture => sheet != null ? sheet : base.mainTexture;
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            if (alpha <= .001f || items == null || count <= 0) return;
+
+            byte a = (byte)(Mathf.Clamp01(alpha) * 255f);
+            var tint = new Color32(255, 255, 255, a);
+            const float invFrames = 1f / 6f;
+
+            for (int i = 0; i < count; i++)
+            {
+                var b = items[i];
+                float half = b.Size * .5f;
+                float x0 = b.X - half;
+                float x1 = b.X + half;
+                float y0 = b.Y - half;
+                float y1 = b.Y + half;
+                float u0 = b.Frame * invFrames;
+                float u1 = u0 + invFrames;
+
+                int idx = vh.currentVertCount;
+                vh.AddVert(new Vector3(x0, y0), tint, new Vector2(u0, 0f));
+                vh.AddVert(new Vector3(x0, y1), tint, new Vector2(u0, 1f));
+                vh.AddVert(new Vector3(x1, y1), tint, new Vector2(u1, 1f));
+                vh.AddVert(new Vector3(x1, y0), tint, new Vector2(u1, 0f));
+                vh.AddTriangle(idx, idx + 1, idx + 2);
+                vh.AddTriangle(idx, idx + 2, idx + 3);
             }
         }
     }
