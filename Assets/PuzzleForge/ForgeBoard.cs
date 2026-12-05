@@ -46,7 +46,7 @@ namespace WaterTurn.Forge
         int columns, rows;
         float areaWidth, areaHeight, tileSize, propInset;
         bool interactive;
-        static Sprite water, fish, exit;
+        static Sprite water, fish;
 
         public int Columns => columns;
         public int Rows => rows;
@@ -100,7 +100,8 @@ namespace WaterTurn.Forge
                     glyph.text = prop.sprite != null ? "" : style.glyph;
                     glyph.color = style.fg;
                     prop.enabled = prop.sprite != null || glyph.text.Length > 0;
-                    prop.color = prop.sprite != null ? Color.white : style.bg;
+                    prop.color = tile == 'E' && prop.sprite != null ? ExitWhirlpoolView.BoardTint :
+                        prop.sprite != null ? Color.white : style.bg;
                     if (tile == '1' || tile == '2') portals.Add(prop);
                 }
             }
@@ -115,7 +116,7 @@ namespace WaterTurn.Forge
             {
                 case '#': return ForgeTerrain.WallPreview;
                 case '.': return ForgeTerrain.Floor;
-                case 'E': return exit != null ? exit : (exit = Resources.Load<Sprite>("Art/Exit/exit_1") ?? Resources.Load<Sprite>("Art/Ground/exit_rounded"));
+                case 'E': return ExitWhirlpoolView.FirstFrame;
                 case '~': return water != null ? water : (water = Resources.Load<Sprite>("Art/Water/water_0"));
                 case 'P': return fish != null ? fish : (fish = Resources.Load<Sprite>("Art/Fish/swim_right_0"));
                 case '1':

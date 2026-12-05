@@ -2697,7 +2697,7 @@ PrefabInstance:
     - target: {fileID: 6655125798950603791, guid: 482c14cdb80d93d4c9519872cd82bdcc, type: 3}
       propertyPath: m_Sprite
       value: 
-      objectReference: {fileID: 21300000, guid: 19a897efd8ac4c60b429e8c25ff08516, type: 3}
+      objectReference: {fileID: 21300000, guid: 2882879b9f41e8b43bab16264cd9ec1a, type: 3}
     - target: {fileID: 8551595568213619010, guid: 482c14cdb80d93d4c9519872cd82bdcc, type: 3}
       propertyPath: m_Pivot.x
       value: 0.5

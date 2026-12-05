@@ -54,7 +54,7 @@ namespace WaterTurn
         static bool deathReady;
 
         /// <summary>Per-frame durations of the death set, straight from the Aseprite tags.</summary>
-        public static readonly float[] DeathSeconds = {.09f, .12f, .15f, .18f, .22f, .32f};
+        public static readonly float[] DeathSeconds = {.07f, .07f, .07f, .07f, .07f, .08f};
 
         public const int DeathFrameCount = 6;
 

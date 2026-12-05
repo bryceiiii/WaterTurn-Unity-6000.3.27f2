@@ -30,7 +30,7 @@ namespace WaterTurn.EditorTools
                 if (image != null)
                 {
                     image.sprite = sprite;
-                    image.color = Color.white;
+                    image.color = ExitWhirlpoolView.BoardTint;
                     image.preserveAspect = true;
                 }
 
@@ -38,7 +38,7 @@ namespace WaterTurn.EditorTools
                     root.AddComponent<ExitWhirlpoolView>();
 
                 PrefabUtility.SaveAsPrefabAsset(root, PrefabPath);
-                Debug.Log("WaterTurn: 已更新 Prop_Exit.prefab 为古石涌泉漩涡动画。");
+                Debug.Log("WaterTurn: 已更新 Prop_Exit.prefab 为无边框漩涡动画。");
             }
             finally
             {

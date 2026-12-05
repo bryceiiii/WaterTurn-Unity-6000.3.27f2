@@ -255,13 +255,12 @@ namespace WaterTurn
         int startMenuClosedFrame = -1;
         Transform hudCanvas;
         CanvasGroup startMenu;
-        Texture2D startMenuGradient;
-        GameObject[] startMenuPages;
-        Button playButton, fullscreenButton;
-        Selectable startMenuDefault;
+        Text titlePrompt;
+        SceneMusic titleMusic;
+        PausePanel pausePanel;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStartMenu() => startMenuAccepted = tutorialArrival = false;
+        internal static void ResetStartMenu() => startMenuAccepted = tutorialArrival = false;
 
         internal static void AcceptTutorialArrival() => startMenuAccepted = tutorialArrival = true;
 
@@ -328,15 +327,14 @@ namespace WaterTurn
             waterSurface.UpdateTransform(Room.Root);
             foreach (var drop in Room.Water) drop.sharedMaterial = waterSurface.Material;
             BuildHud();
-            var mix = AudioMixConfig.Current;
-            gameObject.AddComponent<SceneMusic>().Play("Audio/HubMusic",
-                mix != null ? mix.hubMusic : AudioMixConfig.DefaultHubMusicVolume);
             SelectTarget(targetChapter, userInitiated: false);
             RefreshOnboarding();
 
             bool chapterJustCleared = lastCompleted >= 0 && lastCompleted < Campaign.VisibleLevels &&
                 (lastCompleted + 1) % Campaign.LevelsPerChapter == 0;
             int clearedChapter = chapterJustCleared ? Campaign.Chapter(lastCompleted) : -1;
+            bool showTitle = clearedChapter < 0 && returned < 0 && returnedChapter < 0 && !startMenuAccepted;
+            if (!showTitle) PlayHubMusic();
 
             if (clearedChapter >= 0 && clearedChapter < Palaces.Length)
             {
@@ -351,7 +349,7 @@ namespace WaterTurn
                         ? $"已通关第 {ch + 1} 章。可继续旋转大厅探索其余宫殿。"
                         : $"已从第 {ch + 1} 章返回潮汐大厅。";
             }
-            else if (returnedChapter < 0 && !startMenuAccepted)
+            else if (showTitle)
             {
                 BuildStartMenu();
             }
@@ -497,7 +495,6 @@ namespace WaterTurn
 
         void OnDestroy()
         {
-            if (startMenuGradient != null) Destroy(startMenuGradient);
             waterSurface?.Destroy();
             if (backdrop != null) Destroy(backdrop.gameObject);
             if (backdropRoot != null) Destroy(backdropRoot.gameObject);
@@ -1073,6 +1070,7 @@ namespace WaterTurn
             hud.sizeDelta = scaler.referenceResolution;
             hudGroup = hud.gameObject.AddComponent<CanvasGroup>();
             overviewButton = ActionButton(hud, "潮汐图 · Tab", 41, 29, 148, ToggleOverview);
+            ActionButton(hud, "暂停 · Esc", 198, 29, 118, OpenPause);
 
             ForgeUi.Box(hud, "Objective", Glass, 25, 88, 326, 186);
             title = ForgeUi.Label(hud, "", 22, Paper, TextAnchor.MiddleLeft, 41, 94, 294, 34);
@@ -1517,11 +1515,13 @@ namespace WaterTurn
                 Room.Fish.color = Paper;
                 Room.Fish.flipX = fishFacing == FishFacing.Left;
             }
-            yield return PlayDeathAnimation();
-            yield return WaterFx.Instance.BubbleClose(.40f);
+            var reaction = StartCoroutine(PlayDeathAnimation());
+            yield return new WaitForSecondsRealtime(.16f);
+            yield return WaterFx.Instance.DeathTide(view.WorldToScreenPoint(CameraTarget()), opening: false);
+            yield return reaction;
             ResetStateImmediate();
             FocusCamera(CameraTarget());
-            yield return WaterFx.Instance.BubbleOpen(.65f);
+            yield return WaterFx.Instance.DeathTide(view.WorldToScreenPoint(CameraTarget()), opening: true);
             dying = false;
             busy = false;
             status.text = "已回到潮汐大厅起点。";
@@ -1887,9 +1887,19 @@ namespace WaterTurn
             RefreshOnboarding();
         }
 
+        void PlayHubMusic()
+        {
+            var mix = AudioMixConfig.Current;
+            gameObject.AddComponent<SceneMusic>().Play("Audio/HubUnderwaterPad",
+                .8f * (mix != null ? mix.hubMusic : AudioMixConfig.DefaultHubMusicVolume));
+        }
+
         void BuildStartMenu()
         {
             startMenuOpen = true;
+            titleMusic = gameObject.AddComponent<SceneMusic>();
+            var mix = AudioMixConfig.Current;
+            titleMusic.Play("Audio/Aquaria", .7f * (mix != null ? mix.hubMusic : AudioMixConfig.DefaultHubMusicVolume));
             hudGroup.gameObject.SetActive(false);
             RefreshOnboarding();
             UpdateSpatialGuidance();
@@ -1898,98 +1908,25 @@ namespace WaterTurn
 
             var root = ForgeUi.Fill(ForgeUi.Node(hudCanvas, "TideTurn Start Menu"));
             startMenu = root.gameObject.AddComponent<CanvasGroup>();
-            var shade = root.gameObject.AddComponent<RawImage>();
-            startMenuGradient = new Texture2D(1, 3, TextureFormat.RGBA32, false);
-            startMenuGradient.wrapMode = TextureWrapMode.Clamp;
-            startMenuGradient.SetPixels32(new[]
-            {
-                new Color32(5, 17, 35, 245),
-                new Color32(9, 30, 56, 95),
-                new Color32(6, 19, 40, 227)
-            });
-            startMenuGradient.Apply(false, true);
-            shade.texture = startMenuGradient;
+            root.gameObject.AddComponent<Image>().color = Color.black;
 
             var frame = ForgeUi.Node(root, "Menu Layout");
             frame.anchorMin = frame.anchorMax = frame.pivot = Vector2.one * .5f;
             frame.sizeDelta = new Vector2(1280, 720);
-            var heading = ForgeUi.Label(frame, "转潮", 74, Paper, TextAnchor.MiddleCenter, 320, 68, 640, 92);
-            heading.fontStyle = FontStyle.Bold;
-            ForgeUi.Label(frame, "TideTurn", 30, Aqua, TextAnchor.MiddleCenter, 320, 161, 640, 42);
-
-            var main = ForgeUi.Node(frame, "Main");
-            var settings = ForgeUi.Node(frame, "Settings");
-            var confirm = ForgeUi.Node(frame, "Confirm Reset");
-            ForgeUi.Fill(main);
-            ForgeUi.Fill(settings);
-            ForgeUi.Fill(confirm);
-            startMenuPages = new[] { main.gameObject, settings.gameObject, confirm.gameObject };
-
-            Button AddButton(Transform page, string caption, float y, Action action, Color background)
-            {
-                var button = ForgeUi.Button(page, caption, 23, background, Paper, 500, y, 280, 52, action);
-                var colors = button.colors;
-                colors.selectedColor = new Color(1.55f, 1.48f, 1.35f);
-                colors.highlightedColor = new Color(1.28f, 1.24f, 1.18f);
-                button.colors = colors;
-                return button;
-            }
-
-            playButton = AddButton(main, GameSession.LevelsCleared > 0 ? "继续游戏" : "开始游戏",
-                452, EnterFromStartMenu, ControlActive);
-            AddButton(main, "设置", 516, () => ShowStartMenuPage(1, fullscreenButton), Control);
-            AddButton(main, "退出游戏", 580, QuitGame, Control);
-
-            fullscreenButton = AddButton(settings, FullscreenCaption(Screen.fullScreen), 452, () =>
-            {
-                bool fullscreen = !Screen.fullScreen;
-                Screen.fullScreen = fullscreen;
-                ForgeUi.SetLabel(fullscreenButton, FullscreenCaption(fullscreen));
-            }, Control);
-            var cancel = AddButton(confirm, "取消", 516, () => ShowStartMenuPage(1, fullscreenButton), Control);
-            AddButton(settings, "重置进度", 516, () => ShowStartMenuPage(2, cancel), Control);
-            AddButton(settings, "返回", 580, () => ShowStartMenuPage(0, playButton), Control);
-            ForgeUi.Label(confirm, "确定清除所有游戏进度？", 24, Warning, TextAnchor.MiddleCenter, 390, 452, 500, 52);
-            AddButton(confirm, "确认重置", 580, () =>
-            {
-                startMenu.interactable = false;
-                GameSession.ResetProgress();
-                ResetStartMenu();
-                GameSession.EnterHub();
-            }, Control);
-            ShowStartMenuPage(0, playButton);
-            interactionAudio.BindButtons(root);
-        }
-
-        static string FullscreenCaption(bool fullscreen) => fullscreen ? "全屏 · 开" : "全屏 · 关";
-
-        void ShowStartMenuPage(int page, Selectable selection)
-        {
-            for (int i = 0; i < startMenuPages.Length; i++)
-                startMenuPages[i].SetActive(i == page);
-            startMenuDefault = selection;
-            selection.Select();
-        }
-
-        static void QuitGame()
-        {
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.ExitPlaymode();
-#else
-            Application.Quit();
-#endif
+            var title = ForgeUi.Fill(ForgeUi.Node(frame, "Title Screen"));
+            var titleColor = new Color32(18, 112, 119, 255);
+            ForgeUi.Label(title, "转潮", 108, titleColor, TextAnchor.MiddleCenter, 240, 196, 800, 126)
+                .fontStyle = FontStyle.Bold;
+            ForgeUi.Label(title, "TIDE TURN", 66, titleColor, TextAnchor.MiddleCenter, 240, 305, 800, 90)
+                .fontStyle = FontStyle.Bold;
+            titlePrompt = ForgeUi.Label(title, "按任意键继续", 22, Color.white,
+                TextAnchor.MiddleCenter, 320, 474, 640, 42);
         }
 
         void EnterFromStartMenu()
         {
-            if (!startMenuOpen || WaterFx.Busy) return;
-            if (GameSession.NeedsTutorial)
-            {
-                startMenu.interactable = false;
-                EventSystem.current.SetSelectedGameObject(null);
-                WaterFx.GoToTutorial();
-                return;
-            }
+            if (!startMenuOpen || !startMenu.interactable || WaterFx.Busy) return;
+            titleMusic.FadeOut();
             startMenuOpen = false;
             startMenuAccepted = true;
             startMenuClosedFrame = Time.frameCount;
@@ -2026,6 +1963,7 @@ namespace WaterTurn
                 yield return null;
             }
             Destroy(menu.gameObject);
+            PlayHubMusic();
             StartCoroutine(ShowFirstControls());
         }
 
@@ -2327,18 +2265,36 @@ namespace WaterTurn
 
         bool CanUndo => Room != null && !busy && !dying && !overview && !introActive && !WaterFx.Busy && Room.History.Count > 0;
 
+        void OpenPause()
+        {
+            if (startMenuOpen || Room == null || busy || dying || introActive || WaterFx.Busy) return;
+            CancelUndoHold();
+            pausePanel ??= new PausePanel(hudCanvas, interactionAudio);
+            pausePanel.Open();
+        }
+
         void Update()
         {
             AnimateHubSpikes();
             if (startMenuOpen)
             {
-                if (EventSystem.current.currentSelectedGameObject == null) startMenuDefault.Select();
+                float value = .47f + .15f * Mathf.Sin(Time.unscaledTime * 2.8f);
+                titlePrompt.color = new Color(value, value, value);
+                if ((Keyboard.current?.anyKey.wasPressedThisFrame ?? false) ||
+                    (Mouse.current?.leftButton.wasPressedThisFrame ?? false))
+                    EnterFromStartMenu();
                 return;
             }
             if (startMenuClosedFrame == Time.frameCount) return;
             if (Room == null || dying || introActive || WaterFx.Busy) return;
             var keys = Keyboard.current;
+            if (pausePanel?.IsOpen == true)
+            {
+                if (keys?.escapeKey.wasPressedThisFrame == true) pausePanel.Back();
+                return;
+            }
             if (keys == null) return;
+            if (keys.escapeKey.wasPressedThisFrame) { OpenPause(); return; }
             if (keys.tabKey.wasPressedThisFrame && !busy) { ToggleOverview(); return; }
             if (keys.rKey.wasPressedThisFrame && !overview) { ResetRoom(); return; }
             UpdateUndoHold(keys);

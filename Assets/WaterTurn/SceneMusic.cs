@@ -7,6 +7,13 @@ namespace WaterTurn
     {
         AudioSource source;
         Coroutine fade;
+        float volumeBeforeSettings;
+
+        void LateUpdate()
+        {
+            if (source != null)
+                source.volume = volumeBeforeSettings * AudioMixConfig.MusicVolume;
+        }
 
         public void Play(string resourcePath, float volume)
         {
@@ -24,7 +31,7 @@ namespace WaterTurn
 
             if (!source.isPlaying)
             {
-                source.volume = 0f;
+                volumeBeforeSettings = source.volume = 0f;
                 source.Play();
             }
             FadeTo(volume, .9f);
@@ -44,13 +51,13 @@ namespace WaterTurn
 
         IEnumerator FadeRoutine(float volume, float seconds)
         {
-            float from = source.volume;
+            float from = volumeBeforeSettings;
             for (float elapsed = 0f; elapsed < seconds; elapsed += Time.unscaledDeltaTime)
             {
-                source.volume = Mathf.SmoothStep(from, volume, elapsed / seconds);
+                volumeBeforeSettings = Mathf.SmoothStep(from, volume, elapsed / seconds);
                 yield return null;
             }
-            source.volume = volume;
+            volumeBeforeSettings = volume;
             if (volume <= 0f) source.Stop();
             fade = null;
         }
