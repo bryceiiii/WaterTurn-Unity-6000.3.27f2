@@ -27,8 +27,8 @@ namespace WaterTurn
         static readonly string[] ChapterPortalFolders =
         {
             "Art/Hub/Portal/SeaweedPortal",
-            "Art/Hub/Portal/TideShellPortal",
             "Art/Hub/Portal/AmethystRunePortal",
+            "Art/Hub/Portal/TideShellPortal",
             "Art/Hub/Portal/BronzeGearPortal",
             "Art/Hub/Portal/CoralArchPortal",
         };
@@ -89,8 +89,8 @@ namespace WaterTurn
         public static readonly PalaceSpec[] Palaces =
         {
             new PalaceSpec(0, 2, 7, "一·引水", "西侧通道两格宽，上格有尖刺 G：先向下换到安全水块，再左转绕过尖刺进 01。"),
-            new PalaceSpec(1, 18, 5, "二·通行", "东侧凹槽传送门 1→2 仅向右连通密室：穿门后向上顺单向阀 ↑ 进入 02。"),
-            new PalaceSpec(2, 8, 15, "三·开关", "西南竖井有石闸 D：先用一股水压住大厅左下时效格 s，同时让载鱼水落进 03。"),
+            new PalaceSpec(1, 8, 15, "二·开关", "西南竖井有石闸 D：先用一股水压住大厅左下时效格 s，同时让载鱼水落进 02。"),
+            new PalaceSpec(2, 18, 5, "三·通行", "东侧凹槽传送门 1→2 仅向右连通密室：穿门后向上顺单向阀 ↑ 进入 03。"),
             new PalaceSpec(3, 12, 15, "四·沉箱", "东南石闸 H 认重压板 X：把湿箱 B 推过固定泉眼 o 保水压上 X，永久开闸进 04。"),
             new PalaceSpec(4, 9, 1, "五·换乘", "北侧水桥 M 挡水过鱼：让水桥两端都有水后穿过 M 站上泉眼 o，转室召来内室水换乘进 05。"),
         };
@@ -98,8 +98,8 @@ namespace WaterTurn
         static readonly Color[] PalaceStone =
         {
             new Color32(128, 194, 154, 255),
-            new Color32(118, 174, 224, 255),
             new Color32(176, 146, 214, 255),
+            new Color32(118, 174, 224, 255),
             new Color32(218, 178, 108, 255),
             new Color32(212, 134, 152, 255),
         };
@@ -250,6 +250,7 @@ namespace WaterTurn
         Vector2? passageFocus, rotationFocus;
         Vector2 cameraVelocity;
         static bool startMenuAccepted;
+        static bool tutorialArrival;
         bool startMenuOpen, openingLine;
         int startMenuClosedFrame = -1;
         Transform hudCanvas;
@@ -260,7 +261,9 @@ namespace WaterTurn
         Selectable startMenuDefault;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStartMenu() => startMenuAccepted = false;
+        static void ResetStartMenu() => startMenuAccepted = tutorialArrival = false;
+
+        internal static void AcceptTutorialArrival() => startMenuAccepted = tutorialArrival = true;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Boot()
@@ -355,6 +358,12 @@ namespace WaterTurn
             else
             {
                 FocusCamera(CameraTarget());
+                if (tutorialArrival)
+                {
+                    tutorialArrival = false;
+                    StartCoroutine(ShowOpeningLine(2.6f));
+                    RefreshOnboarding();
+                }
                 StartCoroutine(ShowFirstControls());
             }
         }
@@ -590,7 +599,7 @@ namespace WaterTurn
                         Room.ValveArrows.Add((v.arrow, v.baseDir));
                 for (int i = 0; i < Palaces.Length && i < bakedPalaceSeals.Length; i++)
                 {
-                    palaceSeals[i] = bakedPalaceSeals[i];
+                    palaceSeals[i] = bakedPalaceSeals[i == 1 ? 2 : i == 2 ? 1 : i];
                     RefreshBakedPalace(i, palaceSeals[i]);
                 }
                 guideRing = bakedGuideRing;
@@ -1950,6 +1959,13 @@ namespace WaterTurn
         void EnterFromStartMenu()
         {
             if (!startMenuOpen || WaterFx.Busy) return;
+            if (GameSession.NeedsTutorial)
+            {
+                startMenu.interactable = false;
+                EventSystem.current.SetSelectedGameObject(null);
+                WaterFx.GoToTutorial();
+                return;
+            }
             startMenuOpen = false;
             startMenuAccepted = true;
             startMenuClosedFrame = Time.frameCount;
@@ -1957,17 +1973,23 @@ namespace WaterTurn
             EventSystem.current.SetSelectedGameObject(null);
             hudGroup.gameObject.SetActive(true);
             if (GameSession.LevelsCleared <= 0)
-            {
-                openingLine = true;
-                SelectTarget(0, userInitiated: true);
-                guideBannerText.text = "潮水停了，五座宫殿的水道也断了。";
-                fishIsIdle = fishOnceActive = true;
-                fishOnceClock = 0f;
-                Vector2 firstGate = Room.Root.TransformPoint(Room.Cell(PalaceCell(0)));
-                StartCoroutine(PlaySoftRipple(firstGate, 2.2f, 1.25f));
-            }
+                StartCoroutine(ShowOpeningLine(.42f + 2.6f));
             RefreshOnboarding();
             StartCoroutine(FadeStartMenu());
+        }
+
+        IEnumerator ShowOpeningLine(float seconds)
+        {
+            openingLine = true;
+            SelectTarget(0, userInitiated: true);
+            guideBannerText.text = "潮水停了，五座宫殿的水道也断了。";
+            fishIsIdle = fishOnceActive = true;
+            fishOnceClock = 0f;
+            Vector2 firstGate = Room.Root.TransformPoint(Room.Cell(PalaceCell(0)));
+            StartCoroutine(PlaySoftRipple(firstGate, 2.2f, 1.25f));
+            yield return new WaitForSecondsRealtime(seconds);
+            openingLine = false;
+            RefreshOnboarding();
         }
 
         IEnumerator FadeStartMenu()
@@ -1981,10 +2003,6 @@ namespace WaterTurn
             }
             Destroy(menu.gameObject);
             StartCoroutine(ShowFirstControls());
-            if (!openingLine) yield break;
-            yield return new WaitForSecondsRealtime(2.6f);
-            openingLine = false;
-            RefreshOnboarding();
         }
 
         IEnumerator ShowFirstControls()

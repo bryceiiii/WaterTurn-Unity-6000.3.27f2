@@ -9,11 +9,13 @@ namespace WaterTurn
         readonly KeySign left;
         readonly KeySign right;
         readonly KeySign undo;
+        readonly KeySign swim;
 
         bool usedQ;
         bool usedE;
         bool firstMove;
         bool undid;
+        bool swam;
 
         public LevelOneSigns(RectTransform boardFrame, Sprite rounded)
         {
@@ -22,6 +24,7 @@ namespace WaterTurn
             left = new KeySign(parent, "Q", "↺", "逆时针", new Vector2(-440, 26), 0, texture, rounded);
             right = new KeySign(parent, "E", "↻", "顺时针", new Vector2(440, 26), 1, texture, rounded);
             undo = new KeySign(parent, "Z", "", "撤销", new Vector2(440, -96), 2, texture, rounded);
+            swim = new KeySign(parent, "W", "↑", "向上游", new Vector2(-440, -120), 3, texture, rounded);
             Reset();
         }
 
@@ -31,15 +34,17 @@ namespace WaterTurn
             left.SetPosition(new Vector2(-clamped, 26f));
             right.SetPosition(new Vector2(clamped, 26f));
             undo.SetPosition(new Vector2(clamped, -96f));
+            swim.SetPosition(new Vector2(-clamped, -120f));
         }
 
         public void Reset()
         {
             usedQ = usedE = false;
-            firstMove = undid = false;
+            firstMove = undid = swam = false;
             left.Alpha = 1f;
             right.Alpha = 1f;
             undo.Alpha = 0f;
+            swim.Alpha = 1f;
         }
 
         public void AcceptRotation(Key key)
@@ -48,7 +53,11 @@ namespace WaterTurn
             else if (key == Key.E) usedE = true;
         }
 
-        public void Moved() => firstMove = true;
+        public void Moved(bool didSwim)
+        {
+            firstMove = true;
+            swam |= didSwim;
+        }
 
         public void Undid() => undid = true;
 
@@ -59,11 +68,13 @@ namespace WaterTurn
             left.Alpha = Mathf.MoveTowards(left.Alpha, usedQ ? 0f : scale, fade);
             right.Alpha = Mathf.MoveTowards(right.Alpha, usedE ? 0f : scale, fade);
             undo.Alpha = Mathf.MoveTowards(undo.Alpha, firstMove && !undid ? scale : 0f, fade);
+            swim.Alpha = Mathf.MoveTowards(swim.Alpha, swam ? 0f : scale, fade);
 
             float pulse = (1f + Mathf.Sin(Time.unscaledTime * 2f)) * .5f;
             left.Paint(!dimmed && keyboard?.qKey.isPressed == true, pulse);
             right.Paint(!dimmed && keyboard?.eKey.isPressed == true, pulse);
             undo.Paint(!dimmed && keyboard?.zKey.isPressed == true, 0);
+            swim.Paint(!dimmed && (keyboard?.wKey.isPressed == true || keyboard?.upArrowKey.isPressed == true), pulse);
         }
 
         sealed class KeySign

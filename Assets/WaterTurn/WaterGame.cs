@@ -90,7 +90,6 @@ namespace WaterTurn
             internal static readonly Vector2 TipCenter = new Vector2(0f, .16f);
         }
 
-        const string Progress = "WaterTurn.ChapterProgress.v1";
         static readonly Color Slate = new Color32(39, 59, 69, 255);
         static readonly Color Teal = new Color32(120, 239, 234, 255);
         static readonly Color Amber = new Color32(255, 193, 124, 255);
@@ -278,7 +277,7 @@ namespace WaterTurn
         readonly List<Image> sensorImages = new List<Image>();
         readonly List<int> sensorCells = new List<int>();
         readonly List<Image> invertedGates = new List<Image>();
-        int index, unlocked, waterFrame = -1, foamFrame = -1;
+        int index, waterFrame = -1, foamFrame = -1;
         float cell;
         bool busy, won, dying;
         Position position;
@@ -327,7 +326,8 @@ namespace WaterTurn
 
         Coroutine restartTutorialSearch;
         RectTransform restartTutorial;
-        bool IsLevelOne => !hubMode && index == 0;
+        bool IsTutorial => !hubMode && definition != null &&
+            definition.levelIndex == GameSession.TutorialLevelIndex;
 
         AudioSource splashSource;
         SceneMusic levelMusic;
@@ -340,7 +340,7 @@ namespace WaterTurn
         static void Boot()
         {
             var scene = SceneManager.GetActiveScene();
-            if (!scene.name.StartsWith("Level_")) return;
+            if (scene.name != GameSession.TutorialScene && !scene.name.StartsWith("Level_")) return;
             if (FindFirstObjectByType<WaterGame>() == null)
                 new GameObject("WaterTurn").AddComponent<WaterGame>();
         }
@@ -357,7 +357,6 @@ namespace WaterTurn
                 return;
             }
 
-            unlocked = Mathf.Clamp(PlayerPrefs.GetInt(Progress, 0), 0, Campaign.VisibleLevels - 1);
             roundedSprite = MakeRounded();
             hud.ApplySkin(HubUi.Font, roundedSprite);
             hudCanvasRect = hud.transform as RectTransform;
@@ -450,7 +449,7 @@ namespace WaterTurn
                     () => boardView,
                     () => position,
                     () => index,
-                    () => IsLevelOne,
+                    () => IsTutorial,
                     () =>
                     {
                         if (suppressUndoClickFrame != Time.frameCount) Undo();
@@ -1074,7 +1073,7 @@ namespace WaterTurn
                         overlay.ClosePause();
                     return;
                 }
-                if (!won && !busy && !IsLevelOne && Time.unscaledTime - lastActionTime >= IdleGlowSeconds)
+                if (!won && !busy && !IsTutorial && Time.unscaledTime - lastActionTime >= IdleGlowSeconds)
                     overlay.TriggerGentleHintGlowOnce();
             }
 
@@ -1267,7 +1266,7 @@ namespace WaterTurn
             }
             else
             {
-                if (IsLevelOne)
+                if (IsTutorial)
                 {
                     if (levelOneSigns == null) levelOneSigns = new LevelOneSigns(boardFrame, roundedSprite);
                     else levelOneSigns.Reset();
@@ -2064,6 +2063,15 @@ namespace WaterTurn
             leaving = true;
             levelMusic?.FadeOut();
             interactionAudio.PlayLevelClear();
+            if (IsTutorial)
+            {
+                yield return new WaitForSecondsRealtime(.35f);
+                var tutorialStats = new (string label, string value)[] { ("步数", history.Count.ToString()) };
+                yield return WaterFx.Instance.ShowClearCard("教程完成", current.Name, tutorialStats, "进入潮汐大厅", 1.8f);
+                HubGame.AcceptTutorialArrival();
+                WaterFx.GoToHub(-1);
+                yield break;
+            }
             int advance = GameSession.NextLevelAfterClear(index);
             yield return new WaitForSecondsRealtime(.35f);
             string title = index >= Campaign.VisibleLevels ? "隐藏关完成"
@@ -2117,7 +2125,7 @@ namespace WaterTurn
                 return;
             }
             if (hud.headline != null)
-                hud.headline.text = index >= Campaign.VisibleLevels
+                hud.headline.text = IsTutorial ? current.Name : index >= Campaign.VisibleLevels
                     ? "EX  " + current.Name
                     : (index + 1).ToString("00") + "  " + current.Name;
             if (hud.instructions != null) hud.instructions.text = current.Hint;
@@ -2204,7 +2212,7 @@ namespace WaterTurn
             yield return SlideBoard(source, result, angle, duration, portalPaths, boxMotion: boxMotion, spongeEats: spongeEats);
             history.Push((source, portalPaths, boxMotion, spongeEats));
             position = result;
-            levelOneSigns?.Moved();
+            levelOneSigns?.Moved(move != Move.Turn && move != Move.TurnLeft);
             if (!hubMode && history.Count >= 2) overlay?.DismissMechanismToastSoon();
             if (hubMode)
             {
@@ -2227,6 +2235,15 @@ namespace WaterTurn
                 restartStreakCount = 0;
                 overlay?.CloseHint();
                 overlay?.ClosePause();
+                if (IsTutorial)
+                {
+                    GameSession.CompleteTutorial();
+                    SetHudStatus("教程完成，即将进入潮汐大厅。");
+                    Paint(result, result, result.Turn * 90f, 1);
+                    Refresh();
+                    StartCoroutine(ClearSequence());
+                    yield break;
+                }
                 GameSession.LastCompletedLevel = index;
                 GameSession.RecordPalaceClear(index);
                 if (index < Campaign.VisibleLevels && (index + 1) % Campaign.LevelsPerChapter == 0)
@@ -2238,6 +2255,7 @@ namespace WaterTurn
                 }
                 if (index >= Campaign.VisibleLevels)
                     PlayerPrefs.SetInt(GameSession.HiddenClearedKey, 1);
+                GameSession.RecordLevelClear(index);
                 PlayerPrefs.Save();
                 SetHudStatus(index >= Campaign.VisibleLevels
                     ? "隐藏关完成！回声沉入水底。"
@@ -2269,12 +2287,6 @@ namespace WaterTurn
                     result.Fish == current.Exit ? "先收集珍珠，出口才会开启。" :
                     boxMotion != null ? "箱子已穿过传送门，留意另一端的水路。" :
                     !SameBoxes(source, result) ? "箱子已移位，留意新的水路。" : "水已落定。");
-            if (won && index == unlocked && index < Campaign.VisibleLevels)
-            {
-                unlocked = Mathf.Min(index + 1, Campaign.VisibleLevels - 1);
-                PlayerPrefs.SetInt(Progress, index + 1);
-                PlayerPrefs.Save();
-            }
             Paint(result, result, result.Turn * 90f, 1);
             Refresh();
             QueueRestartTutorial();
@@ -2885,7 +2897,7 @@ namespace WaterTurn
             boardCenter.anchoredPosition = Vector2.zero;
             boardCenter.localScale = Vector3.one * scale;
 
-            if (IsLevelOne && levelOneSigns != null && current != null)
+            if (IsTutorial && levelOneSigns != null && current != null)
             {
                 float diagHalf = Mathf.Sqrt(current.Width * current.Width + current.Height * current.Height) * cell * scale * .5f;
                 float ideal = diagHalf + 150f;
@@ -2903,7 +2915,7 @@ namespace WaterTurn
             float diag = Mathf.Sqrt(w * w + h * h);
             if (settledMax <= 0f || diag <= 0f) return 1f;
 
-            if (IsLevelOne)
+            if (IsTutorial)
             {
                 // Leave clean side margins for the [Q] and [E] teaching plaques throughout rotation.
                 float availW = Mathf.Max(380f, canvasSize.x - 560f);
@@ -2921,7 +2933,7 @@ namespace WaterTurn
         void ToggleSidePanel()
         {
             // 静水大厅是整屏地图，面板收起来了就不再让 Tab 把它拉回来。
-            if (StillWaterRoom || IsLevelOne) return;
+            if (StillWaterRoom || IsTutorial) return;
             ShowSidePanel(panelHidden);
         }
 
@@ -2998,7 +3010,7 @@ namespace WaterTurn
             if (extent <= 0f) return 1f;
             float room = Mathf.Min(BoardFrameWidthExpanded * .88f, BoardFrameHeight * .88f);
             // Reserve the side walls for the signs throughout a quarter-turn.
-            return Mathf.Clamp(room / extent, 1f, IsLevelOne ? 1.05f : 2.6f);
+            return Mathf.Clamp(room / extent, 1f, IsTutorial ? 1.05f : 2.6f);
         }
 
         void Advance()

@@ -10,11 +10,11 @@ namespace WaterTurn
     public static class GameSession
     {
         public const string HubScene = "WaterTurnHub";
-        // v2：关卡从「5 章 × 4 关」重排成「5 章 × 5 关」，旧的“已通关数”不再对应同一关，
-        // 所以换键名让进度归零重来。第 2 章内部后来又调过一次顺序（06 单向阀 / 07 传送门 / 08 栅栏），
-        // 那次只挪了 3 关的位置、没有改总数，已打到第 2 章的存档最多是重玩一关，所以没有再清进度。
-        // 章节知识位（KnowledgeKey）含义没变——还是 5 章——所以继续用 v2。
+        public const string TutorialScene = "Tutorial";
+        public const int TutorialLevelIndex = -1;
         public const string ProgressKey = "WaterTurn.ChapterProgress.v2";
+        // 正式关在重排之后仍写入 v1，读取时保留两处已记录的进度。
+        const string LegacyProgressKey = "WaterTurn.ChapterProgress.v1";
         static bool inPalaceRun;
         public static int PalaceLevelsCleared { get; private set; }
         public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
@@ -26,6 +26,7 @@ namespace WaterTurn
         internal const string HintCalloutSeenKey = "WaterTurn.HintCalloutSeen.v1";
         const string KnowledgeKey = "WaterTurn.ChapterKnowledge.v2";
         const string ChapterClearedMaskKey = "WaterTurn.ChapterClearedMask.v1";
+        const string TutorialCompletedKey = "WaterTurn.TutorialCompleted.v1";
 
         public static bool IsChapterCleared(int chapter)
         {
@@ -51,11 +52,30 @@ namespace WaterTurn
         /// </summary>
         public static int LastCompletedLevel = -1;
 
-        public static int LevelsCleared => PlayerPrefs.GetInt(ProgressKey, 0);
+        public static int LevelsCleared =>
+            Mathf.Clamp(Mathf.Max(PlayerPrefs.GetInt(ProgressKey, 0), PlayerPrefs.GetInt(LegacyProgressKey, 0)),
+                0, Campaign.VisibleLevels);
+
+        internal static void RecordLevelClear(int level)
+        {
+            if (level >= 0 && level < Campaign.VisibleLevels && level == LevelsCleared)
+                PlayerPrefs.SetInt(ProgressKey, level + 1);
+        }
+
+        public static bool NeedsTutorial =>
+            LevelsCleared == 0 && PlayerPrefs.GetInt(TutorialCompletedKey, 0) == 0;
+
+        public static void CompleteTutorial()
+        {
+            PlayerPrefs.SetInt(TutorialCompletedKey, 1);
+            PlayerPrefs.Save();
+        }
 
         public static void ResetProgress()
         {
+            PlayerPrefs.DeleteKey(TutorialCompletedKey);
             PlayerPrefs.DeleteKey(ProgressKey);
+            PlayerPrefs.DeleteKey(LegacyProgressKey);
             PlayerPrefs.DeleteKey(KnowledgeKey);
             PlayerPrefs.DeleteKey(ChapterClearedMaskKey);
             PlayerPrefs.DeleteKey(HiddenUnlockedKey);

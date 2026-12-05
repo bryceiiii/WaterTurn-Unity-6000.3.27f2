@@ -204,7 +204,7 @@ namespace WaterTurn.EditorTools
                 {
                     image.sprite = sprites[FloorTile];
                     image.color = FloorTint;
-                    image.rectTransform.sizeDelta = new Vector2(cell, cell);
+                    image.rectTransform.sizeDelta = new Vector2(cell + 1f, cell + 1f);
                     PrefabUtility.RecordPrefabInstancePropertyModifications(rect);
                     PrefabUtility.RecordPrefabInstancePropertyModifications(image);
                     floors++;

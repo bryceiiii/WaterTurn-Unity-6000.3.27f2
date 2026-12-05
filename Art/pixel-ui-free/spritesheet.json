@@ -1,0 +1,131 @@
+{
+  "meta": {
+    "image": "spritesheet.png",
+    "size": {
+      "w": 512,
+      "h": 256
+    },
+    "scale": 1,
+    "origin": "top-left"
+  },
+  "frames": {
+    "button_normal": {
+      "frame": {
+        "x": 2,
+        "y": 2,
+        "w": 96,
+        "h": 32
+      }
+    },
+    "button_hover": {
+      "frame": {
+        "x": 100,
+        "y": 2,
+        "w": 96,
+        "h": 32
+      }
+    },
+    "button_pressed": {
+      "frame": {
+        "x": 198,
+        "y": 2,
+        "w": 96,
+        "h": 32
+      }
+    },
+    "button_disabled": {
+      "frame": {
+        "x": 296,
+        "y": 2,
+        "w": 96,
+        "h": 32
+      }
+    },
+    "panel": {
+      "frame": {
+        "x": 394,
+        "y": 2,
+        "w": 96,
+        "h": 96
+      },
+      "nine_slice": {
+        "left": 8,
+        "top": 8,
+        "right": 8,
+        "bottom": 8
+      },
+      "min_size": {
+        "w": 32,
+        "h": 32
+      }
+    },
+    "window": {
+      "frame": {
+        "x": 2,
+        "y": 100,
+        "w": 160,
+        "h": 128
+      },
+      "nine_slice": {
+        "left": 8,
+        "top": 32,
+        "right": 8,
+        "bottom": 8
+      },
+      "min_size": {
+        "w": 64,
+        "h": 64
+      }
+    },
+    "progress_frame": {
+      "frame": {
+        "x": 164,
+        "y": 100,
+        "w": 128,
+        "h": 32
+      },
+      "content_rect": {
+        "x": 8,
+        "y": 8,
+        "w": 112,
+        "h": 16
+      }
+    },
+    "progress_fill": {
+      "frame": {
+        "x": 294,
+        "y": 100,
+        "w": 112,
+        "h": 16
+      }
+    },
+    "slot_normal": {
+      "frame": {
+        "x": 408,
+        "y": 100,
+        "w": 32,
+        "h": 32
+      }
+    },
+    "slot_selected": {
+      "frame": {
+        "x": 442,
+        "y": 100,
+        "w": 32,
+        "h": 32
+      }
+    },
+    "cursor_pointer": {
+      "frame": {
+        "x": 476,
+        "y": 100,
+        "w": 32,
+        "h": 32
+      },
+      "hotspot": {
+        "x": 2,
+        "y": 2
+      }
+    }
+  }
+}

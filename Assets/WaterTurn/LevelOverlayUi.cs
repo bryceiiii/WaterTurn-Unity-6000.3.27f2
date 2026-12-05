@@ -48,7 +48,7 @@ namespace WaterTurn
         readonly Func<Level> getCurrentLevel;
         readonly Func<LevelBoard> getBoardView;
         readonly Func<int> getLevelIndex;
-        readonly Func<bool> getIsLevelOne;
+        readonly Func<bool> getIsTutorial;
 
         RectTransform topRightBar;
         Button undoButton;
@@ -115,7 +115,7 @@ namespace WaterTurn
             Func<LevelBoard> getBoardView,
             Func<Position> getLivePosition,
             Func<int> getLevelIndex,
-            Func<bool> getIsLevelOne,
+            Func<bool> getIsTutorial,
             Action onUndoClick,
             Action<PointerEventData> onUndoDown,
             Action<PointerEventData> onUndoExit,
@@ -131,7 +131,7 @@ namespace WaterTurn
             this.getBoardView = getBoardView;
             this.getLivePosition = getLivePosition;
             this.getLevelIndex = getLevelIndex;
-            this.getIsLevelOne = getIsLevelOne;
+            this.getIsTutorial = getIsTutorial;
             this.onUndoClick = onUndoClick;
             this.onUndoDown = onUndoDown;
             this.onUndoExit = onUndoExit;
@@ -155,7 +155,7 @@ namespace WaterTurn
             hintGlowConsumed = false;
             hintContentBuiltForLevel = false;
             hintBuiltLevelIndex = -1;
-            ApplyLevelOneHintOpacity();
+            ApplyTutorialHintOpacity();
             ShowEntryBanner();
             ShowFirstTimeMechanismToast();
             ShowFirstTimeHintCallout();
@@ -231,12 +231,12 @@ namespace WaterTurn
             int idx = getLevelIndex();
             if (pauseLevelTitle != null && level != null)
             {
-                pauseLevelTitle.text = idx >= Campaign.VisibleLevels
+                pauseLevelTitle.text = getIsTutorial() ? level.Name : idx >= Campaign.VisibleLevels
                     ? "EX  " + level.Name
                     : (idx + 1).ToString("00") + "  " + level.Name;
             }
             if (pauseChapterTitle != null)
-                pauseChapterTitle.text = Campaign.Chapters[Campaign.Chapter(idx)];
+                pauseChapterTitle.text = getIsTutorial() ? "基础操作教程" : Campaign.Chapters[Campaign.Chapter(idx)];
             pauseOverlay.gameObject.SetActive(true);
             pauseOverlay.SetAsLastSibling();
         }
@@ -333,7 +333,7 @@ namespace WaterTurn
             return btn;
         }
 
-        void ApplyLevelOneHintOpacity()
+        void ApplyTutorialHintOpacity()
         {
             ApplyHintButtonVisual(active: false);
         }
@@ -341,8 +341,8 @@ namespace WaterTurn
         void ApplyHintButtonVisual(bool active)
         {
             if (hintButtonGroup == null || hintButtonBg == null || hintButtonGlow == null) return;
-            bool levelOne = getIsLevelOne != null && getIsLevelOne();
-            hintButtonGroup.alpha = active ? 1f : (levelOne ? 0.26f : 0.84f);
+            bool tutorial = getIsTutorial != null && getIsTutorial();
+            hintButtonGroup.alpha = active ? 1f : (tutorial ? 0.26f : 0.84f);
             hintButtonBg.color = active ? BtnPrimary : GlassBg;
             hintButtonGlow.effectColor = active ? AccentCyan : BorderTint;
         }
@@ -362,7 +362,7 @@ namespace WaterTurn
         IEnumerator PlaySingleHintGlow()
         {
             const float duration = 1.6f;
-            float baseAlpha = (getIsLevelOne != null && getIsLevelOne()) ? 0.26f : 0.84f;
+            float baseAlpha = (getIsTutorial != null && getIsTutorial()) ? 0.26f : 0.84f;
             for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
             {
                 if (IsAnyOverlayOpen) break;
@@ -418,10 +418,10 @@ namespace WaterTurn
             var level = getCurrentLevel();
             if (level == null || entryBanner == null) return;
             int idx = getLevelIndex();
-            entryTitle.text = idx >= Campaign.VisibleLevels
+            entryTitle.text = getIsTutorial() ? level.Name : idx >= Campaign.VisibleLevels
                 ? "EX  " + level.Name
                 : (idx + 1).ToString("00") + "  " + level.Name;
-            entryChapter.text = Campaign.Chapters[Campaign.Chapter(idx)];
+            entryChapter.text = getIsTutorial() ? "基础操作教程" : Campaign.Chapters[Campaign.Chapter(idx)];
             entryRoutine = host.StartCoroutine(AnimateTransientBanner(entryBanner, entryGroup, 0.25f, 1.85f, 0.55f));
         }
 
@@ -510,7 +510,7 @@ namespace WaterTurn
         void ShowFirstTimeHintCallout()
         {
             DismissHintCalloutImmediately();
-            if (getIsLevelOne != null && getIsLevelOne()) return;
+            if (getIsTutorial != null && getIsTutorial()) return;
             if (PlayerPrefs.GetInt(GameSession.HintCalloutSeenKey, 0) != 0) return;
 
             PlayerPrefs.SetInt(GameSession.HintCalloutSeenKey, 1);
@@ -1031,7 +1031,8 @@ namespace WaterTurn
                 ClosePause();
                 onRestartClick?.Invoke();
             });
-            BuildPauseButton(card, "Btn_ReturnHub", "返回潮汐大厅（选关）", new Vector2(0f, -176f), BtnIdle, () =>
+            BuildPauseButton(card, "Btn_ReturnHub", getIsTutorial() ? "返回主菜单" : "返回潮汐大厅（选关）",
+                new Vector2(0f, -176f), BtnIdle, () =>
             {
                 ClosePause();
                 onReturnHubClick?.Invoke();

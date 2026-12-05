@@ -1,0 +1,29 @@
+PIXEL UI / 32 — FREE PACK LICENSE v1.0
+
+Permission is granted, free of charge, to anyone obtaining this pack to use,
+copy, and modify its assets in personal, educational, free, or commercial
+games and interactive applications, including work commissioned by clients.
+Attribution is appreciated but is not required.
+
+You may distribute the assets as incorporated into your finished games and
+applications. This includes bundled game resources necessary to run the game.
+You may supply incorporated assets to a client or project collaborator solely
+to develop, maintain, or deliver that project, subject to these same terms.
+
+You may not sell, sublicense, share, upload, or redistribute the assets as
+standalone files, asset packs, stock libraries, templates whose primary value
+is these assets, or other collections intended to supply reusable assets.
+This restriction also applies to modified or recolored versions. Direct others
+to the original pack instead of distributing a separate copy of the pack.
+
+No exclusive rights, trademark rights, or rights to third-party materials are
+granted. This license does not restrict your ownership of original game code,
+artwork, stories, or other independent material created by you.
+
+THE ASSETS ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND
+NONINFRINGEMENT. TO THE EXTENT PERMITTED BY LAW, THE PROVIDER SHALL NOT BE
+LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY ARISING FROM USE OF THE ASSETS.
+
+These permissions apply to the assets included in this free pack. A separate
+future paid expansion may be supplied under its own stated license.
