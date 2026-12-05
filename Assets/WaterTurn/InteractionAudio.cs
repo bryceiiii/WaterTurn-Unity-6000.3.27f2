@@ -74,9 +74,9 @@ namespace WaterTurn
             current = this;
         }
 
-        public void PlaySponge() => PlaySteadyOneShot(sponge);
-        public void PlayPortal() => PlaySteadyOneShot(portal);
-        public void PlayDeath() => PlaySteadyOneShot(death);
+        public void PlaySponge() => PlaySteadyOneShot(sponge, MixOr(m => m.sponge, 1f));
+        public void PlayPortal() => PlaySteadyOneShot(portal, MixOr(m => m.portal, 1f));
+        public void PlayDeath() => PlaySteadyOneShot(death, MixOr(m => m.death, 1f));
 
         public bool PlayRoomRotate(bool stopPrevious = true)
         {
@@ -90,7 +90,7 @@ namespace WaterTurn
             if (dynamicSource != source)
                 dynamicSource.pitch = UnityEngine.Random.Range(.97f, 1.03f);
 
-            dynamicSource.PlayOneShot(roomRotate, RoomRotateVolume);
+            dynamicSource.PlayOneShot(roomRotate, AudioMixConfig.Scale(MixOr(m => m.roomRotate, RoomRotateVolume)));
             RoomRotatePlayCount++;
             return true;
         }
@@ -103,7 +103,7 @@ namespace WaterTurn
             if (now - lastButtonClickAt < ButtonHoverCooldown) return false;
             lastButtonHoverAt = now;
 
-            PlaySteadyOneShot(buttonHover, ButtonHoverVolume);
+            PlaySteadyOneShot(buttonHover, MixOr(m => m.buttonHover, ButtonHoverVolume));
             ButtonHoverPlayCount++;
             return true;
         }
@@ -115,7 +115,7 @@ namespace WaterTurn
             if (now - lastButtonClickAt < ButtonClickCooldown) return false;
             lastButtonClickAt = now;
 
-            PlaySteadyOneShot(buttonClick, ButtonClickVolume);
+            PlaySteadyOneShot(buttonClick, MixOr(m => m.buttonClick, ButtonClickVolume));
             ButtonClickPlayCount++;
             return true;
         }
@@ -127,7 +127,7 @@ namespace WaterTurn
             if (now - lastLevelClearAt < LevelClearCooldown) return false;
             lastLevelClearAt = now;
 
-            PlaySteadyOneShot(levelClear, LevelClearVolume);
+            PlaySteadyOneShot(levelClear, MixOr(m => m.levelClear, LevelClearVolume));
             LevelClearPlayCount++;
             return true;
         }
@@ -158,12 +158,18 @@ namespace WaterTurn
             return current != null && current.source != null && current.PlayButtonClick();
         }
 
+        static float MixOr(Func<AudioMixConfig, float> selector, float fallback)
+        {
+            var mix = AudioMixConfig.Current;
+            return mix != null ? selector(mix) : fallback;
+        }
+
         void PlaySteadyOneShot(AudioClip clip, float volumeScale = 1f)
         {
             if (clip == null || source == null) return;
             if (!Mathf.Approximately(source.pitch, 1f))
                 source.pitch = 1f;
-            source.PlayOneShot(clip, volumeScale);
+            source.PlayOneShot(clip, AudioMixConfig.Scale(volumeScale));
         }
 
         public void PlayCrateMovement(Position before, Position after)
@@ -171,7 +177,7 @@ namespace WaterTurn
             for (int i = 0; i < before.Boxes.Length; i++)
             {
                 if (before.Boxes[i] == after.Boxes[i]) continue;
-                PlaySteadyOneShot(crate);
+                PlaySteadyOneShot(crate, MixOr(m => m.crate, 1f));
                 break;
             }
         }
@@ -182,9 +188,9 @@ namespace WaterTurn
                 (level.Tiles.IndexOf('D') >= 0 || level.HasInvertedGate);
             bool plateChanged = level.HasPlateGate && before.PlateGate != after.PlateGate;
             if ((mainChanged && after.Gate) || (plateChanged && after.PlateGate))
-                PlaySteadyOneShot(gateOpen);
+                PlaySteadyOneShot(gateOpen, MixOr(m => m.gateOpen, 1f));
             if ((mainChanged && !after.Gate) || (plateChanged && !after.PlateGate))
-                PlaySteadyOneShot(gateClose);
+                PlaySteadyOneShot(gateClose, MixOr(m => m.gateClose, 1f));
         }
 
         public static Queue<float> PortalCueTimes(List<PortalTransit>[] paths, bool boxTransits)

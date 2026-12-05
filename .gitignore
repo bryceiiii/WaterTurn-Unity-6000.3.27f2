@@ -122,6 +122,10 @@ desktop.ini
 # Python 缓存与定向传送门的美术对比图（本地校验用，设计源 .aseprite 照常提交）
 __pycache__/
 /Art/Portal/preview_*.png
+/Art/Exit/preview_*.png
+
+# 本地抓帧（Play 模式截图，不入库）
+/Captures/
 
 # packages-lock.json：会记录本机内嵌包 com.coplaydev.unity-mcp（该包本身已忽略），
 # 提交后换机器必然对不上，交给 Unity 各自解析。

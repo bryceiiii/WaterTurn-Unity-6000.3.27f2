@@ -80,6 +80,7 @@ namespace WaterTurn
         AudioSource sfxSource;
         AudioSource bubbleSfxSource;
         AudioClip irisCloseClip, irisOpenClip, bubbleTransitionClip;
+        float bubbleSfxBaseVolume = .55f;
 
         /// <summary>
         /// Presentation-only speed knob (1 = real time). Lower it to inspect a
@@ -345,8 +346,11 @@ namespace WaterTurn
         void PlayIrisSfx(AudioClip clip)
         {
             if (clip == null || sfxSource == null) return;
+            var mix = AudioMixConfig.Current;
+            float baseVol = mix != null ? mix.irisTransition : IrisSfxVolume;
+            float restartScale = irisSfxScale < 1f && mix != null ? mix.irisRestartScale : irisSfxScale;
             sfxSource.pitch = UnityEngine.Random.Range(.97f, 1.03f);
-            sfxSource.PlayOneShot(clip, IrisSfxVolume * irisSfxScale);
+            sfxSource.PlayOneShot(clip, AudioMixConfig.Scale(baseVol * restartScale));
         }
 
         IEnumerator IrisCloseRoutine(float seconds)
@@ -619,9 +623,11 @@ namespace WaterTurn
 
             if (bubbleTransitionClip != null && bubbleSfxSource != null)
             {
+                var mix = AudioMixConfig.Current;
+                bubbleSfxBaseVolume = AudioMixConfig.Scale(mix != null ? mix.bubbleTransition : .55f);
                 bubbleSfxSource.Stop();
                 bubbleSfxSource.clip = bubbleTransitionClip;
-                bubbleSfxSource.volume = .55f;
+                bubbleSfxSource.volume = bubbleSfxBaseVolume;
                 bubbleSfxSource.pitch = UnityEngine.Random.Range(.98f, 1.02f);
                 bubbleSfxSource.Play();
             }
@@ -747,7 +753,7 @@ namespace WaterTurn
                 bubbleBackdrop.color = new Color(10f / 255f, 48f / 255f, 68f / 255f, alpha);
                 bubbleBackdrop.enabled = alpha > .005f;
                 if (bubbleSfxSource != null && bubbleSfxSource.isPlaying)
-                    bubbleSfxSource.volume = .55f * alpha;
+                    bubbleSfxSource.volume = bubbleSfxBaseVolume * alpha;
                 yield return null;
             }
 

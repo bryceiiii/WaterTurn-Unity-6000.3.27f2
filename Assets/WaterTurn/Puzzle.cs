@@ -354,14 +354,16 @@ namespace WaterTurn
         /// before the death sequence starts; the puzzle solver never calls it, so
         /// hints still treat grates as walls.
         /// </summary>
-        public static Position ApplyLethal(Level level, Position p, Move move, out bool touchedGrate)
+        public static Position ApplyLethal(Level level, Position p, Move move, out bool touchedGrate,
+            int[] spongeCells = null)
         {
             touchedGrate = false;
             if (move == Move.Turn || move == Move.TurnLeft)
             {
                 int turn = (p.Turn + (move == Move.Turn ? 1 : 3)) % 4;
                 return FallLethal(level,
-                    new Position(p.Water, p.Rider, p.Boxes, turn, p.Gate, p.Pearl, false, p.PlateGate), ref touchedGrate);
+                    new Position(p.Water, p.Rider, p.Boxes, turn, p.Gate, p.Pearl, false, p.PlateGate),
+                    ref touchedGrate, spongeCells);
             }
 
             int direction = ((int)move - p.Turn + 4) % 4;
@@ -401,10 +403,11 @@ namespace WaterTurn
                 new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate), ref touchedGrate);
         }
 
-        static Position FallLethal(Level level, Position p, ref bool touchedGrate)
+        static Position FallLethal(Level level, Position p, ref bool touchedGrate, int[] spongeCells = null)
         {
             int direction = (6 - p.Turn) % 4;
             int[] water = (int[])p.Water.Clone();
+            if (spongeCells != null) Array.Fill(spongeCells, -1);
             bool plateGate = p.PlateGate || PlatesPressed(level, p.Boxes);
             bool gate = level.HasPlateGate ? p.Gate : (p.Gate || plateGate);
             int width = level.Width;
@@ -421,8 +424,23 @@ namespace WaterTurn
                     if (water[i] < 0 || level.Tiles[water[i]] == 'o') continue;
                     wet.Remove(water[i]);
                     int next = Step(level, water[i], direction);
-                    while (next >= 0 && Free(level, next, gate) && !p.HasBox(next) && !wet.Contains(next))
+                    while (next >= 0)
                     {
+                        // 海绵在这一趟里也必须照喝不误：水被喝掉以后它原来占的那格就空出来，
+                        // 后面的水（可能正载着鱼）才会继续流过去。漏掉这一条，转动就会被
+                        // 判成「什么都没发生」而被悄悄丢掉——这正是「顺时针转不动」的根因。
+                        if (level.Tiles[next] == 'A')
+                        {
+                            if (spongeCells != null) spongeCells[i] = next;
+                            if (i == p.Rider)
+                            {
+                                touchedGrate = true;
+                                water[i] = next;
+                            }
+                            else water[i] = -1;
+                            break;
+                        }
+                        if (!Free(level, next, gate) || p.HasBox(next) || wet.Contains(next)) break;
                         if (i == p.Rider && level.Tiles[next] == 'G')
                         {
                             // The fish catches on the bars instead of slipping through
@@ -434,7 +452,7 @@ namespace WaterTurn
                         water[i] = next;
                         next = Step(level, next, direction);
                     }
-                    wet.Add(water[i]);
+                    if (water[i] >= 0) wet.Add(water[i]);
                 }
                 if (gate || level.Sensor < 0 || !wet.Contains(level.Sensor)) break;
                 gate = true;
@@ -619,7 +637,8 @@ namespace WaterTurn
                     // 每块水在本趟落定中已触发过的入口传送门集合（跨重力收敛轮保留，彻底杜绝死循环）。
                     var enteredByWater = new HashSet<int>[water.Length];
                     int maxRounds = water.Length + 4;
-                    for (int round = 0; round < maxRounds; round++)
+                    int roundsLeft = maxRounds;
+                    while (roundsLeft-- > 0)
                     {
                         bool anyMoved = false;
                         int[] order = Enumerable.Range(0, water.Length)
@@ -788,16 +807,19 @@ namespace WaterTurn
                             if (finalCell >= 0) wet.Add(finalCell);
                             if (finalCell != startCell) anyMoved = true;
                         }
-                        if (!anyMoved) break;
+                        if (anyMoved && roundsLeft > 0) continue;
+                        if (!level.HasInvertedGate || gate || wet.Contains(level.Sensor)) break;
+
+                        // The sensor cleared while the gate was closed. Continue from the
+                        // settled water so absorption and already travelled paths are retained.
+                        gate = true;
+                        roundsLeft = maxRounds;
                     }
 
                     pearl = riderPearl || (water[p.Rider] >= 0 && water[p.Rider] == level.Pearl);
                     if (level.HasInvertedGate)
                     {
-                        // 逆闸：门默认开着，水一压住感应格就关。门的状态在落定结束后才更新，
-                        // 所以"这一趟已经流过去的水"收不回来；反过来，门刚开也得等下一步
-                        // 才吃得到通行的便宜。这就是它和时效感应格 's'（同一步内反复收敛）
-                        // 的区别：它记住状态，跨回合生效。
+                        // 关门只挡后续水流，不会收回这次已经通过的水。
                         gate = level.Sensor < 0 || Array.IndexOf(water, level.Sensor) < 0;
                         break;
                     }
@@ -880,8 +902,17 @@ namespace WaterTurn
 
         public static string SolveTo(Level level, int targetExit, Position start = null, bool stopAtOtherExits = true)
         {
+            foreach (var route in SearchRoutes(level, targetExit, start, stopAtOtherExits))
+                if (route != null) return route;
+            return null;
+        }
+
+        // Null steps let the caller spread the same search across frames.
+        internal static IEnumerable<string> SearchRoutes(Level level, int targetExit, Position start,
+            bool stopAtOtherExits)
+        {
             start = start ?? Begin(level);
-            if (start == null || OnGate(level, start) || targetExit < 0) return null;
+            if (start == null || OnGate(level, start) || targetExit < 0) yield break;
             var frontier = new Queue<(Position position, string route)>();
             var seen = new HashSet<string>();
             frontier.Enqueue((start, ""));
@@ -889,7 +920,12 @@ namespace WaterTurn
             while (frontier.Count > 0)
             {
                 var (pos, route) = frontier.Dequeue();
-                if ((pos.Fish == targetExit || pos.ExitCell == targetExit) && (level.Pearl < 0 || pos.Pearl)) return route;
+                if ((pos.Fish == targetExit || pos.ExitCell == targetExit) && (level.Pearl < 0 || pos.Pearl))
+                {
+                    yield return route;
+                    yield break;
+                }
+                yield return null;
                 if (stopAtOtherExits && level.Tiles[pos.Fish] == 'E' && pos.Fish != targetExit) continue;
                 for (int i = 0; i <= (int)Move.TurnLeft; i++)
                 {
@@ -898,7 +934,6 @@ namespace WaterTurn
                         frontier.Enqueue((next, route + i));
                 }
             }
-            return null;
         }
 
         static string Key(Position p)

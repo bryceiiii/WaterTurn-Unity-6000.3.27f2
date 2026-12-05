@@ -25,7 +25,7 @@ namespace WaterTurn
 
         internal static class PressurePlateArt
         {
-            internal const float Size = .94f;
+            internal const float Size = .76f;
             internal static readonly Color32 PressedTint = new Color32(255, 255, 255, 255);
             internal static readonly Sprite[] IdleFrames = new Sprite[4];
             internal static readonly Sprite Released;
@@ -239,7 +239,7 @@ namespace WaterTurn
         bool gateTargetOpen;
         bool sensorGateOpening;
         float gateOpenAmount;
-        RectTransform mechanismLayer;
+        RectTransform mechanismLayer, pressurePlateLayer;
         readonly Dictionary<int, Image> portalImages = new Dictionary<int, Image>();
         readonly Dictionary<int, int> portalFlashes = new Dictionary<int, int>();
         readonly List<Image> plateImages = new List<Image>();
@@ -307,6 +307,8 @@ namespace WaterTurn
         bool leaving;
 
         LevelOneSigns levelOneSigns;
+        Coroutine restartTutorialSearch;
+        RectTransform restartTutorial;
         bool IsLevelOne => !hubMode && index == 0;
 
         AudioSource splashSource;
@@ -631,7 +633,9 @@ namespace WaterTurn
                 splashSource.Stop();
                 splashSource.pitch = Random.Range(.94f, 1.06f);
             }
-            splashSource.PlayOneShot(splashClips[pick], SplashVolume);
+            var mix = AudioMixConfig.Current;
+            float splashVol = mix != null ? mix.splash : SplashVolume;
+            splashSource.PlayOneShot(splashClips[pick], AudioMixConfig.Scale(splashVol));
         }
 
         void PlayRoomTurnAudio()
@@ -1032,6 +1036,7 @@ namespace WaterTurn
         /// <summary>Bind the puzzle to the board that is already in the scene.</summary>
         void Load()
         {
+            ClearRestartTutorial();
             CancelUndoHold();
             current = definition.ToLevel();
             index = definition.levelIndex;
@@ -1156,6 +1161,7 @@ namespace WaterTurn
         void BuildMechanismViews()
         {
             if (mechanismLayer != null) Destroy(mechanismLayer.gameObject);
+            if (pressurePlateLayer != null) Destroy(pressurePlateLayer.gameObject);
             portalImages.Clear();
             portalFlashes.Clear();
             plateImages.Clear();
@@ -1205,7 +1211,7 @@ namespace WaterTurn
             mechanismLayer.pivot = new Vector2(.5f, .5f);
             mechanismLayer.anchoredPosition = Vector2.zero;
             mechanismLayer.sizeDelta = Vector2.zero;
-            // 水面盖在机关上方，箱子和鱼仍在水面前方。
+            // 水面盖住普通机关，重压板在水面上方、箱子和鱼下方。
             if (gate != null) gate.rectTransform.SetAsLastSibling();
             CollectSpikeViews();
             if (gateFrame != null) gateFrame.rectTransform.SetAsLastSibling();
@@ -1216,6 +1222,9 @@ namespace WaterTurn
             if (waterGlowLayer != null) Destroy(waterGlowLayer.gameObject);
             CreateWaterGlowLayer();
             foreach (var water in waters) water.SetAsLastSibling();
+            pressurePlateLayer = current.Plates.Length > 0
+                ? HubUi.NewRect(geometry, "Pressure Plates", Vector2.zero, Vector2.zero)
+                : null;
             foreach (var crate in crates) crate.SetAsLastSibling();
             if (fish != null) fish.SetAsLastSibling();
 
@@ -1227,7 +1236,7 @@ namespace WaterTurn
                 if (tile == 'X')
                 {
                     float plateSize = cell * PressurePlateArt.Size;
-                    var plate = Box("Plate " + p, mechanismLayer, plateSize, plateSize, Color.white);
+                    var plate = Box("Plate " + p, pressurePlateLayer, plateSize, plateSize, Color.white);
                     plate.anchoredPosition = Point(p);
                     var plateImage = plate.GetComponent<Image>();
                     plateImage.sprite = PressurePlateArt.Released;
@@ -1990,10 +1999,13 @@ namespace WaterTurn
                 {
                     // Let the fatal move finish on the board first: the fish is
                     // dragged onto the bars, then the death sequence takes over.
-                    Position lethal = Puzzle.ApplyLethal(current, position, move, out bool touched);
+                    // Sponge cells are collected here too — a turn can only reach the
+                    // bars after a sponge drinks the water that was shielding them,
+                    // and that gulp is exactly what the player needs to see.
+                    Position lethal = Puzzle.ApplyLethal(current, position, move, out bool touched, absorbedAt);
                     if (lethal != null && touched)
                     {
-                        StartCoroutine(Animate(move, lethal, true, boxMotion: boxMotion));
+                        StartCoroutine(Animate(move, lethal, true, boxMotion: boxMotion, absorbedAt: absorbedAt));
                         return;
                     }
                 }
@@ -2103,6 +2115,61 @@ namespace WaterTurn
             }
             Paint(result, result, result.Turn * 90f, 1);
             Refresh();
+            QueueRestartTutorial();
+        }
+
+        void QueueRestartTutorial()
+        {
+            if (hubMode || won || current.Exit < 0 || PlayerPrefs.GetInt(GameSession.RestartTutorialSeenKey) != 0)
+                return;
+            if (restartTutorialSearch != null) StopCoroutine(restartTutorialSearch);
+            restartTutorialSearch = StartCoroutine(CheckRestartTutorial(position));
+        }
+
+        IEnumerator CheckRestartTutorial(Position snapshot)
+        {
+            yield return null;
+            int expanded = 0;
+            foreach (string route in Puzzle.SearchRoutes(current, current.Exit, snapshot, stopAtOtherExits: false))
+            {
+                if (position != snapshot || busy || dying || leaving || won || route != null)
+                {
+                    restartTutorialSearch = null;
+                    yield break;
+                }
+                if (++expanded % 24 == 0) yield return null;
+            }
+            restartTutorialSearch = null;
+            if (position != snapshot || busy || dying || leaving || won) yield break;
+
+            var plaque = HubUi.NewImage(boardFrame, "Restart Teaching Sign", Vector2.zero,
+                new Vector2(292, 70), MakeRounded(), new Color32(14, 33, 44, 240));
+            plaque.type = Image.Type.Sliced;
+            restartTutorial = plaque.rectTransform;
+            restartTutorial.anchorMin = restartTutorial.anchorMax = new Vector2(.5f, 1f);
+            restartTutorial.anchoredPosition = new Vector2(0, 56);
+            TutorialKeycaps.Create(restartTutorial, "R", new Vector2(-104, 0), 60, 7, TutorialKeycaps.Texture);
+            var caption = HubUi.NewText(restartTutorial, "Caption", "当前局面无解\n重开本关", 23,
+                Color.white, TextAnchor.MiddleCenter, new Vector2(26, 0), new Vector2(210, 66));
+            var outline = caption.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(3, 12, 18, 255);
+            outline.effectDistance = new Vector2(2, -2);
+            PlayerPrefs.SetInt(GameSession.RestartTutorialSeenKey, 1);
+            PlayerPrefs.Save();
+        }
+
+        void ClearRestartTutorial()
+        {
+            if (restartTutorialSearch != null)
+            {
+                StopCoroutine(restartTutorialSearch);
+                restartTutorialSearch = null;
+            }
+            if (restartTutorial != null)
+            {
+                Destroy(restartTutorial.gameObject);
+                restartTutorial = null;
+            }
         }
 
         IEnumerator RotateBoard(Position state, float angle, float turn, float duration)
@@ -2728,6 +2795,7 @@ namespace WaterTurn
         void Restart()
         {
             if (dying || leaving) return;
+            ClearRestartTutorial();
             if (hubMode)
             {
                 Load();
@@ -2776,6 +2844,7 @@ namespace WaterTurn
 
         IEnumerator AnimateUndo(bool quick)
         {
+            ClearRestartTutorial();
             busy = true;
             undo.interactable = false;
             waterShownOverride = -1;
@@ -2822,6 +2891,7 @@ namespace WaterTurn
             hud.status.text = "已恢复到上一步。";
             Paint(position, position, position.Turn * 90f, 1);
             Refresh();
+            QueueRestartTutorial();
         }
 
         void Hint()

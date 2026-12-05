@@ -40,6 +40,15 @@ namespace WaterTurn.EditorTools
             VerifyCampaign();
         }
 
+        [MenuItem("WaterTurn/第二章/仅重建 08 关", false, 63)]
+        public static void RebuildLevel08Only()
+        {
+            Rebuild(7);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            VerifyCampaign();
+        }
+
         [MenuItem("WaterTurn/第二章/校验全部关卡可解性", false, 62)]
         public static void VerifyCampaign()
         {

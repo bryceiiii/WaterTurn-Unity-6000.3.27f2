@@ -57,8 +57,8 @@ namespace WaterTurn
             "##########o##########", // 4  第 5 章固定泉眼 (10,4)
             "##########M#######E##", // 5  第 5 章水桥 (10,5) | 第 2 章宫殿 (18,5)
             "##########.#######^##", // 6  第 5 章北侧门洞 | 第 2 章向上单向阀 ^(18,6)
-            "##E.G.P.......##R..##", // 7  第 1 章 E(2,7) + 尖刺 G(4,7) + 小鱼起点 P(6,7) | 第 2 章传送门 2(16,7)
-            "##....~.......R######", // 8  第 1 章下格安全道 + 垫底水 ~(6,8) | 第 2 章内凹定向传送门 1(14,8)
+            "##E.G.P.......##2..##", // 7  第 1 章 E(2,7) + 尖刺 G(4,7) + 小鱼起点 P(6,7) | 第 2 章传送门 2(16,7)
+            "##....~.......1######", // 8  第 1 章下格安全道 + 垫底水 ~(6,8) | 第 2 章内凹定向传送门 1(14,8)
             "#######.......#######", // 9
             "#######..~~..~#######", // 10 大厅 3 块活水
             "#######s......BoX####", // 11 大厅时效格 s(7,11) | 第 4 章泉眼推箱轨 B(14,11) -> o(15,11) -> X(16,11)
@@ -470,7 +470,9 @@ namespace WaterTurn
                 splashSource.Stop();
                 splashSource.pitch = UnityEngine.Random.Range(.94f, 1.06f);
             }
-            splashSource.PlayOneShot(splashClips[pick], SplashVolume);
+            var mix = AudioMixConfig.Current;
+            float splashVol = mix != null ? mix.splash : SplashVolume;
+            splashSource.PlayOneShot(splashClips[pick], AudioMixConfig.Scale(splashVol));
         }
 
         void PlayRoomTurnAudio()
@@ -2625,7 +2627,12 @@ namespace WaterTurn
             hubActiveTurn = 0;
             hasTurnedInHub = false;
             fishFacing = FishFacing.Right;
-            if (Room.Fish != null) Room.Fish.flipX = false;
+            if (Room.Fish != null)
+            {
+                Room.Fish.flipX = false;
+                var idle = fishIdle[(int)fishFacing];
+                if (idle != null && idle.Length > 0) Room.Fish.sprite = idle[0];
+            }
             world.localPosition = Vector3.zero;
             world.localRotation = Quaternion.identity;
             DrawState(Room, Room.State);

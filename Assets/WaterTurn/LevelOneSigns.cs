@@ -129,7 +129,7 @@ namespace WaterTurn
 
     internal static class TutorialKeycaps
     {
-        // Each key occupies two 16px frames. Q/E/Z/W are on the left, A/S/D on the right.
+        // Each key occupies two 16px frames. Q/E/Z/W are on the left, A/S/D/R on the right.
         public static Texture2D Texture => Resources.Load<Texture2D>("Art/Tutorial/LevelOneKeys");
 
         public static Rect Frame(int index, bool pressed) => new Rect(

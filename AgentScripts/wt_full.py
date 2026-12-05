@@ -151,9 +151,11 @@ def fall(lv, st):
         water2 = list(water)
         pearl2 = pearl
 
+        pass_water = water
+        pass_pearl = pearl
         for _pass in range(3):
-            water2 = list(water)
-            pearl2 = pearl
+            water2 = list(pass_water)
+            pearl2 = pass_pearl
             order = sorted(
                 [i for i in range(len(water2)) if water2[i] >= 0],
                 key=lambda i: -(XS[d] * (water2[i] % lv.w) + YS[d] * (water2[i] // lv.w)))
@@ -222,9 +224,15 @@ def fall(lv, st):
                 if water2[i] >= 0:
                     wet.add(water2[i])
 
-            pearl2 = pearl or water2[rider] == lv.pearl
+            pearl2 = pearl2 or water2[rider] == lv.pearl
             if lv.inverted:
-                gate = lv.sensor < 0 or lv.sensor not in water2
+                open_now = lv.sensor < 0 or lv.sensor not in water2
+                if open_now and not gate:
+                    gate = True
+                    pass_water = water2
+                    pass_pearl = pearl2
+                    continue
+                gate = open_now
                 break
             if lv.latch >= 0:
                 pressed = lv.latch in wet

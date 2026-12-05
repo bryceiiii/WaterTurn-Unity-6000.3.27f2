@@ -55,7 +55,7 @@ class Level:
             raise ValueError(f"{name}: 没有鱼 P")
         if self.exit < 0:
             raise ValueError(f"{name}: 没有出口 E")
-        self.start = (tuple(water), rider, 0)
+        self.start = (tuple(water), rider, 0, False)
 
     def step(self, cell, d):
         x, y = cell % self.w + X[d], cell // self.w + Y[d]
@@ -120,13 +120,14 @@ def portal_side_overflow(lv, wet, far, outlet, gravity_d, rev):
 
 
 def settle(lv, water, rider, d, rev):
-    """单趟落定（无向对称传送门 + 铺水优先级 下→右→左→穿透 + 单次防死循环 + 全局重力收敛），与 Puzzle.cs 严格等价。"""
+    """单趟落定（无向对称传送门 + 铺水优先级 下→右→左→穿透 + 单次防死循环 + 全局重力收敛 + 经过出口即过关），与 Puzzle.cs 严格等价。"""
     water = list(water)
     proj = lambda c: X[d] * (c % lv.w) + Y[d] * (c // lv.w)
     wet = {c for c in water if c >= 0}
     guard = lv.w * lv.h * 4
     entered_by_water = [set() for _ in water]
     max_rounds = len(water) + 4
+    exit_hit = False
     for _ in range(max_rounds):
         any_moved = False
         order = [i for i in sorted(range(len(water)), key=lambda i: -proj(water[i])) if water[i] >= 0]
@@ -147,6 +148,8 @@ def settle(lv, water, rider, d, rev):
                         exit_land = portal_side_overflow(lv, wet, far, outlet, d, rev)
                     if exit_land >= 0:
                         entered.add(cell)
+                        if i == rider and exit_land == lv.exit:
+                            exit_hit = True
                         cell = exit_land
                         continue
                     # 下、右、左均无空位：传送失效，直接穿过当前传送门继续下落
@@ -155,6 +158,8 @@ def settle(lv, water, rider, d, rev):
                     break
                 if not free(lv, nxt) or nxt in wet:
                     break
+                if i == rider and nxt == lv.exit:
+                    exit_hit = True
                 cell = nxt
             water[i] = cell
             wet.add(cell)
@@ -172,28 +177,28 @@ def settle(lv, water, rider, d, rev):
                 continue
             water[i] = slot
             break
-    return tuple(water)
+    return tuple(water), exit_hit
 
 
 def fall(lv, st):
-    water, rider, turn = st
+    water, rider, turn, _ = st
     d = (6 - turn) % 4
     rev = False
-    out = settle(lv, water, rider, d, rev)
+    out, hit = settle(lv, water, rider, d, rev)
     for _ in range(4):
         pressed = lv.reverse >= 0 and lv.reverse in out
         if pressed == rev:
             break
         rev = pressed
-        out = settle(lv, water, rider, d, rev)
-    return (out, rider, turn)
+        out, hit = settle(lv, water, rider, d, rev)
+    return (out, rider, turn, hit or out[rider] == lv.exit)
 
 
 def apply(lv, st, mv):
-    water, rider, turn = st
+    water, rider, turn, _ = st
     if mv in (TURN, TURNLEFT):
         t = (turn + (1 if mv == TURN else 3)) % 4
-        return fall(lv, (water, rider, t))
+        return fall(lv, (water, rider, t, False))
     d = (mv - turn + 4) % 4
     cell = water[rider]
     nxt = lv.step(cell, d)
@@ -204,17 +209,17 @@ def apply(lv, st, mv):
         return None
     if nxt not in water:
         return None
-    return fall(lv, (water, water.index(nxt), turn))
+    return (water, water.index(nxt), turn, nxt == lv.exit)
 
 
 def won(lv, st):
-    water, rider, turn = st
-    return water[rider] == lv.exit
+    water, rider, turn, hit = st
+    return hit or water[rider] == lv.exit
 
 
 def key(st):
-    water, rider, turn = st
-    return (turn, water[rider], tuple(sorted(water)))
+    water, rider, turn, hit = st
+    return (turn, water[rider], tuple(sorted(water)), hit)
 
 
 def solve(lv, limit=300000):

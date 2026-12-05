@@ -1,0 +1,51 @@
+using UnityEngine;
+
+namespace WaterTurn
+{
+    [CreateAssetMenu(fileName = "AudioMixConfig", menuName = "WaterTurn/Audio Mix Config")]
+    public sealed class AudioMixConfig : ScriptableObject
+    {
+        const string ResourcePath = "Audio/AudioMixConfig";
+
+        static AudioMixConfig cached;
+
+        public static AudioMixConfig Current
+        {
+            get
+            {
+                if (cached == null)
+                    cached = Resources.Load<AudioMixConfig>(ResourcePath);
+                return cached;
+            }
+        }
+
+        [Header("主音量")]
+        [Range(0f, 1.5f)] public float masterSfx = 1f;
+
+        [Header("关卡过渡")]
+        [Range(0f, 1.5f)] public float irisTransition = .42f;
+        [Range(0f, 1f)] public float irisRestartScale = .50f;
+        [Range(0f, 1.5f), Tooltip("死亡泡泡过渡音效（BubbleTransition）")] public float bubbleTransition = .55f;
+
+        [Header("核心交互")]
+        [Range(0f, 1.5f)] public float portal = 1f;
+        [Range(0f, 1.5f), Tooltip("水块落水声（splash1 / splash2）")] public float splash = .55f;
+        [Range(0f, 1.5f)] public float roomRotate = .28f;
+        [Range(0f, 1.5f)] public float sponge = 1f;
+        [Range(0f, 1.5f)] public float crate = 1f;
+        [Range(0f, 1.5f)] public float gateOpen = 1f;
+        [Range(0f, 1.5f)] public float gateClose = 1f;
+        [Range(0f, 1.5f)] public float death = 1f;
+
+        [Header("UI 与通关")]
+        [Range(0f, 1.5f)] public float buttonHover = .16f;
+        [Range(0f, 1.5f)] public float buttonClick = .30f;
+        [Range(0f, 1.5f)] public float levelClear = .38f;
+
+        internal static float Scale(float clipVolume)
+        {
+            var mix = Current;
+            return mix != null ? clipVolume * mix.masterSfx : clipVolume;
+        }
+    }
+}
