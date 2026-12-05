@@ -7,6 +7,182 @@ using UnityEngine.UI;
 
 namespace WaterTurn
 {
+    internal sealed class PausePanel
+    {
+        static readonly Color Ink = new Color32(5, 19, 32, 255);
+        static readonly Color Plate = new Color32(16, 45, 65, 255);
+        static readonly Color ButtonBlue = new Color32(28, 69, 88, 255);
+        static readonly Color Aqua = new Color32(105, 226, 221, 255);
+        static readonly Color Paper = new Color32(229, 245, 248, 255);
+        static readonly Color Danger = new Color32(103, 54, 62, 255);
+
+        readonly RectTransform root, main, confirm;
+        readonly Text confirmMessage, musicReadout, effectsReadout;
+        readonly Slider music, effects;
+        Action confirmed;
+
+        public bool IsOpen => root.gameObject.activeSelf;
+
+        public PausePanel(Transform parent, InteractionAudio audio, string leaveLabel = null, Action leave = null)
+        {
+            root = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(parent, "ESC Pause"));
+            root.gameObject.AddComponent<Image>().color = new Color32(3, 12, 24, 195);
+            int footerY = leave == null ? 222 : 275;
+            int height = footerY + 64;
+            var bezel = HubUi.NewRect(root, "Bezel", Vector2.zero, new Vector2(528, height + 12));
+            Forge.ForgeUi.Box(bezel, "Shadow", new Color32(2, 10, 20, 205), 4, 5, 528, height + 12);
+            Forge.ForgeUi.Box(bezel, "Rim", new Color32(56, 104, 124, 255), 0, 3, 528, height + 6);
+            var panel = Forge.ForgeUi.Box(bezel, "Console", Plate, 3, 6, 522, height);
+            Forge.ForgeUi.Box(panel.transform, "Header", Ink, 0, 0, 522, 64);
+            Forge.ForgeUi.Box(panel.transform, "Header Edge", ButtonBlue, 24, 63, 474, 2);
+            Forge.ForgeUi.Box(panel.transform, "Accent", Aqua, 24, 0, 39, 2);
+            var emblem = Forge.ForgeUi.Box(panel.transform, "Tide Emblem", ButtonBlue, 23, 12, 40, 40);
+            HubUi.NewImage(emblem.transform, "Whirlpool", Vector2.zero, new Vector2(49, 49),
+                ExitWhirlpoolView.FirstFrame, Color.white).preserveAspect = true;
+            Forge.ForgeUi.Label(panel.transform, "暂停", 27, Paper, TextAnchor.MiddleLeft, 78, 0, 220, 62);
+            PixelButton(panel.transform, "Esc 返回", 16, ButtonBlue, Aqua, 381, 14, 112, 34, Back);
+
+            main = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(panel.transform, "Actions"));
+            music = AddVolume("背景音乐", 85, true, out musicReadout);
+            effects = AddVolume("游戏音效", 143, false, out effectsReadout);
+            Forge.ForgeUi.Box(main, "Action Separator", ButtonBlue, 28, 202, 472, 2);
+            if (leave != null)
+                PixelButton(main, leaveLabel, 20, ButtonBlue, Aqua, 28, 217, 472, 42, () =>
+                {
+                    Close();
+                    leave();
+                });
+
+            PixelButton(main, "重置进度", 19, ButtonBlue, Paper, 28, footerY, 230, 42,
+                () => Ask("确定清除所有游戏进度？", ResetProgress));
+            PixelButton(main, "结束游戏", 19, Danger, Paper, 270, footerY, 230, 42,
+                () => Ask("确定结束游戏？", Quit));
+
+            confirm = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(panel.transform, "Confirmation"));
+            confirmMessage = Forge.ForgeUi.Label(confirm, "", 22, Paper, TextAnchor.MiddleCenter, 28, 108, 472, 72);
+            PixelButton(confirm, "取消", 19, ButtonBlue, Paper, 28, footerY, 230, 42, Back);
+            PixelButton(confirm, "确认", 19, Danger, Paper, 270, footerY, 230, 42, () =>
+            {
+                var action = confirmed;
+                Close();
+                action?.Invoke();
+            });
+            audio?.BindButtons(root);
+            root.gameObject.SetActive(false);
+        }
+
+        void PixelButton(Transform parent, string caption, int fontSize, Color background, Color text,
+            float x, float y, float width, float height, Action action)
+        {
+            var button = Forge.ForgeUi.Button(parent, caption, fontSize, background, text, x, y, width, height, action);
+            Forge.ForgeUi.Box(button.transform, "Top Bevel", Color.Lerp(background, Paper, .24f), 2, 0, width - 4, 2);
+            Forge.ForgeUi.Box(button.transform, "Bottom Bevel", Ink, 2, height - 3, width - 4, 3);
+        }
+
+        Slider AddVolume(string caption, int y, bool isMusic, out Text readout)
+        {
+            Forge.ForgeUi.Box(main, "Meter Recess", Ink, 28, y - 6, 472, 48);
+            Forge.ForgeUi.Label(main, caption, 18, Paper, TextAnchor.MiddleLeft, 42, y - 1, 114, 38);
+            var track = Forge.ForgeUi.Box(main, caption, Plate, 151, y + 6, 270, 24, raycast: true);
+            var handleRail = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(track.transform, "Handle Rail"));
+            handleRail.offsetMin = new Vector2(12, 0);
+            handleRail.offsetMax = new Vector2(-12, 0);
+            var segments = new Image[12];
+            for (int i = 0; i < segments.Length; i++)
+                segments[i] = Forge.ForgeUi.Box(track.transform, "Volume Segment", ButtonBlue, 4 + i * 22, 5, 19, 14);
+            var handle = HubUi.NewImage(handleRail, "Handle", Vector2.zero, new Vector2(12, 24), null, Ink);
+            Forge.ForgeUi.Box(handle.transform, "Grip", Aqua, 3, 3, 6, 18);
+            handle.transform.SetAsLastSibling();
+            handleRail.SetAsLastSibling();
+            handle.raycastTarget = true;
+            var slider = track.gameObject.AddComponent<Slider>();
+            slider.targetGraphic = track;
+            slider.handleRect = handle.rectTransform;
+            readout = Forge.ForgeUi.Label(main, "", 16, Aqua, TextAnchor.MiddleRight, 432, y - 1, 53, 38);
+            var label = readout;
+            void PaintMeter(float value)
+            {
+                int lit = Mathf.RoundToInt(value * segments.Length);
+                for (int i = 0; i < segments.Length; i++)
+                    segments[i].color = i < lit ? Color.Lerp(new Color32(59, 142, 159, 255), Aqua,
+                        i / (segments.Length - 1f)) : ButtonBlue;
+                label.text = Percent(value);
+            }
+            slider.value = isMusic ? AudioMixConfig.MusicVolume : AudioMixConfig.EffectsVolume;
+            PaintMeter(slider.value);
+            slider.onValueChanged.AddListener(value =>
+            {
+                AudioMixConfig.SetVolume(isMusic, value);
+                PaintMeter(value);
+            });
+            return slider;
+        }
+
+        static string Percent(float value) => $"{Mathf.RoundToInt(value * 100f)}%";
+
+        public void Open()
+        {
+            EventSystem.current?.SetSelectedGameObject(null);
+            confirmed = null;
+            confirm.gameObject.SetActive(false);
+            main.gameObject.SetActive(true);
+            music.SetValueWithoutNotify(AudioMixConfig.MusicVolume);
+            effects.SetValueWithoutNotify(AudioMixConfig.EffectsVolume);
+            musicReadout.text = Percent(music.value);
+            effectsReadout.text = Percent(effects.value);
+            root.SetAsLastSibling();
+            root.gameObject.SetActive(true);
+        }
+
+        public void Back()
+        {
+            if (!confirm.gameObject.activeSelf)
+            {
+                Close();
+                return;
+            }
+            EventSystem.current?.SetSelectedGameObject(null);
+            confirmed = null;
+            confirm.gameObject.SetActive(false);
+            main.gameObject.SetActive(true);
+        }
+
+        public void Close()
+        {
+            if (!IsOpen) return;
+            EventSystem.current?.SetSelectedGameObject(null);
+            root.gameObject.SetActive(false);
+            confirmed = null;
+            PlayerPrefs.Save();
+        }
+
+        void Ask(string message, Action action)
+        {
+            EventSystem.current?.SetSelectedGameObject(null);
+            confirmMessage.text = message;
+            confirmed = action;
+            main.gameObject.SetActive(false);
+            confirm.gameObject.SetActive(true);
+        }
+
+        static void ResetProgress()
+        {
+            if (WaterFx.Busy) return;
+            GameSession.ResetProgress();
+            HubGame.ResetStartMenu();
+            WaterFx.GoToHub(-1);
+        }
+
+        static void Quit()
+        {
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.ExitPlaymode();
+#else
+            Application.Quit();
+#endif
+        }
+    }
+
     /// <summary>
     /// Minimal in-level UI built directly onto the existing GameHud Canvas:
     /// - Persistent top-right semi-transparent cluster: [Z 撤销] [R 重开] [?]
@@ -14,7 +190,7 @@ namespace WaterTurn
     /// - Transient first-time new-mechanism tutorial card (icon + explanation, fades out)
     /// - Top-right 3-stage Hint dropdown (never centered, never blocks the board;
     ///   Stage 1 mechanism icons + focus -> Stage 2 intermediate goal -> Stage 3 live solver next move)
-    /// - Esc Pause Menu (level title, controls guide, resume, restart, return to Tidal Hall)
+    /// - Shared Esc pause panel
     /// </summary>
     internal sealed class LevelOverlayUi
     {
@@ -95,14 +271,10 @@ namespace WaterTurn
         bool hintContentBuiltForLevel;
         int hintBuiltLevelIndex = -1;
 
-        // Pause menu overlay
-        RectTransform pauseOverlay;
-        CanvasGroup pauseGroup;
-        Text pauseLevelTitle;
-        Text pauseChapterTitle;
+        PausePanel pausePanel;
 
         public bool IsHintOpen => hintPanel != null && hintPanel.gameObject.activeSelf;
-        public bool IsPauseOpen => pauseOverlay != null && pauseOverlay.gameObject.activeSelf;
+        public bool IsPauseOpen => pausePanel != null && pausePanel.IsOpen;
         public bool IsAnyOverlayOpen => IsHintOpen || IsPauseOpen;
         public Button UndoButton => undoButton;
 
@@ -144,7 +316,6 @@ namespace WaterTurn
             BuildHintDropdown();
             BuildPauseMenu();
             audio?.BindButtons(topRightBar);
-            audio?.BindButtons(pauseOverlay);
         }
 
         public void OnLevelLoaded()
@@ -227,25 +398,11 @@ namespace WaterTurn
             if (IsHintOpen) CloseHint();
             DismissMechanismToastImmediately();
             DismissHintCalloutImmediately();
-            var level = getCurrentLevel();
-            int idx = getLevelIndex();
-            if (pauseLevelTitle != null && level != null)
-            {
-                pauseLevelTitle.text = getIsTutorial() ? level.Name : idx >= Campaign.VisibleLevels
-                    ? "EX  " + level.Name
-                    : (idx + 1).ToString("00") + "  " + level.Name;
-            }
-            if (pauseChapterTitle != null)
-                pauseChapterTitle.text = getIsTutorial() ? "基础操作教程" : Campaign.Chapters[Campaign.Chapter(idx)];
-            pauseOverlay.gameObject.SetActive(true);
-            pauseOverlay.SetAsLastSibling();
+            pausePanel.Open();
         }
 
-        public void ClosePause()
-        {
-            ClearSelection();
-            if (pauseOverlay != null) pauseOverlay.gameObject.SetActive(false);
-        }
+        public void ClosePause() => pausePanel?.Close();
+        public void BackFromPause() => pausePanel?.Back();
 
         // ----------------------------------------------------------- top-right bar
 
@@ -972,99 +1129,7 @@ namespace WaterTurn
 
         void BuildPauseMenu()
         {
-            pauseOverlay = NewAnchoredRect(canvasRoot, "PauseMenuOverlay",
-                Vector2.zero, Vector2.one, new Vector2(0.5f, 0.5f),
-                Vector2.zero, Vector2.zero);
-            pauseGroup = pauseOverlay.gameObject.AddComponent<CanvasGroup>();
-
-            var dim = pauseOverlay.gameObject.AddComponent<Image>();
-            dim.color = new Color(0.02f, 0.06f, 0.09f, 0.72f);
-            dim.raycastTarget = true;
-
-            var card = NewAnchoredRect(pauseOverlay, "PauseCard",
-                new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(400f, 438f));
-            var cardBg = card.gameObject.AddComponent<Image>();
-            cardBg.sprite = rounded;
-            cardBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            cardBg.color = GlassSolid;
-            cardBg.raycastTarget = true;
-            var border = card.gameObject.AddComponent<Outline>();
-            border.effectColor = new Color32(102, 188, 194, 175);
-            border.effectDistance = new Vector2(1.5f, 1.5f);
-
-            pauseChapterTitle = HubUi.NewText(card, "Chapter", "", 12, AccentCyan,
-                TextAnchor.MiddleCenter, new Vector2(0f, 186f), new Vector2(360f, 20f));
-            pauseLevelTitle = HubUi.NewText(card, "LevelTitle", "暂停", 24, PaperText,
-                TextAnchor.MiddleCenter, new Vector2(0f, 154f), new Vector2(360f, 34f));
-            AddShadowOutline(pauseLevelTitle);
-
-            // Controls guide inset box
-            var guide = HubUi.NewImage(card, "ControlsGuide", new Vector2(0f, 42f),
-                new Vector2(344f, 166f), rounded, CardInset);
-            guide.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-
-            HubUi.NewText(guide.rectTransform, "GuideTitle", "操作说明", 14, AccentCyan,
-                TextAnchor.MiddleLeft, new Vector2(0f, 62f), new Vector2(312f, 22f));
-
-            var lines = new (string key, string desc)[]
-            {
-                ("W A S D / 方向键", "在水中移动小鱼"),
-                ("Q / E / 空格", "逆时针 / 顺时针旋转房间"),
-                ("Z", "撤销一步（长按连续撤销）"),
-                ("R", "重开本关"),
-                ("H", "打开 / 收起三段提示"),
-                ("Esc", "打开 / 关闭暂停菜单"),
-            };
-            for (int i = 0; i < lines.Length; i++)
-            {
-                float y = 36f - i * 21f;
-                HubUi.NewText(guide.rectTransform, "K_" + i, lines[i].key, 12, AccentCyan,
-                    TextAnchor.MiddleLeft, new Vector2(-84f, y), new Vector2(144f, 20f));
-                HubUi.NewText(guide.rectTransform, "D_" + i, lines[i].desc, 12, PaperText,
-                    TextAnchor.MiddleRight, new Vector2(68f, y), new Vector2(176f, 20f));
-            }
-
-            BuildPauseButton(card, "Btn_Resume", "继续游戏  (Esc)", new Vector2(0f, -76f), BtnPrimary, ClosePause);
-            BuildPauseButton(card, "Btn_Restart", "重开本关", new Vector2(0f, -126f), BtnIdle, () =>
-            {
-                ClosePause();
-                onRestartClick?.Invoke();
-            });
-            BuildPauseButton(card, "Btn_ReturnHub", getIsTutorial() ? "返回主菜单" : "返回潮汐大厅（选关）",
-                new Vector2(0f, -176f), BtnIdle, () =>
-            {
-                ClosePause();
-                onReturnHubClick?.Invoke();
-            });
-
-            pauseOverlay.gameObject.SetActive(false);
-        }
-
-        void BuildPauseButton(RectTransform parent, string name, string caption, Vector2 pos, Color bgColor, Action onClick)
-        {
-            var rect = HubUi.NewRect(parent, name, pos, new Vector2(280f, 40f));
-            var bg = rect.gameObject.AddComponent<Image>();
-            bg.sprite = rounded;
-            bg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            bg.color = bgColor;
-
-            var border = rect.gameObject.AddComponent<Outline>();
-            border.effectColor = BorderTint;
-            border.effectDistance = new Vector2(1f, 1f);
-
-            var btn = rect.gameObject.AddComponent<Button>();
-            btn.targetGraphic = bg;
-            ConfigureButtonTransition(btn);
-            btn.onClick.AddListener(() =>
-            {
-                ClearSelection();
-                onClick?.Invoke();
-            });
-
-            var text = HubUi.NewText(rect, "Label", caption, 15, PaperText,
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(260f, 34f));
-            AddShadowOutline(text);
+            pausePanel = new PausePanel(canvasRoot, audio, getIsTutorial() ? "返回大厅" : "离开宫殿", onReturnHubClick);
         }
 
         // ----------------------------------------------------------- layout helpers

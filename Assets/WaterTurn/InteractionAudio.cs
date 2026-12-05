@@ -8,10 +8,10 @@ namespace WaterTurn
 {
     internal sealed class InteractionAudio
     {
-        internal const float RoomRotateVolume = .28f;
+        internal const float RoomRotateVolume = .085f;
         internal const float ButtonHoverVolume = .16f;
         internal const float ButtonClickVolume = .30f;
-        internal const float LevelClearVolume = .38f;
+        internal const float LevelClearVolume = .095f;
 
         internal const double RoomRotateCooldown = .15d;
         internal const double ButtonHoverCooldown = .12d;
@@ -60,27 +60,27 @@ namespace WaterTurn
 
             dynamicSource = sharedDynamicSource != null ? sharedDynamicSource : source;
 
-            sponge = Resources.Load<AudioClip>("Audio/SpongeAbsorb");
-            gateOpen = Resources.Load<AudioClip>("Audio/GateOpen");
-            gateClose = Resources.Load<AudioClip>("Audio/GateClose");
+            sponge = Resources.Load<AudioClip>("Audio/BubblePop");
+            gateOpen = Resources.Load<AudioClip>("Audio/WaterDrop");
+            gateClose = Resources.Load<AudioClip>("Audio/BubblePop");
             crate = Resources.Load<AudioClip>("Audio/CratePush");
-            portal = Resources.Load<AudioClip>("Audio/PortalTransit");
+            portal = Resources.Load<AudioClip>("Audio/WaterDrop");
             death = Resources.Load<AudioClip>("Audio/FishDeath");
 
-            roomRotate = Resources.Load<AudioClip>("Audio/RoomRotate");
+            roomRotate = Resources.Load<AudioClip>("Audio/WaterSwish");
             buttonHover = Resources.Load<AudioClip>("Audio/ButtonHover");
             buttonClick = Resources.Load<AudioClip>("Audio/ButtonClick");
-            levelClear = Resources.Load<AudioClip>("Audio/LevelClear");
-            sensorPress = Resources.Load<AudioClip>("Audio/SensorPress");
+            levelClear = Resources.Load<AudioClip>("Audio/VibraphoneTriad");
+            sensorPress = Resources.Load<AudioClip>("Audio/BubblePop");
             waterBridge = Resources.Load<AudioClip>("Audio/WaterBridge");
-            palaceLit = Resources.Load<AudioClip>("Audio/PalaceLit");
+            palaceLit = Resources.Load<AudioClip>("Audio/VibraphoneTriad");
 
             current = this;
         }
 
-        public void PlaySponge() => PlaySteadyOneShot(sponge, MixOr(m => m.sponge, 1f));
-        public void PlayPortal() => PlaySteadyOneShot(portal, MixOr(m => m.portal, 1f));
-        public void PlayDeath() => PlaySteadyOneShot(death, MixOr(m => m.death, 1f));
+        public void PlaySponge() => PlaySteadyOneShot(sponge, MixOr(m => m.sponge, .045f));
+        public void PlayPortal() => PlaySteadyOneShot(portal, MixOr(m => m.portal, .085f));
+        public void PlayDeath() => PlaySteadyOneShot(death, MixOr(m => m.death, .18f));
         public void PlaySensorPress() => PlaySteadyOneShot(sensorPress, MixOr(m => m.sensorPress, AudioMixConfig.DefaultSensorPress));
         public void PlayWaterBridge() => PlaySteadyOneShot(waterBridge, MixOr(m => m.waterBridge, AudioMixConfig.DefaultWaterBridge));
         public void PlayPalaceLit() => PlaySteadyOneShot(palaceLit, MixOr(m => m.palaceLit, AudioMixConfig.DefaultPalaceLit));
@@ -195,9 +195,9 @@ namespace WaterTurn
                 (level.Tiles.IndexOf('D') >= 0 || level.HasInvertedGate);
             bool plateChanged = level.HasPlateGate && before.PlateGate != after.PlateGate;
             if ((mainChanged && after.Gate) || (plateChanged && after.PlateGate))
-                PlaySteadyOneShot(gateOpen, MixOr(m => m.gateOpen, 1f));
+                PlaySteadyOneShot(gateOpen, MixOr(m => m.gateOpen, .065f));
             if ((mainChanged && !after.Gate) || (plateChanged && !after.PlateGate))
-                PlaySteadyOneShot(gateClose, MixOr(m => m.gateClose, 1f));
+                PlaySteadyOneShot(gateClose, MixOr(m => m.gateClose, .045f));
         }
 
         public static Queue<float> PortalCueTimes(List<PortalTransit>[] paths, bool boxTransits)

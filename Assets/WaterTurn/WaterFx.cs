@@ -26,7 +26,6 @@ namespace WaterTurn
         const int RefWidth = 1280, RefHeight = 800;
         public const float IrisSeconds = .6f;
         public const float BlackHoldSeconds = .3f;
-        const float IrisSfxVolume = .42f;
 
         static WaterFx instance;
 
@@ -76,10 +75,8 @@ namespace WaterTurn
         bool transitioning;
         bool pendingOpen;
         bool pendingBubbleOpen;
-        float irisSfxScale = 1f;
-        AudioSource sfxSource;
         AudioSource bubbleSfxSource;
-        AudioClip irisCloseClip, irisOpenClip, bubbleTransitionClip;
+        AudioClip bubbleTransitionClip;
         float bubbleSfxBaseVolume = .55f;
 
         /// <summary>
@@ -167,14 +164,9 @@ namespace WaterTurn
 
             BuildCard();
 
-            sfxSource = gameObject.AddComponent<AudioSource>();
-            sfxSource.playOnAwake = false;
-            sfxSource.spatialBlend = 0f;
             bubbleSfxSource = gameObject.AddComponent<AudioSource>();
             bubbleSfxSource.playOnAwake = false;
             bubbleSfxSource.spatialBlend = 0f;
-            irisCloseClip = Resources.Load<AudioClip>("Audio/TransitionClose");
-            irisOpenClip = Resources.Load<AudioClip>("Audio/TransitionOpen");
             bubbleTransitionClip = Resources.Load<AudioClip>("Audio/BubbleTransition");
 
             flash = FullImage("Flash", new Color(0.82f, 0.95f, 1f, 0f), false).GetComponent<Image>();
@@ -343,19 +335,8 @@ namespace WaterTurn
             Mathf.Sqrt(canvasRect.rect.width * canvasRect.rect.width +
                        canvasRect.rect.height * canvasRect.rect.height) * .5f + 12f;
 
-        void PlayIrisSfx(AudioClip clip)
-        {
-            if (clip == null || sfxSource == null) return;
-            var mix = AudioMixConfig.Current;
-            float baseVol = mix != null ? mix.irisTransition : IrisSfxVolume;
-            float restartScale = irisSfxScale < 1f && mix != null ? mix.irisRestartScale : irisSfxScale;
-            sfxSource.pitch = UnityEngine.Random.Range(.97f, 1.03f);
-            sfxSource.PlayOneShot(clip, AudioMixConfig.Scale(baseVol * restartScale));
-        }
-
         IEnumerator IrisCloseRoutine(float seconds)
         {
-            PlayIrisSfx(irisCloseClip);
             iris.enabled = true;
             iris.center = IrisCenter;
             float max = IrisMaxRadius;
@@ -372,7 +353,6 @@ namespace WaterTurn
 
         IEnumerator IrisOpenRoutine(float seconds, RectTransform focus = null)
         {
-            PlayIrisSfx(irisOpenClip);
             blackout.enabled = false;
             iris.enabled = true;
             iris.center = IrisCenter;
@@ -408,10 +388,39 @@ namespace WaterTurn
                 yield return null;
             }
             iris.enabled = false;
-            irisSfxScale = 1f;
         }
 
         // ------------------------------------------------------ scene routes
+
+        internal IEnumerator DeathTide(Vector2 screenPoint, bool opening)
+        {
+            Rect rect = canvasRect.rect;
+            Vector2 center = ToCanvas(screenPoint);
+            center.x = Mathf.Clamp(center.x, rect.xMin, rect.xMax);
+            center.y = Mathf.Clamp(center.y, rect.yMin, rect.yMax);
+            float max = new Vector2(rect.width * .5f + Mathf.Abs(center.x),
+                rect.height * .5f + Mathf.Abs(center.y)).magnitude + 24f;
+            iris.center = center;
+            iris.softEdge = true;
+            iris.color = new Color32(7, 25, 42, 255);
+            iris.enabled = true;
+            float duration = opening ? .65f : .48f;
+            for (float t = 0f; t < duration; t += Dt)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / duration);
+                iris.radius = max * (opening ? k : 1f - k);
+                iris.SetVerticesDirty();
+                yield return null;
+            }
+            iris.radius = opening ? max : 0f;
+            iris.SetVerticesDirty();
+            if (opening)
+            {
+                iris.enabled = false;
+                iris.softEdge = false;
+                iris.color = new Color32(5, 8, 10, 255);
+            }
+        }
 
         public static IEnumerator Close(float seconds = IrisSeconds) =>
             Instance.IrisCloseRoutine(seconds);
@@ -427,7 +436,6 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.irisSfxScale = 1f;
             fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterLevel(level)));
         }
 
@@ -435,7 +443,6 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.irisSfxScale = 1f;
             fx.StartCoroutine(fx.GoRoutine(() => SceneManager.LoadScene(GameSession.TutorialScene)));
         }
 
@@ -444,7 +451,6 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.irisSfxScale = 1f;
             fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterHub(fromLevel)));
         }
 
@@ -453,7 +459,6 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.irisSfxScale = .5f;
             fx.StartCoroutine(fx.GoRoutine(() => LevelManager.Instance.RestartLevel()));
         }
 
@@ -465,7 +470,6 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.irisSfxScale = .5f;
             fx.StartCoroutine(fx.UnderBlackRoutine(() => LevelManager.Instance.RestartLevel()));
         }
 
@@ -485,7 +489,6 @@ namespace WaterTurn
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.irisSfxScale = 1f;
             fx.StartCoroutine(fx.UnderBlackRoutine(() => GameSession.EnterLevel(level)));
         }
 
@@ -1105,11 +1108,17 @@ namespace WaterTurn
     {
         public Vector2 center;
         public float radius;
+        internal bool softEdge;
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
             Rect rect = rectTransform.rect;
+            if (softEdge)
+            {
+                DrawDeathTide(vh, rect);
+                return;
+            }
             float maxRadius = Mathf.Sqrt(rect.width * rect.width + rect.height * rect.height) * .5f + 8f;
             if (radius >= maxRadius) return;
 
@@ -1125,6 +1134,42 @@ namespace WaterTurn
                 Vector2 outer0 = RayToRect(center, d0, rect);
                 Vector2 outer1 = RayToRect(center, d1, rect);
                 AddQuad(vh, inner0, inner1, outer1, outer0, color);
+            }
+        }
+
+        void DrawDeathTide(VertexHelper vh, Rect rect)
+        {
+            const float step = 2f;
+            const float feather = 7f;
+            void Strip(float left, float right, float bottom, float top, Color32 tint)
+            {
+                left = Mathf.Max(left, rect.xMin);
+                right = Mathf.Min(right, rect.xMax);
+                if (right <= left) return;
+                AddQuad(vh, new Vector2(left, bottom), new Vector2(right, bottom),
+                    new Vector2(right, top), new Vector2(left, top), tint);
+            }
+
+            float HalfWidth(float r, float dy) => r <= dy ? 0f : Mathf.Sqrt(r * r - dy * dy);
+            Color32 outerTint = Color.Lerp(color, new Color32(39, 91, 117, 255), .45f);
+            Color32 middleTint = new Color32(39, 91, 117, 140);
+            Color32 innerTint = new Color32(39, 91, 117, 65);
+            for (float y = rect.yMin; y < rect.yMax; y += step)
+            {
+                float top = Mathf.Min(y + step, rect.yMax);
+                float dy = Mathf.Abs((y + top) * .5f - center.y);
+                float outer = HalfWidth(radius, dy);
+                float middle = HalfWidth(radius - feather / 3f, dy);
+                float inner = HalfWidth(radius - feather * 2f / 3f, dy);
+                float clear = HalfWidth(radius - feather, dy);
+                Strip(rect.xMin, center.x - outer, y, top, color);
+                Strip(center.x + outer, rect.xMax, y, top, color);
+                Strip(center.x - outer, center.x - middle, y, top, outerTint);
+                Strip(center.x + middle, center.x + outer, y, top, outerTint);
+                Strip(center.x - middle, center.x - inner, y, top, middleTint);
+                Strip(center.x + inner, center.x + middle, y, top, middleTint);
+                Strip(center.x - inner, center.x - clear, y, top, innerTint);
+                Strip(center.x + clear, center.x + inner, y, top, innerTint);
             }
         }
 

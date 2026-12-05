@@ -240,6 +240,7 @@ namespace WaterTurn
         float gateOpenAmount;
         RectTransform mechanismLayer, pressurePlateLayer;
         readonly Dictionary<int, Image> portalImages = new Dictionary<int, Image>();
+        ExitWhirlpoolView exitView;
         readonly Dictionary<int, int> portalFlashes = new Dictionary<int, int>();
         readonly List<Image> plateImages = new List<Image>();
         readonly List<int> plateCells = new List<int>();
@@ -1070,7 +1071,7 @@ namespace WaterTurn
                 {
                     CancelUndoHold();
                     if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
-                        overlay.ClosePause();
+                        overlay.BackFromPause();
                     return;
                 }
                 if (!won && !busy && !IsTutorial && Time.unscaledTime - lastActionTime >= IdleGlowSeconds)
@@ -1080,7 +1081,7 @@ namespace WaterTurn
             if (keyboard?.escapeKey.wasPressedThisFrame == true)
             {
                 if (hubMode) HubExitRequested?.Invoke();
-                else
+                else if (!busy && !WaterFx.Busy)
                 {
                     CancelUndoHold();
                     lastActionTime = Time.unscaledTime;
@@ -1358,12 +1359,15 @@ namespace WaterTurn
             CollectSpikeViews();
             if (gateFrame != null) gateFrame.rectTransform.SetAsLastSibling();
             if (timedSensorButton != null) timedSensorButton.rectTransform.SetAsLastSibling();
-            foreach (var portal in portalImages.Values) portal.rectTransform.SetAsLastSibling();
             foreach (var membrane in boardView.membranes)
                 if (membrane != null) membrane.rectTransform.SetAsLastSibling();
             if (waterGlowLayer != null) Destroy(waterGlowLayer.gameObject);
             CreateWaterGlowLayer();
             foreach (var water in waters) water.SetAsLastSibling();
+            // Keep portal art above the water surface and below the moving actors.
+            foreach (var portal in portalImages.Values) portal.rectTransform.SetAsLastSibling();
+            exitView = current.Exit >= 0 ? geometry.GetComponentInChildren<ExitWhirlpoolView>(true) : null;
+            if (exitView != null) exitView.transform.SetAsLastSibling();
             pressurePlateLayer = current.Plates.Length > 0
                 ? HubUi.NewRect(geometry, "Pressure Plates", Vector2.zero, Vector2.zero)
                 : null;
@@ -2024,7 +2028,6 @@ namespace WaterTurn
             if (dying) yield break;
             dying = true;
             busy = true;
-            levelMusic?.FadeOut();
             interactionAudio.PlayDeath();
             if (hud.status != null) hud.status.text = reason;
             if (fish != null)
@@ -2032,14 +2035,25 @@ namespace WaterTurn
                 fish.localScale = new Vector3(fishFacing == FishFacing.Left ? -1f : 1f, 1f, 1f);
                 fish.SetAsLastSibling();
             }
-            yield return PlayDeathAnimation();
-            yield return WaterFx.Instance.BubbleClose(.40f);
+            var reaction = StartCoroutine(PlayDeathAnimation());
+            yield return new WaitForSecondsRealtime(.16f);
+            yield return WaterFx.Instance.DeathTide(FishScreenPoint(), opening: false);
+            yield return reaction;
             fishFacing = FishFacing.Right;
             fishShown = (FishFacing)(-1);
             Load();
             busy = true;
-            yield return WaterFx.Instance.BubbleOpen(.65f);
+            yield return WaterFx.Instance.DeathTide(FishScreenPoint(), opening: true);
             busy = false;
+        }
+
+        Vector2 FishScreenPoint()
+        {
+            if (fish == null) return new Vector2(Screen.width, Screen.height) * .5f;
+            var canvas = fish.GetComponentInParent<Canvas>();
+            var camera = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+                ? canvas.worldCamera : null;
+            return RectTransformUtility.WorldToScreenPoint(camera, fish.position);
         }
 
         IEnumerator PlayDeathAnimation()
@@ -2056,46 +2070,23 @@ namespace WaterTurn
             }
         }
 
-        /// <summary>Show the result and continue to the next room or return at the chapter end.</summary>
+        /// <summary>Continue to the next room or return to the hall at the chapter end.</summary>
         IEnumerator ClearSequence()
         {
             if (leaving) yield break;
             leaving = true;
             levelMusic?.FadeOut();
-            interactionAudio.PlayLevelClear();
+            if (exitView != null)
+                yield return exitView.Release();
+            else
+                yield return new WaitForSecondsRealtime(.35f);
             if (IsTutorial)
             {
-                yield return new WaitForSecondsRealtime(.35f);
-                var tutorialStats = new (string label, string value)[] { ("步数", history.Count.ToString()) };
-                yield return WaterFx.Instance.ShowClearCard("教程完成", current.Name, tutorialStats, "进入潮汐大厅", 1.8f);
                 HubGame.AcceptTutorialArrival();
                 WaterFx.GoToHub(-1);
                 yield break;
             }
             int advance = GameSession.NextLevelAfterClear(index);
-            yield return new WaitForSecondsRealtime(.35f);
-            string title = index >= Campaign.VisibleLevels ? "隐藏关完成"
-                : index == Campaign.VisibleLevels - 1 ? "全部通关"
-                : advance < 0 ? "章节完成" : "过关";
-            var stats = new (string label, string value)[]
-            {
-                ("步数", history.Count.ToString()),
-                current.Sensor >= 0 || current.Plates.Length > 0 || current.HasLatch
-                    ? (current.HasInvertedGate ? "逆闸" : "闸门", position.Gate ? "已开" : "未开")
-                    : ("水路", "已接通"),
-                current.Pearl >= 0 ? ("珍珠", position.Pearl ? "1 / 1" : "0 / 1") : ("评价", "从容通过"),
-            };
-            if (index < Campaign.VisibleLevels)
-            {
-                int positionInChapter = index % Campaign.LevelsPerChapter + 1;
-                stats[2] = ("本章", $"{positionInChapter} / {Campaign.LevelsPerChapter}   ·   " +
-                                     (advance >= 0 ? $"下一关 {advance + 1:00}" : "章节完成"));
-            }
-            string action = advance >= 0 ? "进入下一关"
-                : GameSession.InChapterRun ? "回到潮汐大厅" : "回到潮汐洞穴";
-            yield return WaterFx.Instance.ShowClearCard(title, (index + 1).ToString("00") + "  " + current.Name,
-                stats, action, advance >= 0 ? 1.8f : 15f);
-
             if (advance >= 0)
             {
                 WaterFx.GoToLevel(advance);
@@ -2405,13 +2396,18 @@ namespace WaterTurn
         void TriggerSpongeEats(SpongeEat[] spongeEats, float progress, bool[] triggered)
         {
             if (spongeEats == null || triggered == null) return;
+            bool playedSound = Array.IndexOf(triggered, true) >= 0;
             for (int i = 0; i < spongeEats.Length && i < triggered.Length; i++)
             {
                 if (triggered[i] || spongeEats[i].SpongeCell < 0) continue;
                 float endP = SpongeEatEnd(spongeEats[i]);
                 if (progress < endP) continue;
                 triggered[i] = true;
-                interactionAudio.PlaySponge();
+                if (!playedSound)
+                {
+                    interactionAudio.PlaySponge();
+                    playedSound = true;
+                }
                 TriggerSpongeGulp(spongeEats[i].SpongeIndex);
                 if (waterShownOverride > 0)
                 {
@@ -2682,11 +2678,10 @@ namespace WaterTurn
                 float exitBlend = current.Exit >= 0
                     ? 1f - Mathf.SmoothStep(0f, 1f, Vector2.Distance(waterLocation, exitCenter) / (cell * .6f))
                     : 0f;
-                scale *= Mathf.Lerp(1f, .68f, exitBlend);
                 waters[i].anchoredPosition = waterLocation;
                 if (waterPaintScales != null && i < waterPaintScales.Length) waterPaintScales[i] = scale;
                 var waterColor = WaterTint;
-                waterColor.a = Mathf.Lerp(waterColor.a, .54f, exitBlend) * undoFade;
+                waterColor.a *= undoFade;
                 if (waterPaintColors != null && i < waterPaintColors.Length) waterPaintColors[i] = waterColor;
                 if (waterMergeStarts == null || i >= waterMergeStarts.Length || waterMergeStarts[i] < 0f)
                 {

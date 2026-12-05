@@ -45,7 +45,6 @@ namespace WaterTurn
     /// </summary>
     internal static class LevelHints
     {
-        static Sprite exitSprite;
         static Sprite pearlSprite;
         static Sprite membraneSprite;
         static Sprite sensorButtonSprite;
@@ -216,14 +215,7 @@ namespace WaterTurn
             return swim != null && swim.Length > 0 ? swim[0] : null;
         }
 
-        public static Sprite ExitSprite()
-        {
-            if (exitSprite == null)
-                exitSprite = Resources.Load<Sprite>("Art/Exit/exit_1")
-                    ?? Resources.Load<Sprite>("Art/Ground/exit_marked")
-                    ?? Resources.Load<Sprite>("Art/Ground/exit_rounded");
-            return exitSprite;
-        }
+        public static Sprite ExitSprite() => ExitWhirlpoolView.FirstFrame;
 
         static Sprite PearlSprite(LevelBoard board)
         {

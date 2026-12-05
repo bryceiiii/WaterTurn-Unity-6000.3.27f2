@@ -1,3 +1,4 @@
+using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -11,6 +12,7 @@ namespace WaterTurn
     [RequireComponent(typeof(Image))]
     public sealed class ExitWhirlpoolView : MonoBehaviour
     {
+        public static readonly Color BoardTint = new Color(.86f, .90f, .84f);
         public const int TotalFrames = 8;
         public const float FrameDuration = 0.105f;
         const string ResourcePrefix = "Art/Exit/exit_";
@@ -18,6 +20,9 @@ namespace WaterTurn
         static Sprite[] cachedFrames;
 
         Image target;
+        Image ripple;
+        Color baseColor;
+        bool releasing;
         int lastFrame = -1;
 
         public static Sprite FirstFrame => EnsureFrames()[0];
@@ -38,17 +43,58 @@ namespace WaterTurn
         void Awake()
         {
             target = GetComponent<Image>();
+            baseColor = target.color;
+            var ring = Resources.Load<Sprite>("Art/Hub/Fx/Ripple/ripple_3");
+            if (ring != null)
+            {
+                ripple = HubUi.NewImage(transform, "Exit Ripple", Vector2.zero, Vector2.zero, ring, Color.clear);
+                var rect = ripple.rectTransform;
+                rect.anchorMin = Vector2.zero;
+                rect.anchorMax = Vector2.one;
+                rect.sizeDelta = Vector2.zero;
+                ripple.preserveAspect = true;
+            }
             ApplyFrame(0);
         }
 
         void OnEnable()
         {
             if (target == null) target = GetComponent<Image>();
+            releasing = false;
+            target.color = baseColor;
             lastFrame = -1;
             UpdateFrame();
         }
 
-        void Update() => UpdateFrame();
+        void Update()
+        {
+            UpdateFrame();
+            if (releasing || ripple == null) return;
+            float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * 2.2f);
+            PaintRipple(Mathf.Lerp(1.03f, 1.16f, wave), Mathf.Lerp(.12f, .25f, wave));
+        }
+
+        internal IEnumerator Release()
+        {
+            releasing = true;
+            const float duration = .36f;
+            for (float t = 0f; t < duration; t += Time.unscaledDeltaTime)
+            {
+                float k = Mathf.SmoothStep(0f, 1f, t / duration);
+                target.color = Color.Lerp(Color.Lerp(baseColor, Color.white, .35f), Color.clear, k);
+                PaintRipple(Mathf.Lerp(1.08f, 1.58f, k), .52f * (1f - k));
+                yield return null;
+            }
+            target.color = Color.clear;
+            PaintRipple(1.58f, 0f);
+        }
+
+        void PaintRipple(float scale, float alpha)
+        {
+            if (ripple == null) return;
+            ripple.rectTransform.localScale = Vector3.one * scale;
+            ripple.color = new Color(.56f, .78f, .67f, alpha);
+        }
 
         void UpdateFrame()
         {

@@ -194,7 +194,7 @@ namespace WaterTurn.EditorTools
             board.membranes = bridges.ToArray();
 
             var exit = board.room.Find("Exit").GetComponent<Image>();
-            exit.sprite = Resources.Load<Sprite>("Art/Exit/exit_1") ?? Ground("exit_marked");
+            exit.sprite = ExitWhirlpoolView.FirstFrame;
             PrefabUtility.RecordPrefabInstancePropertyModifications(exit);
 
             int inverted = level.Tiles.IndexOf('d');
