@@ -13,17 +13,22 @@ MonoBehaviour:
   m_Name: AudioMixConfig
   m_EditorClassIdentifier: Assembly-CSharp::WaterTurn.AudioMixConfig
   masterSfx: 1
+  levelMusic: 0.045
+  hubMusic: 0.035
   irisTransition: 0.42
   irisRestartScale: 0.5
-  bubbleTransition: 1.4
-  portal: 1
+  bubbleTransition: 1.05
+  portal: 0.54
   splash: 0
-  roomRotate: 1.32
-  sponge: 1
-  crate: 1
-  gateOpen: 1
-  gateClose: 1
-  death: 1
+  roomRotate: 0.57
+  sponge: 1.3
+  crate: 0.82
+  gateOpen: 0.4
+  gateClose: 0.68
+  death: 0.58
+  sensorPress: 0.58
+  waterBridge: 0.64
   buttonHover: 0.16
   buttonClick: 0.3
-  levelClear: 0.38
+  levelClear: 0.7
+  palaceLit: 0.56

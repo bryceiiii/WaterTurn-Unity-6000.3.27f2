@@ -325,6 +325,9 @@ namespace WaterTurn
             waterSurface.UpdateTransform(Room.Root);
             foreach (var drop in Room.Water) drop.sharedMaterial = waterSurface.Material;
             BuildHud();
+            var mix = AudioMixConfig.Current;
+            gameObject.AddComponent<SceneMusic>().Play("Audio/HubMusic",
+                mix != null ? mix.hubMusic : AudioMixConfig.DefaultHubMusicVolume);
             SelectTarget(targetChapter, userInitiated: false);
             RefreshOnboarding();
 
@@ -1256,7 +1259,8 @@ namespace WaterTurn
             if (Room.Dead) return;
             var room = Room;
             var paths = room.Level.HasPortal ? new List<PortalTransit>[room.State.Water.Length] : null;
-            Position next = Puzzle.Apply(room.Level, room.State, move, out Block block, paths, out var boxTransit, out _);
+            Position next = Puzzle.Apply(room.Level, room.State, move, out Block block, paths, out var boxTransit,
+                out _, out bool crossedBridge);
             bool fatal = false;
             if (next == null && block == Block.Grate)
             {
@@ -1278,7 +1282,7 @@ namespace WaterTurn
 
             Room.History.Push((room.State, paths, boxTransit));
             if (undoButton != null) undoButton.interactable = Room.History.Count > 0;
-            moveRoutine = StartCoroutine(AnimateMove(room, move, next, fatal, paths, boxTransit));
+            moveRoutine = StartCoroutine(AnimateMove(room, move, next, fatal, paths, boxTransit, crossedBridge));
         }
 
         static int CountLongestPortalPath(List<PortalTransit>[] portalPaths)
@@ -1411,10 +1415,11 @@ namespace WaterTurn
         }
 
         IEnumerator AnimateMove(Chamber room, Move move, Position next, bool fatal,
-            List<PortalTransit>[] paths, BoxTransit? boxTransit)
+            List<PortalTransit>[] paths, BoxTransit? boxTransit, bool crossedBridge)
         {
             busy = true;
             Position start = room.State;
+            if (crossedBridge) interactionAudio.PlayWaterBridge();
             if (move == Move.Turn || move == Move.TurnLeft)
             {
                 PlayRoomTurnAudio();
@@ -1427,6 +1432,10 @@ namespace WaterTurn
             yield return SlideChamber(room, start, next, paths, boxTransit,
                 SlideDuration(room.Level, start, next, mostTransits), reversing: false);
 
+            int sensorCell = room.Level.Latch >= 0 ? room.Level.Latch : room.Level.Sensor;
+            if (sensorCell >= 0 && Array.IndexOf(start.Water, sensorCell) < 0 &&
+                Array.IndexOf(next.Water, sensorCell) >= 0)
+                interactionAudio.PlaySensorPress();
             interactionAudio.PlayGateChanges(room.Level, start, next);
             room.State = next;
             room.Dead = fatal || Puzzle.OnGate(room.Level, next);
@@ -1725,7 +1734,7 @@ namespace WaterTurn
             if (!skipped)
             {
                 unlitPalaceOverride = -1;
-                PlaySplash();
+                interactionAudio.PlayPalaceLit();
                 if (hubRippleFrames != null && hubRippleFrames.Length > 0)
                     palaceRipple = SpawnFxSprite("PalaceIgniteRipple", palacePos, hubRippleFrames[0], 2.55f, 14);
 

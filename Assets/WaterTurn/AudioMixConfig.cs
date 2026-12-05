@@ -22,6 +22,12 @@ namespace WaterTurn
         [Header("主音量")]
         [Range(0f, 1.5f)] public float masterSfx = 1f;
 
+        internal const float DefaultLevelMusicVolume = .045f;
+        internal const float DefaultHubMusicVolume = .035f;
+        [Header("背景音乐")]
+        [Range(0f, 1f)] public float levelMusic = DefaultLevelMusicVolume;
+        [Range(0f, 1f)] public float hubMusic = DefaultHubMusicVolume;
+
         [Header("关卡过渡")]
         [Range(0f, 1.5f)] public float irisTransition = .42f;
         [Range(0f, 1f)] public float irisRestartScale = .50f;
@@ -36,11 +42,17 @@ namespace WaterTurn
         [Range(0f, 1.5f)] public float gateOpen = 1f;
         [Range(0f, 1.5f)] public float gateClose = 1f;
         [Range(0f, 1.5f)] public float death = 1f;
+        internal const float DefaultSensorPress = .58f;
+        internal const float DefaultWaterBridge = .64f;
+        [Range(0f, 1.5f)] public float sensorPress = DefaultSensorPress;
+        [Range(0f, 1.5f)] public float waterBridge = DefaultWaterBridge;
 
         [Header("UI 与通关")]
         [Range(0f, 1.5f)] public float buttonHover = .16f;
         [Range(0f, 1.5f)] public float buttonClick = .30f;
         [Range(0f, 1.5f)] public float levelClear = .38f;
+        internal const float DefaultPalaceLit = .56f;
+        [Range(0f, 1.5f)] public float palaceLit = DefaultPalaceLit;
 
         internal static float Scale(float clipVolume)
         {

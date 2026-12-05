@@ -24,6 +24,7 @@ namespace WaterTurn
         readonly AudioSource dynamicSource;
         readonly AudioClip sponge, gateOpen, gateClose, crate, portal, death;
         readonly AudioClip roomRotate, buttonHover, buttonClick, levelClear;
+        readonly AudioClip sensorPress, waterBridge, palaceLit;
 
         double lastRoomRotateAt = double.NegativeInfinity;
         double lastButtonHoverAt = double.NegativeInfinity;
@@ -70,6 +71,9 @@ namespace WaterTurn
             buttonHover = Resources.Load<AudioClip>("Audio/ButtonHover");
             buttonClick = Resources.Load<AudioClip>("Audio/ButtonClick");
             levelClear = Resources.Load<AudioClip>("Audio/LevelClear");
+            sensorPress = Resources.Load<AudioClip>("Audio/SensorPress");
+            waterBridge = Resources.Load<AudioClip>("Audio/WaterBridge");
+            palaceLit = Resources.Load<AudioClip>("Audio/PalaceLit");
 
             current = this;
         }
@@ -77,6 +81,9 @@ namespace WaterTurn
         public void PlaySponge() => PlaySteadyOneShot(sponge, MixOr(m => m.sponge, 1f));
         public void PlayPortal() => PlaySteadyOneShot(portal, MixOr(m => m.portal, 1f));
         public void PlayDeath() => PlaySteadyOneShot(death, MixOr(m => m.death, 1f));
+        public void PlaySensorPress() => PlaySteadyOneShot(sensorPress, MixOr(m => m.sensorPress, AudioMixConfig.DefaultSensorPress));
+        public void PlayWaterBridge() => PlaySteadyOneShot(waterBridge, MixOr(m => m.waterBridge, AudioMixConfig.DefaultWaterBridge));
+        public void PlayPalaceLit() => PlaySteadyOneShot(palaceLit, MixOr(m => m.palaceLit, AudioMixConfig.DefaultPalaceLit));
 
         public bool PlayRoomRotate(bool stopPrevious = true)
         {

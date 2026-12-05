@@ -253,14 +253,16 @@ namespace WaterTurn
             );
 
         public static Position Apply(Level level, Position p, Move move, out Block block) =>
-            Apply(level, p, move, out block, null, out _, out _);
+            Apply(level, p, move, out block, null, out _, out _, out _);
 
         internal static Position Apply(Level level, Position p, Move move, out Block block,
-            List<PortalTransit>[] portalPaths, out BoxTransit? boxTransit, out int absorbedRider, int[] spongeCells = null)
+            List<PortalTransit>[] portalPaths, out BoxTransit? boxTransit, out int absorbedRider,
+            out bool crossedBridge, int[] spongeCells = null)
         {
             block = Block.None;
             boxTransit = null;
             absorbedRider = -1;
+            crossedBridge = false;
             if (spongeCells != null) Array.Fill(spongeCells, -1);
             if (move == Move.Turn || move == Move.TurnLeft)
             {
@@ -277,6 +279,7 @@ namespace WaterTurn
             int membrane = 0;
             while (step >= 0 && level.Tiles[step] == 'M' && membrane++ <= level.MembraneLimit)
                 step = Step(level, step, direction);
+            crossedBridge = membrane > 0;
             if (step < 0) { block = Block.Dry; return null; }
             // 阀格对鱼同样生效。鱼可以顺着箭头游进去，侧着、逆着都会撞在阀门前；
             // 被水带着穿过阀格属于水的通行，不受这一条限制。

@@ -484,6 +484,7 @@ namespace WaterTurn
         IEnumerator GoRoutine(Action load)
         {
             transitioning = true;
+            FindFirstObjectByType<SceneMusic>()?.FadeOut();
             ResetOverlays();
             yield return IrisCloseRoutine(IrisSeconds);
             blackout.enabled = true;

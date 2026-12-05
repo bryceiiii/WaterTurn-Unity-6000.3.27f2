@@ -274,6 +274,7 @@ namespace WaterTurn
         bool authoredSensorButton;
         Vector2 timedSensorCenter, timedSensorDown;
         float timedSensorTarget, timedSensorDepth, timedSensorVelocity;
+        bool sensorSoundPressed;
         readonly List<Image> sensorImages = new List<Image>();
         readonly List<int> sensorCells = new List<int>();
         readonly List<Image> invertedGates = new List<Image>();
@@ -329,6 +330,7 @@ namespace WaterTurn
         bool IsLevelOne => !hubMode && index == 0;
 
         AudioSource splashSource;
+        SceneMusic levelMusic;
         InteractionAudio interactionAudio;
         AudioClip[] splashClips;
         int lastSplash = -1;
@@ -1152,6 +1154,14 @@ namespace WaterTurn
 
         void OnDestroy() => waterSurface?.Destroy();
 
+        void StartLevelMusic()
+        {
+            if (hubMode) return;
+            if (levelMusic == null) levelMusic = gameObject.AddComponent<SceneMusic>();
+            var mix = AudioMixConfig.Current;
+            levelMusic.Play("Audio/LevelMusic", mix != null ? mix.levelMusic : AudioMixConfig.DefaultLevelMusicVolume);
+        }
+
         /// <summary>Bind the puzzle to the board that is already in the scene.</summary>
         void Load()
         {
@@ -1267,6 +1277,7 @@ namespace WaterTurn
                 if (restartStreakCount >= 2)
                     overlay?.TriggerGentleHintGlowOnce();
             }
+            StartLevelMusic();
             NotifyHubFocus();
         }
 
@@ -2014,6 +2025,7 @@ namespace WaterTurn
             if (dying) yield break;
             dying = true;
             busy = true;
+            levelMusic?.FadeOut();
             interactionAudio.PlayDeath();
             if (hud.status != null) hud.status.text = reason;
             if (fish != null)
@@ -2050,6 +2062,7 @@ namespace WaterTurn
         {
             if (leaving) yield break;
             leaving = true;
+            levelMusic?.FadeOut();
             interactionAudio.PlayLevelClear();
             int advance = GameSession.NextLevelAfterClear(index);
             yield return new WaitForSecondsRealtime(.35f);
@@ -2120,7 +2133,7 @@ namespace WaterTurn
             var portalPaths = current.HasPortal ? new List<PortalTransit>[position.Water.Length] : null;
             var absorbedAt = current.HasSponge ? new int[position.Water.Length] : null;
             Position result = Puzzle.Apply(current, position, move, out Block block, portalPaths, out var boxTransit,
-                out int absorbedRider, absorbedAt);
+                out int absorbedRider, out bool crossedBridge, absorbedAt);
             var boxMotion = boxTransit.HasValue ? new BoxPortalMotion(boxTransit.Value) : null;
             if (result == null)
             {
@@ -2145,7 +2158,8 @@ namespace WaterTurn
                     Position lethal = Puzzle.ApplyLethal(current, position, move, out bool touched, absorbedAt);
                     if (lethal != null && touched)
                     {
-                        StartCoroutine(Animate(move, lethal, true, boxMotion: boxMotion, absorbedAt: absorbedAt));
+                        StartCoroutine(Animate(move, lethal, true, boxMotion: boxMotion, absorbedAt: absorbedAt,
+                            crossedBridge: crossedBridge));
                         return;
                     }
                 }
@@ -2162,15 +2176,17 @@ namespace WaterTurn
             consecutiveUndos = 0;
             overlay?.OnBoardStateChanged();
             levelOneSigns?.AcceptRotation(tutorialKey);
-            StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion, absorbedAt: absorbedAt));
+            StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion, absorbedAt: absorbedAt,
+                crossedBridge: crossedBridge));
         }
 
         IEnumerator Animate(Move move, Position result, bool fatal = false, List<PortalTransit>[] portalPaths = null,
-            BoxPortalMotion boxMotion = null, int[] absorbedAt = null)
+            BoxPortalMotion boxMotion = null, int[] absorbedAt = null, bool crossedBridge = false)
         {
             busy = true;
             Position source = position;
             float angle = source.Turn * 90;
+            if (crossedBridge) interactionAudio.PlayWaterBridge();
             if (move == Move.Turn || move == Move.TurnLeft)
             {
                 PlayRoomTurnAudio();
@@ -2355,13 +2371,15 @@ namespace WaterTurn
             {
                 float progress = t / duration;
                 interactionAudio.PlayPortalCues(portalCues, progress);
-                Paint(source, target, angle, progress, portalPaths, reversing, boxMotion, spongeEats);
+                Paint(source, target, angle, progress, portalPaths, reversing, boxMotion, spongeEats,
+                    playSensorAudio: !reversing);
                 if (trackHudWater)
                     TriggerSpongeEats(spongeEats, progress, eatTriggered);
                 if (!reversing && progress >= .72f)
                     TriggerWaterMerges(source, target, mergeTriggered);
                 yield return null;
             }
+            UpdateSensorSound(SensorOccupied(target), !reversing);
             if (trackHudWater)
             {
                 TriggerSpongeEats(spongeEats, 1f, eatTriggered);
@@ -2539,6 +2557,19 @@ namespace WaterTurn
                 new Color32(255, 188, 112, 255), new Color32(120, 239, 234, 255), timedSensorDepth);
         }
 
+        bool SensorOccupied(Position state)
+        {
+            int button = current.Latch >= 0 ? current.Latch : current.Sensor;
+            return button >= 0 && Array.IndexOf(state.Water, button) >= 0;
+        }
+
+        void UpdateSensorSound(bool pressed, bool play)
+        {
+            if (play && pressed && !sensorSoundPressed)
+                interactionAudio.PlaySensorPress();
+            sensorSoundPressed = pressed;
+        }
+
         void AnimateLinkedGate()
         {
             if (gate == null || gateFrame == null) return;
@@ -2555,7 +2586,7 @@ namespace WaterTurn
 
         void Paint(Position source, Position target, float angle, float progress,
             List<PortalTransit>[] portalPaths = null, bool reversing = false, BoxPortalMotion boxMotion = null,
-            SpongeEat[] spongeEats = null)
+            SpongeEat[] spongeEats = null, bool playSensorAudio = false)
         {
             float fraction = Mathf.SmoothStep(0f, 1f, progress);
             activeTurn = target.Turn;
@@ -2790,6 +2821,8 @@ namespace WaterTurn
             }
             else if (gate != null)
                 gate.color = target.Gate ? new Color32(255, 193, 124, 53) : Amber;
+            UpdateSensorSound(paintTimedSensor ? timedSensorTarget >= (sensorSoundPressed ? .12f : .20f)
+                : SensorOccupied(progress >= 1f ? target : source), playSensorAudio);
             if (sensor != null && !authoredSensorButton)
                 sensor.color = target.Gate ? Teal : new Color32(55, 120, 124, 255);
             if (pearl != null) pearl.enabled = !target.Pearl;
