@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: AudioMixConfig
   m_EditorClassIdentifier: Assembly-CSharp::WaterTurn.AudioMixConfig
   masterSfx: 1
-  levelMusic: 0.045
+  levelMusic: 0.21
   hubMusic: 0.035
   irisTransition: 0.42
   irisRestartScale: 0.5

@@ -431,12 +431,12 @@ namespace WaterTurn
             fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterLevel(level)));
         }
 
-        public static void GoToTutorial()
+        public static void GoToTutorial(int tutorialStep = 0)
         {
             var fx = Instance;
             if (fx.transitioning) return;
             fx.irisSfxScale = 1f;
-            fx.StartCoroutine(fx.GoRoutine(() => SceneManager.LoadScene(GameSession.TutorialScene)));
+            fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterTutorial(tutorialStep)));
         }
 
         /// <summary>Iris in → black hold → load the hub.</summary>

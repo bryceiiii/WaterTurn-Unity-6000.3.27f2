@@ -77,10 +77,13 @@ namespace WaterTurn.EditorTools
 
         /// <summary>对单个已打开的场景补素材，供 execute_code 直接调用。</summary>
         public static void Apply(LevelBoard board, int levelIndex, Sprite gateSprite, Sprite grateSprite,
+            Sprite frameSprite, out int gates, out int frames, out int grates) =>
+            Apply(board, Campaign.Levels[levelIndex], gateSprite, grateSprite, frameSprite, out gates, out frames, out grates);
+
+        public static void Apply(LevelBoard board, Level level, Sprite gateSprite, Sprite grateSprite,
             Sprite frameSprite, out int gates, out int frames, out int grates)
         {
             gates = frames = grates = 0;
-            var level = Campaign.Levels[levelIndex];
             int w = level.Width, h = level.Height;
             float cell = board.cell;
 

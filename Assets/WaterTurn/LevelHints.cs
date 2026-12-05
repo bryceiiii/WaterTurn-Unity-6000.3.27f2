@@ -73,10 +73,10 @@ namespace WaterTurn
             "先看左上角反向按钮与出口阀的朝向，合理分配三格水。",
             "出口被单向阀封住，留意反向按钮位置与两处换乘落脚点。",
             "泉眼是固定不动的水格，观察它如何把两侧水流接起来。",
-            "木箱不随重力下落，只有箱底有水时小鱼才能推动它。",
-            "留意泉眼与重压板的位置：箱子推到泉眼上就会一直有水。",
-            "干箱子推不动，观察上方单向阀能否把水隔墙输送到箱底。",
-            "活水会从箱底流走，泉眼不会；看清木箱能借哪些泉眼过渡。",
+            "活水会从箱底流走，泉眼不会。留意木箱换向时能借哪一格泉眼。",
+            "观察右侧的两只箱子。每向前推一格，下一次推动需要的站位也会变。",
+            "先数一数能绕到木箱另一侧的路。哪几格会同时影响两只箱子？",
+            "左侧窄道和右侧回廊的换向空间不同。观察箱子经过窄口后还能从哪里绕到它背后。",
             "水桥过鱼不过水，观察怎样让水桥两侧同时靠上水。",
             "留意泉眼落脚点，以及出口左上方能卡住水格的凹位。",
             "观察两池活水在不同朝向下的停点，找准两侧同时贴桥的角度。",
@@ -103,10 +103,10 @@ namespace WaterTurn
             "先将一格水经传送门送到反向按钮翻转阀门，再带小鱼穿阀到出口。",
             "借助传送门与换乘先把空水压上反向按钮，再送小鱼穿过翻转后的出口阀。",
             "先让水靠上泉眼并游上去站稳，再转动房间等另一侧的水靠过来换乘。",
-            "先游到箱后泉眼站稳，转房间让箱底有水，再把木箱推上重压板开闸。",
-            "先把木箱横推到泉眼上保持箱底有水，再绕到上方把木箱推上重压板。",
-            "先到箱后泉眼站稳，让移动水顺箭头进输水阀给箱底补水，再推箱上压板。",
-            "先把木箱横推到泉眼保住箱底的水，再绕到上方把木箱推上重压板。",
+            "把木箱横推到泉眼，再绕到上方把木箱推上重压板。",
+            "如果就近推箱会失去下一次的站位，先找一格能从两面接近的泉眼临时停箱。",
+            "试着给挡路的木箱找一个临时停位。压板触发后，闸门会保持开启。",
+            "先找出上下两层共用的站位。为一只箱子选停位时，也要给下一只箱子留出换向空间。",
             "转动房间让水桥两侧都有水，游过水桥换到另一池水中再前往出口。",
             "利用出口左上空位替对岸水刹住车停在水桥边，再从泉眼游过水桥。",
             "先把两池水都送到水桥两侧完成换乘，再借对岸的水抵达出口。",
@@ -115,10 +115,29 @@ namespace WaterTurn
             "先推木箱改水路并留水压住按钮，避开地刺顺阀过闸，取珍珠再回出口。",
         };
 
+        static readonly string[] TutorialFocuses =
+        {
+            "小鱼只能在水里游动。先观察上方相邻的水格。",
+            "留意左上角的地刺与左下角的海绵：空水可停在地刺上，海绵会把流进去的水吸干。",
+            "隔墙将水室分成左右两侧：先看左室时效按钮与右室石闸门的位置关系。",
+            "先看左上角传送门的配对去向，再留意下层出口前单向阀箭头的朝向。",
+            "先看木箱右侧的泉眼与下方重压板：活水会随旋转流走，泉眼上的水不会。",
+        };
+
+        static readonly string[] TutorialGoals =
+        {
+            "先游到上方的水格，再转动房间让水载着小鱼流向出口。",
+            "顺时针转动把空水送到左上角地刺垫位，避开左下角海绵后带鱼靠上去并落入出口。",
+            "逆时针转动把左室空水送到时效按钮开闸，同时保持水压住按钮并带右室小鱼过闸。",
+            "向右转进传送门落到下层单向阀前，再转动房间让箭头朝向屏幕下方穿过阀门。",
+            "先把湿木箱推上泉眼保水，绕到箱子上方将其推入重压板开闸，再游回活水抵达出口。",
+        };
+
         public static string GetStage1Focus(int levelIndex, Level level)
         {
-            if (levelIndex == GameSession.TutorialLevelIndex)
-                return "小鱼只能在水里游动。先观察上方相邻的水格。";
+            int tutStep = GameSession.TutorialStepOf(levelIndex);
+            if (tutStep >= 0 && tutStep < TutorialFocuses.Length)
+                return TutorialFocuses[tutStep];
             if (levelIndex >= 0 && levelIndex < Stage1Focuses.Length)
                 return Stage1Focuses[levelIndex];
             return "先观察盘面上的机关图标，确认小鱼与出口之间的关键阻隔。";
@@ -126,6 +145,9 @@ namespace WaterTurn
 
         public static string GetStage2Goal(int levelIndex, Level level)
         {
+            int tutStep = GameSession.TutorialStepOf(levelIndex);
+            if (tutStep >= 0 && tutStep < TutorialGoals.Length)
+                return TutorialGoals[tutStep];
             if (levelIndex >= 0 && levelIndex < Stage2Goals.Length)
                 return Stage2Goals[levelIndex];
             if (level != null && !string.IsNullOrWhiteSpace(level.Hint))

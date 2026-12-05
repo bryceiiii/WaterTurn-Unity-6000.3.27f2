@@ -182,6 +182,7 @@ namespace WaterTurn
         public readonly int[] Water;
         public readonly int Rider;
         /// <summary>箱子的格子下标，升序。箱子固定在地图上，不随房间旋转下落。</summary>
+        // Keep each crate at the same index across moves, including undo and portal travel.
         public readonly int[] Boxes;
         public readonly int Turn;
         public readonly bool Gate, Pearl;
@@ -301,7 +302,6 @@ namespace WaterTurn
             }
             var boxes = (int[])p.Boxes.Clone();
             boxes[Array.IndexOf(boxes, step)] = dest;
-            Array.Sort(boxes);
             return Fall(level, new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate),
                 out block, out absorbedRider, portalPaths, spongeCells);
         }
@@ -401,7 +401,6 @@ namespace WaterTurn
             if (dest < 0) return null;
             var boxes = (int[])p.Boxes.Clone();
             boxes[Array.IndexOf(boxes, step)] = dest;
-            Array.Sort(boxes);
             return FallLethal(level,
                 new Position(p.Water, rider, boxes, p.Turn, p.Gate, hasPearl, false, p.PlateGate), ref touchedGrate);
         }
@@ -941,7 +940,7 @@ namespace WaterTurn
 
         static string Key(Position p)
         {
-            return $"{p.Turn}|{string.Join(",", p.Boxes)}|{p.Gate}|{p.PlateGate}|{p.Pearl}|{p.Fish}|" +
+            return $"{p.Turn}|{string.Join(",", p.Boxes.OrderBy(x => x))}|{p.Gate}|{p.PlateGate}|{p.Pearl}|{p.Fish}|" +
                    string.Join(",", p.Water.OrderBy(x => x));
         }
     }

@@ -41,6 +41,7 @@ namespace WaterTurn
         readonly Action onUndoClick;
         readonly Action onRestartClick;
         readonly Action onReturnHubClick;
+        readonly Action onSkipTutorialClick;
         readonly Action<PointerEventData> onUndoDown;
         readonly Action<PointerEventData> onUndoExit;
         readonly Action<PointerEventData> onUndoUp;
@@ -49,6 +50,7 @@ namespace WaterTurn
         readonly Func<LevelBoard> getBoardView;
         readonly Func<int> getLevelIndex;
         readonly Func<bool> getIsTutorial;
+        readonly Func<int> getTutorialStep;
 
         RectTransform topRightBar;
         Button undoButton;
@@ -116,12 +118,14 @@ namespace WaterTurn
             Func<Position> getLivePosition,
             Func<int> getLevelIndex,
             Func<bool> getIsTutorial,
+            Func<int> getTutorialStep,
             Action onUndoClick,
             Action<PointerEventData> onUndoDown,
             Action<PointerEventData> onUndoExit,
             Action<PointerEventData> onUndoUp,
             Action onRestartClick,
-            Action onReturnHubClick)
+            Action onReturnHubClick,
+            Action onSkipTutorialClick)
         {
             this.host = host;
             this.canvasRoot = canvasRoot;
@@ -132,12 +136,14 @@ namespace WaterTurn
             this.getLivePosition = getLivePosition;
             this.getLevelIndex = getLevelIndex;
             this.getIsTutorial = getIsTutorial;
+            this.getTutorialStep = getTutorialStep;
             this.onUndoClick = onUndoClick;
             this.onUndoDown = onUndoDown;
             this.onUndoExit = onUndoExit;
             this.onUndoUp = onUndoUp;
             this.onRestartClick = onRestartClick;
             this.onReturnHubClick = onReturnHubClick;
+            this.onSkipTutorialClick = onSkipTutorialClick;
 
             BuildTopRightBar();
             BuildEntryBanner();
@@ -229,14 +235,19 @@ namespace WaterTurn
             DismissHintCalloutImmediately();
             var level = getCurrentLevel();
             int idx = getLevelIndex();
+            int tutStep = Mathf.Max(0, getTutorialStep != null ? getTutorialStep() : 0);
             if (pauseLevelTitle != null && level != null)
             {
-                pauseLevelTitle.text = getIsTutorial() ? level.Name : idx >= Campaign.VisibleLevels
-                    ? "EX  " + level.Name
-                    : (idx + 1).ToString("00") + "  " + level.Name;
+                pauseLevelTitle.text = getIsTutorial()
+                    ? $"{tutStep + 1:00} / {GameSession.TutorialCount}  {level.Name}"
+                    : idx >= Campaign.VisibleLevels
+                        ? "EX  " + level.Name
+                        : (idx + 1).ToString("00") + "  " + level.Name;
             }
             if (pauseChapterTitle != null)
-                pauseChapterTitle.text = getIsTutorial() ? "基础操作教程" : Campaign.Chapters[Campaign.Chapter(idx)];
+                pauseChapterTitle.text = getIsTutorial()
+                    ? $"开局教程 · {tutStep + 1} / {GameSession.TutorialCount}"
+                    : Campaign.Chapters[Campaign.Chapter(idx)];
             pauseOverlay.gameObject.SetActive(true);
             pauseOverlay.SetAsLastSibling();
         }
@@ -418,10 +429,15 @@ namespace WaterTurn
             var level = getCurrentLevel();
             if (level == null || entryBanner == null) return;
             int idx = getLevelIndex();
-            entryTitle.text = getIsTutorial() ? level.Name : idx >= Campaign.VisibleLevels
-                ? "EX  " + level.Name
-                : (idx + 1).ToString("00") + "  " + level.Name;
-            entryChapter.text = getIsTutorial() ? "基础操作教程" : Campaign.Chapters[Campaign.Chapter(idx)];
+            int tutStep = Mathf.Max(0, getTutorialStep != null ? getTutorialStep() : 0);
+            entryTitle.text = getIsTutorial()
+                ? $"{tutStep + 1:00} / {GameSession.TutorialCount}  {level.Name}"
+                : idx >= Campaign.VisibleLevels
+                    ? "EX  " + level.Name
+                    : (idx + 1).ToString("00") + "  " + level.Name;
+            entryChapter.text = getIsTutorial()
+                ? $"开局教程 · {tutStep + 1} / {GameSession.TutorialCount}"
+                : Campaign.Chapters[Campaign.Chapter(idx)];
             entryRoutine = host.StartCoroutine(AnimateTransientBanner(entryBanner, entryGroup, 0.25f, 1.85f, 0.55f));
         }
 
@@ -430,6 +446,7 @@ namespace WaterTurn
         void ShowFirstTimeMechanismToast()
         {
             DismissMechanismToastImmediately();
+            if (getIsTutorial != null && getIsTutorial()) return;
             var level = getCurrentLevel();
             if (level == null) return;
 
@@ -981,9 +998,13 @@ namespace WaterTurn
             dim.color = new Color(0.02f, 0.06f, 0.09f, 0.72f);
             dim.raycastTarget = true;
 
+            bool isTutorial = getIsTutorial != null && getIsTutorial();
+            float extraHeight = isTutorial ? 50f : 0f;
+            float shiftY = isTutorial ? 25f : 0f;
+
             var card = NewAnchoredRect(pauseOverlay, "PauseCard",
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(400f, 438f));
+                Vector2.zero, new Vector2(400f, 438f + extraHeight));
             var cardBg = card.gameObject.AddComponent<Image>();
             cardBg.sprite = rounded;
             cardBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
@@ -994,13 +1015,13 @@ namespace WaterTurn
             border.effectDistance = new Vector2(1.5f, 1.5f);
 
             pauseChapterTitle = HubUi.NewText(card, "Chapter", "", 12, AccentCyan,
-                TextAnchor.MiddleCenter, new Vector2(0f, 186f), new Vector2(360f, 20f));
+                TextAnchor.MiddleCenter, new Vector2(0f, 186f + shiftY), new Vector2(360f, 20f));
             pauseLevelTitle = HubUi.NewText(card, "LevelTitle", "暂停", 24, PaperText,
-                TextAnchor.MiddleCenter, new Vector2(0f, 154f), new Vector2(360f, 34f));
+                TextAnchor.MiddleCenter, new Vector2(0f, 154f + shiftY), new Vector2(360f, 34f));
             AddShadowOutline(pauseLevelTitle);
 
             // Controls guide inset box
-            var guide = HubUi.NewImage(card, "ControlsGuide", new Vector2(0f, 42f),
+            var guide = HubUi.NewImage(card, "ControlsGuide", new Vector2(0f, 42f + shiftY),
                 new Vector2(344f, 166f), rounded, CardInset);
             guide.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
 
@@ -1025,18 +1046,35 @@ namespace WaterTurn
                     TextAnchor.MiddleRight, new Vector2(68f, y), new Vector2(176f, 20f));
             }
 
-            BuildPauseButton(card, "Btn_Resume", "继续游戏  (Esc)", new Vector2(0f, -76f), BtnPrimary, ClosePause);
-            BuildPauseButton(card, "Btn_Restart", "重开本关", new Vector2(0f, -126f), BtnIdle, () =>
+            BuildPauseButton(card, "Btn_Resume", "继续游戏  (Esc)", new Vector2(0f, -76f + shiftY), BtnPrimary, ClosePause);
+            BuildPauseButton(card, "Btn_Restart", "重开本关", new Vector2(0f, -126f + shiftY), BtnIdle, () =>
             {
                 ClosePause();
                 onRestartClick?.Invoke();
             });
-            BuildPauseButton(card, "Btn_ReturnHub", getIsTutorial() ? "返回主菜单" : "返回潮汐大厅（选关）",
-                new Vector2(0f, -176f), BtnIdle, () =>
+            if (isTutorial)
             {
-                ClosePause();
-                onReturnHubClick?.Invoke();
-            });
+                BuildPauseButton(card, "Btn_SkipTutorial", "跳过教程（进入大厅）", new Vector2(0f, -176f + shiftY), BtnIdle, () =>
+                {
+                    ClosePause();
+                    onSkipTutorialClick?.Invoke();
+                });
+                BuildPauseButton(card, "Btn_ReturnHub", "返回主菜单",
+                    new Vector2(0f, -226f + shiftY), BtnIdle, () =>
+                {
+                    ClosePause();
+                    onReturnHubClick?.Invoke();
+                });
+            }
+            else
+            {
+                BuildPauseButton(card, "Btn_ReturnHub", "返回潮汐大厅（选关）",
+                    new Vector2(0f, -176f), BtnIdle, () =>
+                {
+                    ClosePause();
+                    onReturnHubClick?.Invoke();
+                });
+            }
 
             pauseOverlay.gameObject.SetActive(false);
         }

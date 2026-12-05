@@ -12,6 +12,29 @@ namespace WaterTurn
         public const string HubScene = "WaterTurnHub";
         public const string TutorialScene = "Tutorial";
         public const int TutorialLevelIndex = -1;
+        public static int TutorialCount => Campaign.Tutorials.Length;
+
+        public static bool IsTutorialLevel(int levelIndex) =>
+            levelIndex <= -1 && levelIndex >= -TutorialCount;
+
+        public static int TutorialStepOf(int levelIndex) =>
+            IsTutorialLevel(levelIndex) ? -1 - levelIndex : -1;
+
+        public static int TutorialLevelIndexAt(int step) =>
+            -1 - Mathf.Clamp(step, 0, TutorialCount - 1);
+
+        public static string TutorialSceneName(int step) =>
+            step <= 0 ? TutorialScene : "Tutorial_" + (step + 1).ToString("00");
+
+        public static bool IsTutorialSceneName(string sceneName)
+        {
+            for (int i = 0; i < TutorialCount; i++)
+                if (sceneName == TutorialSceneName(i)) return true;
+            return false;
+        }
+
+        public static void EnterTutorial(int step = 0) =>
+            SceneManager.LoadScene(TutorialSceneName(Mathf.Clamp(step, 0, TutorialCount - 1)));
         public const string ProgressKey = "WaterTurn.ChapterProgress.v2";
         // 正式关在重排之后仍写入 v1，读取时保留两处已记录的进度。
         const string LegacyProgressKey = "WaterTurn.ChapterProgress.v1";

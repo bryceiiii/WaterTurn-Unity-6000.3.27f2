@@ -1,10 +1,21 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UI;
 
 namespace WaterTurn
 {
-    internal sealed class LevelOneSigns
+    internal interface ITutorialSigns
+    {
+        void SetHorizontalOffset(float offsetX);
+        void Reset();
+        void Update(Keyboard keyboard, bool dimmed = false);
+        void AcceptRotation(Key key);
+        void Moved(bool didSwim);
+        void Undid();
+    }
+
+    internal sealed class LevelOneSigns : ITutorialSigns
     {
         readonly KeySign left;
         readonly KeySign right;
@@ -148,6 +159,155 @@ namespace WaterTurn
                 outline.effectColor = new Color32(3, 12, 18, 255);
                 outline.effectDistance = new Vector2(2, -2);
                 return text;
+            }
+        }
+    }
+
+    /// <summary>
+    /// 教程 2–5 盘面左右两侧的悬浮机制教学牌：复用第 1 关玻璃牌样式与游戏内真实机关图标。
+    /// </summary>
+    internal sealed class TutorialMechanismSigns : ITutorialSigns
+    {
+        readonly List<MechanismPlaque> plaques = new List<MechanismPlaque>();
+
+        public TutorialMechanismSigns(RectTransform boardFrame, Sprite rounded, int tutorialStep, LevelBoard board)
+        {
+            var parent = HubUi.NewRect(boardFrame, "Tutorial Mechanism Signs", Vector2.zero, Vector2.zero);
+            switch (tutorialStep)
+            {
+                case 1:
+                    Add(parent, rounded, board, true, 0f, MechanismKind.Spike, "地刺",
+                        "空水可停在上面挡位\n小鱼碰上会失败");
+                    Add(parent, rounded, board, false, 0f, MechanismKind.Sponge, "海绵",
+                        "吸干流进来的整格水\n吸掉后不会再回来");
+                    break;
+                case 2:
+                    Add(parent, rounded, board, true, 0f, MechanismKind.TimedSensor, "时效按钮",
+                        "有水压住时开启石闸\n水一离开立刻关闭");
+                    Add(parent, rounded, board, false, 0f, MechanismKind.Gate, "石闸门",
+                        "水能穿过关闭的石闸\n小鱼穿过必须先开闸");
+                    break;
+                case 3:
+                    Add(parent, rounded, board, true, 0f, MechanismKind.Portal, "传送门",
+                        "两门对称互通\n从另一门按重力流出");
+                    Add(parent, rounded, board, false, 0f, MechanismKind.Valve, "单向阀",
+                        "只放顺箭头的水与鱼\n转动对齐下落方向");
+                    break;
+                case 4:
+                    Add(parent, rounded, board, true, 0f, MechanismKind.Spring, "泉眼",
+                        "固定不动的水格\n旋转房间也不会滑走");
+                    Add(parent, rounded, board, false, 66f, MechanismKind.Crate, "木箱",
+                        "不随重力下落\n箱底有水时才可推动");
+                    Add(parent, rounded, board, false, -66f, MechanismKind.PressurePlate, "重压板",
+                        "只认木箱\n压住后永久开启石闸");
+                    break;
+            }
+            Reset();
+        }
+
+        void Add(RectTransform parent, Sprite rounded, LevelBoard board, bool isLeft, float y,
+            MechanismKind kind, string title, string description)
+        {
+            plaques.Add(new MechanismPlaque(parent, rounded, board, isLeft, y, kind, title, description));
+        }
+
+        public void SetHorizontalOffset(float offsetX)
+        {
+            float clamped = Mathf.Max(310f, offsetX);
+            for (int i = 0; i < plaques.Count; i++)
+                plaques[i].SetHorizontalOffset(clamped);
+        }
+
+        public void Reset()
+        {
+            for (int i = 0; i < plaques.Count; i++)
+                plaques[i].Alpha = 1f;
+        }
+
+        public void AcceptRotation(Key key) { }
+        public void Moved(bool didSwim) { }
+        public void Undid() { }
+
+        public void Update(Keyboard keyboard, bool dimmed = false)
+        {
+            float fade = Time.unscaledDeltaTime * 6f;
+            float targetAlpha = dimmed ? 0.25f : 1f;
+            float pulse = (1f + Mathf.Sin(Time.unscaledTime * 2f)) * .5f;
+            for (int i = 0; i < plaques.Count; i++)
+            {
+                plaques[i].Alpha = Mathf.MoveTowards(plaques[i].Alpha, targetAlpha, fade);
+                plaques[i].PaintGlow(dimmed ? 0f : pulse);
+            }
+        }
+
+        sealed class MechanismPlaque
+        {
+            readonly RectTransform rect;
+            readonly CanvasGroup group;
+            readonly Outline iconGlow;
+            readonly bool isLeft;
+            readonly float baseY;
+
+            public float Alpha
+            {
+                get => group.alpha;
+                set => group.alpha = value;
+            }
+
+            public MechanismPlaque(RectTransform parent, Sprite rounded, LevelBoard board,
+                bool isLeft, float y, MechanismKind kind, string title, string description)
+            {
+                this.isLeft = isLeft;
+                baseY = y;
+                var plaque = HubUi.NewImage(parent, "Sign_" + kind,
+                    new Vector2(isLeft ? -440f : 440f, y), new Vector2(268f, 112f),
+                    rounded, new Color32(14, 33, 44, 225));
+                rect = plaque.rectTransform;
+                plaque.type = Image.Type.Sliced;
+                var edge = plaque.gameObject.AddComponent<Outline>();
+                edge.effectColor = new Color32(53, 89, 101, 235);
+                edge.effectDistance = new Vector2(1.5f, 1.5f);
+                group = plaque.gameObject.AddComponent<CanvasGroup>();
+                group.interactable = false;
+                group.blocksRaycasts = false;
+
+                var icon = LevelHints.CreateMechanismIcon(plaque.rectTransform, kind, 64f, board, rounded);
+                icon.anchoredPosition = new Vector2(-88f, 0f);
+                iconGlow = icon.gameObject.AddComponent<Outline>();
+                iconGlow.effectDistance = new Vector2(2f, 2f);
+                iconGlow.effectColor = new Color(.36f, .85f, 1f, 0f);
+
+                var titleText = HubUi.NewText(plaque.rectTransform, "Title", title, 23,
+                    new Color32(126, 238, 232, 255), TextAnchor.MiddleLeft,
+                    new Vector2(36f, 26f), new Vector2(172f, 30f));
+                titleText.fontStyle = FontStyle.Bold;
+                AddShadow(titleText);
+
+                var descText = HubUi.NewText(plaque.rectTransform, "Desc", description, 15,
+                    new Color32(235, 247, 249, 255), TextAnchor.UpperLeft,
+                    new Vector2(36f, -15f), new Vector2(172f, 52f));
+                descText.horizontalOverflow = HorizontalWrapMode.Wrap;
+                descText.verticalOverflow = VerticalWrapMode.Overflow;
+                descText.lineSpacing = 1.15f;
+                AddShadow(descText);
+            }
+
+            public void SetHorizontalOffset(float offsetX)
+            {
+                if (rect != null) rect.anchoredPosition = new Vector2(isLeft ? -offsetX : offsetX, baseY);
+            }
+
+            public void PaintGlow(float pulse)
+            {
+                if (iconGlow != null)
+                    iconGlow.effectColor = new Color(.36f, .85f, 1f, pulse * .34f);
+            }
+
+            static void AddShadow(Text text)
+            {
+                var outline = text.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color32(3, 12, 18, 255);
+                outline.effectDistance = new Vector2(2f, -2f);
             }
         }
     }

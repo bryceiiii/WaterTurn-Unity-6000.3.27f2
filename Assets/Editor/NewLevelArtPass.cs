@@ -159,10 +159,13 @@ namespace WaterTurn.EditorTools
         }
 
         public static void Apply(int levelIndex, LevelBoard board, Dictionary<long, Sprite> sprites,
+            out int walls, out int floors) =>
+            Apply(Campaign.Levels[levelIndex], board, sprites, out walls, out floors);
+
+        public static void Apply(Level level, LevelBoard board, Dictionary<long, Sprite> sprites,
             out int walls, out int floors)
         {
             walls = floors = 0;
-            var level = Campaign.Levels[levelIndex];
             int w = level.Width, h = level.Height;
             string tiles = level.Tiles;
             float cell = board.cell;

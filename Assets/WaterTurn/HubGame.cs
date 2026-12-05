@@ -605,6 +605,7 @@ namespace WaterTurn
                 guideRing = bakedGuideRing;
                 DrawState(Room, Room.State);
                 InitHubSpikes(Room);
+                BuildSpringMarkers(Room);
                 return;
             }
 
@@ -612,6 +613,7 @@ namespace WaterTurn
             world.SetParent(generated, false);
             Room = BuildBoardHierarchy(world, level, false);
             InitHubSpikes(Room);
+            BuildSpringMarkers(Room);
         }
 
         bool HasValidBakedScene(Level level)
@@ -935,6 +937,28 @@ namespace WaterTurn
             return seal;
         }
 
+        void BuildSpringMarkers(Chamber room)
+        {
+            foreach (var renderer in room.Root.GetComponentsInChildren<SpriteRenderer>(true))
+                if (renderer.name == "SpringRing") renderer.enabled = false;
+            for (int cell = 0; cell < room.Level.Tiles.Length; cell++)
+            {
+                if (room.Level.Tiles[cell] != 'o') continue;
+                Vector2 center = room.Cell(cell);
+                var rim = new Color32(96, 214, 208, 210);
+                for (int side = 0; side < 4; side++)
+                {
+                    bool horizontal = side < 2;
+                    Vector2 offset = horizontal ? new Vector2(0, (side == 0 ? 1 : -1) * .43f)
+                        : new Vector2((side == 2 ? -1 : 1) * .43f, 0);
+                    GateStone(room.Root, "Spring Rim", solid, center + offset,
+                        horizontal ? new Vector2(.86f, .06f) : new Vector2(.06f, .86f), rim, WaterSortingOrder);
+                }
+                var eye = GateStone(room.Root, "Spring Eye", solid, center, new Vector2(.20f, .20f),
+                    new Color32(186, 250, 246, 220), WaterSortingOrder);
+                eye.localRotation = Quaternion.Euler(0, 0, 45);
+            }
+        }
         void BuildValveArrow(Transform arrow, Sprite sprite)
         {
             // The socket sprite is scaled to tile size. Keep its arrow dimensions in tile units.
@@ -2468,7 +2492,7 @@ namespace WaterTurn
         }
 
         static Color HubWaterTint(bool isSpring) =>
-            isSpring ? (Color)new Color32(118, 224, 218, 220) : Paper;
+            Paper;
 
         void AnimateHubWater()
         {

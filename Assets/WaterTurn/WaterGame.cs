@@ -238,7 +238,7 @@ namespace WaterTurn
         bool gateTargetOpen;
         bool sensorGateOpening;
         float gateOpenAmount;
-        RectTransform mechanismLayer, pressurePlateLayer;
+        RectTransform mechanismLayer, surfaceMechanismLayer;
         readonly Dictionary<int, Image> portalImages = new Dictionary<int, Image>();
         readonly Dictionary<int, int> portalFlashes = new Dictionary<int, int>();
         readonly List<Image> plateImages = new List<Image>();
@@ -306,7 +306,7 @@ namespace WaterTurn
         bool panelHidden;
         bool leaving;
 
-        LevelOneSigns levelOneSigns;
+        ITutorialSigns tutorialSigns;
         LevelOverlayUi overlay;
         Sprite roundedSprite;
         RectTransform hudCanvasRect;
@@ -327,7 +327,8 @@ namespace WaterTurn
         Coroutine restartTutorialSearch;
         RectTransform restartTutorial;
         bool IsTutorial => !hubMode && definition != null &&
-            definition.levelIndex == GameSession.TutorialLevelIndex;
+            GameSession.IsTutorialLevel(definition.levelIndex);
+        int TutorialStep => definition != null ? GameSession.TutorialStepOf(definition.levelIndex) : -1;
 
         AudioSource splashSource;
         SceneMusic levelMusic;
@@ -340,7 +341,7 @@ namespace WaterTurn
         static void Boot()
         {
             var scene = SceneManager.GetActiveScene();
-            if (scene.name != GameSession.TutorialScene && !scene.name.StartsWith("Level_")) return;
+            if (!GameSession.IsTutorialSceneName(scene.name) && !scene.name.StartsWith("Level_")) return;
             if (FindFirstObjectByType<WaterGame>() == null)
                 new GameObject("WaterTurn").AddComponent<WaterGame>();
         }
@@ -450,6 +451,7 @@ namespace WaterTurn
                     () => position,
                     () => index,
                     () => IsTutorial,
+                    () => TutorialStep,
                     () =>
                     {
                         if (suppressUndoClickFrame != Time.frameCount) Undo();
@@ -458,7 +460,8 @@ namespace WaterTurn
                     HandleUndoPointerExit,
                     HandleUndoPointerUp,
                     Restart,
-                    ReturnToHub);
+                    ReturnToHub,
+                    SkipTutorial);
                 undo = overlay.UndoButton;
                 return;
             }
@@ -1051,7 +1054,7 @@ namespace WaterTurn
             var keyboard = Keyboard.current;
             if (!hubMode && hudCanvasRect != null && hudCanvasRect.rect.size != lastCanvasSize)
                 ApplyMinimalLevelLayout();
-            levelOneSigns?.Update(keyboard, dimmed: overlay != null && overlay.IsAnyOverlayOpen);
+            tutorialSigns?.Update(keyboard, dimmed: overlay != null && overlay.IsAnyOverlayOpen);
             if (dying || leaving || inputLocked) return;
 
             if (!hubMode && overlay != null)
@@ -1268,8 +1271,11 @@ namespace WaterTurn
             {
                 if (IsTutorial)
                 {
-                    if (levelOneSigns == null) levelOneSigns = new LevelOneSigns(boardFrame, roundedSprite);
-                    else levelOneSigns.Reset();
+                    if (tutorialSigns == null)
+                        tutorialSigns = TutorialStep == 0
+                            ? (ITutorialSigns)new LevelOneSigns(boardFrame, roundedSprite)
+                            : new TutorialMechanismSigns(boardFrame, roundedSprite, TutorialStep, boardView);
+                    else tutorialSigns.Reset();
                 }
                 ApplyMinimalLevelLayout();
                 overlay?.OnLevelLoaded();
@@ -1303,7 +1309,7 @@ namespace WaterTurn
         void BuildMechanismViews()
         {
             if (mechanismLayer != null) Destroy(mechanismLayer.gameObject);
-            if (pressurePlateLayer != null) Destroy(pressurePlateLayer.gameObject);
+            if (surfaceMechanismLayer != null) Destroy(surfaceMechanismLayer.gameObject);
             portalImages.Clear();
             portalFlashes.Clear();
             plateImages.Clear();
@@ -1353,7 +1359,7 @@ namespace WaterTurn
             mechanismLayer.pivot = new Vector2(.5f, .5f);
             mechanismLayer.anchoredPosition = Vector2.zero;
             mechanismLayer.sizeDelta = Vector2.zero;
-            // 水面盖住普通机关，重压板在水面上方、箱子和鱼下方。
+            // 水面盖住普通机关，重压板和泉眼标记在水面上方、箱子和鱼下方。
             if (gate != null) gate.rectTransform.SetAsLastSibling();
             CollectSpikeViews();
             if (gateFrame != null) gateFrame.rectTransform.SetAsLastSibling();
@@ -1364,8 +1370,10 @@ namespace WaterTurn
             if (waterGlowLayer != null) Destroy(waterGlowLayer.gameObject);
             CreateWaterGlowLayer();
             foreach (var water in waters) water.SetAsLastSibling();
-            pressurePlateLayer = current.Plates.Length > 0
-                ? HubUi.NewRect(geometry, "Pressure Plates", Vector2.zero, Vector2.zero)
+            bool denseSprings = current.SpringCount > 8;
+            bool showSprings = current.HasSpring && !(hubMode && denseSprings);
+            surfaceMechanismLayer = current.Plates.Length > 0 || showSprings
+                ? HubUi.NewRect(geometry, "Surface Mechanisms", Vector2.zero, Vector2.zero)
                 : null;
             foreach (var crate in crates) crate.SetAsLastSibling();
             if (fish != null) fish.SetAsLastSibling();
@@ -1378,7 +1386,7 @@ namespace WaterTurn
                 if (tile == 'X')
                 {
                     float plateSize = cell * PressurePlateArt.Size;
-                    var plate = Box("Plate " + p, pressurePlateLayer, plateSize, plateSize, Color.white);
+                    var plate = Box("Plate " + p, surfaceMechanismLayer, plateSize, plateSize, Color.white);
                     plate.anchoredPosition = Point(p);
                     var plateImage = plate.GetComponent<Image>();
                     plateImage.sprite = PressurePlateArt.Released;
@@ -1492,26 +1500,24 @@ namespace WaterTurn
                     spongeCells.Add(p);
                     spongeSoaked.Add(false);
                 }
-                else if (tile == 'o')
+                else if (tile == 'o' && showSprings)
                 {
                     // 泉眼：画在水面之上的一圈石沿 + 中央水眼。它就是"钉住的水格"，
                     // 房间转它也不挪窝，所以必须让玩家一眼认出这不是普通的一滩水。
-                    // 湖水（泉眼成片）例外：一格一个石沿会把整片湖铺成棋盘。
-                    if (current.SpringCount > 8) continue;
                     Vector2 center = Point(p);
                     float thickness = Mathf.Max(2f, cell * .06f);
                     float span = cell * .86f;
                     var rim = new Color32(96, 214, 208, 210);
-                    for (int side = 0; side < 4; side++)
+                    for (int side = 0; !denseSprings && side < 4; side++)
                     {
                         bool horizontal = side < 2;
-                        var bar = Box("Spring Rim", mechanismLayer,
+                        var bar = Box("Spring Rim", surfaceMechanismLayer,
                             horizontal ? span : thickness, horizontal ? thickness : span, rim);
                         bar.anchoredPosition = center + new Vector2(
                             horizontal ? 0 : (side == 2 ? -1f : 1f) * span * .5f,
                             horizontal ? (side == 0 ? 1f : -1f) * span * .5f : 0);
                     }
-                    var eye = Box("Spring Eye " + p, mechanismLayer, cell * .20f, cell * .20f,
+                    var eye = Box("Spring Eye " + p, surfaceMechanismLayer, cell * .20f, cell * .20f,
                         new Color32(186, 250, 246, 220));
                     eye.anchoredPosition = center;
                     eye.localRotation = Quaternion.Euler(0, 0, 45);
@@ -2066,10 +2072,33 @@ namespace WaterTurn
             if (IsTutorial)
             {
                 yield return new WaitForSecondsRealtime(.35f);
-                var tutorialStats = new (string label, string value)[] { ("步数", history.Count.ToString()) };
-                yield return WaterFx.Instance.ShowClearCard("教程完成", current.Name, tutorialStats, "进入潮汐大厅", 1.8f);
-                HubGame.AcceptTutorialArrival();
-                WaterFx.GoToHub(-1);
+                int step = Mathf.Max(0, TutorialStep);
+                int total = GameSession.TutorialCount;
+                bool hasNext = step + 1 < total;
+                var tutorialStats = hasNext
+                    ? new (string label, string value)[]
+                    {
+                        ("步数", history.Count.ToString()),
+                        ("进度", $"{step + 1} / {total}   ·   下一关 {Campaign.Tutorials[step + 1].Name}"),
+                    }
+                    : new (string label, string value)[]
+                    {
+                        ("步数", history.Count.ToString()),
+                        ("进度", $"{total} / {total}   ·   核心机制已掌握"),
+                    };
+                string clearTitle = hasNext ? "教学过关" : "教程完成";
+                string clearSub = $"{step + 1:00} / {total}  {current.Name}";
+                string clearAction = hasNext ? "进入下一关" : "进入潮汐大厅";
+                yield return WaterFx.Instance.ShowClearCard(clearTitle, clearSub, tutorialStats, clearAction, 1.8f);
+                if (hasNext)
+                {
+                    WaterFx.GoToTutorial(step + 1);
+                }
+                else
+                {
+                    HubGame.AcceptTutorialArrival();
+                    WaterFx.GoToHub(-1);
+                }
                 yield break;
             }
             int advance = GameSession.NextLevelAfterClear(index);
@@ -2125,9 +2154,11 @@ namespace WaterTurn
                 return;
             }
             if (hud.headline != null)
-                hud.headline.text = IsTutorial ? current.Name : index >= Campaign.VisibleLevels
-                    ? "EX  " + current.Name
-                    : (index + 1).ToString("00") + "  " + current.Name;
+                hud.headline.text = IsTutorial
+                    ? $"{Mathf.Max(0, TutorialStep) + 1:00} / {GameSession.TutorialCount}  {current.Name}"
+                    : index >= Campaign.VisibleLevels
+                        ? "EX  " + current.Name
+                        : (index + 1).ToString("00") + "  " + current.Name;
             if (hud.instructions != null) hud.instructions.text = current.Hint;
         }
 
@@ -2183,7 +2214,7 @@ namespace WaterTurn
             // got there — Animate's gate check handles it once the room settles.
             consecutiveUndos = 0;
             overlay?.OnBoardStateChanged();
-            levelOneSigns?.AcceptRotation(tutorialKey);
+            tutorialSigns?.AcceptRotation(tutorialKey);
             StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion, absorbedAt: absorbedAt,
                 crossedBridge: crossedBridge));
         }
@@ -2212,7 +2243,7 @@ namespace WaterTurn
             yield return SlideBoard(source, result, angle, duration, portalPaths, boxMotion: boxMotion, spongeEats: spongeEats);
             history.Push((source, portalPaths, boxMotion, spongeEats));
             position = result;
-            levelOneSigns?.Moved(move != Move.Turn && move != Move.TurnLeft);
+            tutorialSigns?.Moved(move != Move.Turn && move != Move.TurnLeft);
             if (!hubMode && history.Count >= 2) overlay?.DismissMechanismToastSoon();
             if (hubMode)
             {
@@ -2237,8 +2268,9 @@ namespace WaterTurn
                 overlay?.ClosePause();
                 if (IsTutorial)
                 {
-                    GameSession.CompleteTutorial();
-                    SetHudStatus("教程完成，即将进入潮汐大厅。");
+                    bool hasNext = TutorialStep + 1 < GameSession.TutorialCount;
+                    if (!hasNext) GameSession.CompleteTutorial();
+                    SetHudStatus(hasNext ? "教学过关，即将进入下一关。" : "教程完成，即将进入潮汐大厅。");
                     Paint(result, result, result.Turn * 90f, 1);
                     Refresh();
                     StartCoroutine(ClearSequence());
@@ -2725,12 +2757,9 @@ namespace WaterTurn
                 int to = i < target.Boxes.Length ? target.Boxes[i] : -1;
                 if (to < 0) continue;
                 float scale = 1f;
-                if (boxMotion != null)
+                if (boxMotion != null && from == boxMotion.Transit.From && to == boxMotion.Transit.To)
                 {
-                    // Box indices can change when the teleported box is sorted into its new cell.
-                    crates[i].anchoredPosition = to == boxMotion.Transit.To
-                        ? PortalPosition(boxMotion.Transit.From, to, boxMotion.Path, progress, out scale, showFlash: true)
-                        : Point(to);
+                    crates[i].anchoredPosition = PortalPosition(from, to, boxMotion.Path, progress, out scale, showFlash: true);
                 }
                 else
                     crates[i].anchoredPosition = from >= 0
@@ -2897,12 +2926,12 @@ namespace WaterTurn
             boardCenter.anchoredPosition = Vector2.zero;
             boardCenter.localScale = Vector3.one * scale;
 
-            if (IsTutorial && levelOneSigns != null && current != null)
+            if (IsTutorial && tutorialSigns != null && current != null)
             {
                 float diagHalf = Mathf.Sqrt(current.Width * current.Width + current.Height * current.Height) * cell * scale * .5f;
                 float ideal = diagHalf + 150f;
                 float maxAllowed = canvasSize.x * .5f - 146f;
-                levelOneSigns.SetHorizontalOffset(Mathf.Min(ideal, maxAllowed));
+                tutorialSigns.SetHorizontalOffset(Mathf.Min(ideal, maxAllowed));
             }
         }
 
@@ -3059,6 +3088,16 @@ namespace WaterTurn
             WaterFx.GoToHub(index);
         }
 
+        void SkipTutorial()
+        {
+            if (dying || leaving) return;
+            leaving = true;
+            levelMusic?.FadeOut();
+            GameSession.CompleteTutorial();
+            HubGame.AcceptTutorialArrival();
+            WaterFx.GoToHub(-1);
+        }
+
 #if UNITY_EDITOR
         public void DebugPlayRoute(string route)
         {
@@ -3133,7 +3172,7 @@ namespace WaterTurn
             position = target;
             won = false;
             busy = false;
-            levelOneSigns?.Undid();
+            tutorialSigns?.Undid();
             SetHudStatus("已恢复到上一步。");
             Paint(position, position, position.Turn * 90f, 1);
             Refresh();

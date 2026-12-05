@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text;
 using UnityEngine;
 
@@ -194,7 +195,7 @@ namespace WaterTurn
         {
             return position.Turn + "|" + position.Fish + "|" +
                    string.Join(",", position.Water) + "|" +
-                   string.Join(",", position.Boxes) + "|" +
+                   string.Join(",", position.Boxes.OrderBy(cell => cell)) + "|" +
                    position.Gate + "|" + position.Pearl;
         }
 
