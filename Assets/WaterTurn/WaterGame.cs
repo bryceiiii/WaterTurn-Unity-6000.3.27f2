@@ -307,6 +307,23 @@ namespace WaterTurn
         bool leaving;
 
         LevelOneSigns levelOneSigns;
+        LevelOverlayUi overlay;
+        Sprite roundedSprite;
+        RectTransform hudCanvasRect;
+        Vector2 lastCanvasSize;
+        float lastActionTime;
+        int consecutiveUndos;
+        const float IdleGlowSeconds = 22f;
+        static int restartStreakLevel = -1;
+        static int restartStreakCount;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetSessionUiCounters()
+        {
+            restartStreakLevel = -1;
+            restartStreakCount = 0;
+        }
+
         Coroutine restartTutorialSearch;
         RectTransform restartTutorial;
         bool IsLevelOne => !hubMode && index == 0;
@@ -339,7 +356,9 @@ namespace WaterTurn
             }
 
             unlocked = Mathf.Clamp(PlayerPrefs.GetInt(Progress, 0), 0, Campaign.VisibleLevels - 1);
-            hud.ApplySkin(HubUi.Font, MakeRounded());
+            roundedSprite = MakeRounded();
+            hud.ApplySkin(HubUi.Font, roundedSprite);
+            hudCanvasRect = hud.transform as RectTransform;
             FishArt.Swim(fishFacing);   // loads all four swim sets up front
             FishArt.Idle(fishFacing);   // and the idle hovers, so the first one does not hitch
             FishArt.Bubble(fishFacing); // preload both one-off sets (33 sprites)
@@ -348,7 +367,7 @@ namespace WaterTurn
             LoadArt();
             LoadSplashAudio();
             interactionAudio = new InteractionAudio(gameObject, splashSource);
-            EnsureTurnButtons();
+            if (hubMode) EnsureTurnButtons();
             WireHud();
             Load();
         }
@@ -417,42 +436,55 @@ namespace WaterTurn
             boardCenter = hud.boardArea;
             panelToggleLabel = hud.panelToggleLabel;
 
-            home.onClick.AddListener(ReturnToHub);
-            next.onClick.AddListener(Advance);
-            undo.onClick.AddListener(() =>
+            if (!hubMode)
             {
-                if (suppressUndoClickFrame != Time.frameCount) Undo();
-            });
-            var undoEvents = undo.GetComponent<EventTrigger>() ?? undo.gameObject.AddComponent<EventTrigger>();
-            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerDown, pointer =>
+                HideLegacyLevelHud();
+                overlay = new LevelOverlayUi(
+                    this,
+                    hud.transform,
+                    roundedSprite,
+                    interactionAudio,
+                    () => current,
+                    () => boardView,
+                    () => position,
+                    () => index,
+                    () => IsLevelOne,
+                    () =>
+                    {
+                        if (suppressUndoClickFrame != Time.frameCount) Undo();
+                    },
+                    HandleUndoPointerDown,
+                    HandleUndoPointerExit,
+                    HandleUndoPointerUp,
+                    Restart,
+                    ReturnToHub);
+                undo = overlay.UndoButton;
+                return;
+            }
+
+            if (home != null) home.onClick.AddListener(ReturnToHub);
+            if (next != null) next.onClick.AddListener(Advance);
+            if (undo != null)
             {
-                if (undoPointerId.HasValue || !undo.IsInteractable()) return;
-                undoPointerId = pointer.pointerId;
-                undoPointerRepeated = false;
-                pointerUndoAt = Time.unscaledTimeAsDouble + UndoHoldDelay;
-            });
-            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerExit, pointer =>
-            {
-                if (undoPointerId == pointer.pointerId) pointerUndoAt = double.PositiveInfinity;
-            });
-            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerUp, pointer =>
-            {
-                if (undoPointerId != pointer.pointerId) return;
-                // The UI module may dispatch a click immediately after PointerUp.
-                if (undoPointerRepeated) suppressUndoClickFrame = Time.frameCount;
-                undoPointerId = null;
-                pointerUndoAt = double.PositiveInfinity;
-            });
-            hud.restart.onClick.AddListener(Restart);
-            hud.hint.onClick.AddListener(Hint);
-            hud.up.onClick.AddListener(() => Play(Move.Up));
-            hud.down.onClick.AddListener(() => Play(Move.Down));
-            hud.left.onClick.AddListener(() => Play(Move.Left));
-            hud.right.onClick.AddListener(() => Play(Move.Right));
-            hud.turn.onClick.AddListener(() => Play(Move.Turn));
+                undo.onClick.AddListener(() =>
+                {
+                    if (suppressUndoClickFrame != Time.frameCount) Undo();
+                });
+                var undoEvents = undo.GetComponent<EventTrigger>() ?? undo.gameObject.AddComponent<EventTrigger>();
+                AddUndoPointerEvent(undoEvents, EventTriggerType.PointerDown, HandleUndoPointerDown);
+                AddUndoPointerEvent(undoEvents, EventTriggerType.PointerExit, HandleUndoPointerExit);
+                AddUndoPointerEvent(undoEvents, EventTriggerType.PointerUp, HandleUndoPointerUp);
+            }
+            if (hud.restart != null) hud.restart.onClick.AddListener(Restart);
+            if (hud.hint != null) hud.hint.onClick.AddListener(Hint);
+            if (hud.up != null) hud.up.onClick.AddListener(() => Play(Move.Up));
+            if (hud.down != null) hud.down.onClick.AddListener(() => Play(Move.Down));
+            if (hud.left != null) hud.left.onClick.AddListener(() => Play(Move.Left));
+            if (hud.right != null) hud.right.onClick.AddListener(() => Play(Move.Right));
+            if (hud.turn != null) hud.turn.onClick.AddListener(() => Play(Move.Turn));
             if (hud.turnLeft != null)
                 hud.turnLeft.onClick.AddListener(() => Play(Move.TurnLeft));
-            hud.panelToggle.onClick.AddListener(ToggleSidePanel);
+            if (hud.panelToggle != null) hud.panelToggle.onClick.AddListener(ToggleSidePanel);
 
             if (hud.levelButtons != null)
             {
@@ -466,6 +498,52 @@ namespace WaterTurn
                 }
             }
             interactionAudio.BindButtons(hud.transform);
+        }
+
+        void HandleUndoPointerDown(PointerEventData pointer)
+        {
+            if (overlay != null && overlay.IsAnyOverlayOpen) return;
+            if (undoPointerId.HasValue || undo == null || !undo.IsInteractable()) return;
+            undoPointerId = pointer.pointerId;
+            undoPointerRepeated = false;
+            pointerUndoAt = Time.unscaledTimeAsDouble + UndoHoldDelay;
+        }
+
+        void HandleUndoPointerExit(PointerEventData pointer)
+        {
+            if (undoPointerId == pointer.pointerId) pointerUndoAt = double.PositiveInfinity;
+        }
+
+        void HandleUndoPointerUp(PointerEventData pointer)
+        {
+            if (undoPointerId != pointer.pointerId) return;
+            // The UI module may dispatch a click immediately after PointerUp.
+            if (undoPointerRepeated) suppressUndoClickFrame = Time.frameCount;
+            undoPointerId = null;
+            pointerUndoAt = double.PositiveInfinity;
+        }
+
+        void HideLegacyLevelHud()
+        {
+            var layout = hud.transform.Find("Layout");
+            if (layout != null)
+            {
+                for (int i = 0; i < layout.childCount; i++)
+                {
+                    var child = layout.GetChild(i);
+                    if (child == boardFrame || child == boardCenter) continue;
+                    child.gameObject.SetActive(false);
+                }
+            }
+            if (sidePanel != null) sidePanel.gameObject.SetActive(false);
+            if (sideGroup != null)
+            {
+                sideGroup.alpha = 0f;
+                sideGroup.interactable = false;
+                sideGroup.blocksRaycasts = false;
+            }
+            if (hud.panelToggle != null) hud.panelToggle.gameObject.SetActive(false);
+            if (hud.home != null) hud.home.gameObject.SetActive(false);
         }
 
         public void ConfigureHub(int[] doorCells, int spawnCell, string headline, string hint, string mechanism)
@@ -970,19 +1048,60 @@ namespace WaterTurn
             AnimatePressurePlates();
             AnimateReverseButton();
             var keyboard = Keyboard.current;
-            levelOneSigns?.Update(keyboard);
+            if (!hubMode && hudCanvasRect != null && hudCanvasRect.rect.size != lastCanvasSize)
+                ApplyMinimalLevelLayout();
+            levelOneSigns?.Update(keyboard, dimmed: overlay != null && overlay.IsAnyOverlayOpen);
             if (dying || leaving || inputLocked) return;
+
+            if (!hubMode && overlay != null)
+            {
+                if (overlay.IsHintOpen)
+                {
+                    CancelUndoHold();
+                    if (keyboard != null &&
+                        (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame))
+                    {
+                        overlay.CloseHint();
+                    }
+                    return;
+                }
+                if (overlay.IsPauseOpen)
+                {
+                    CancelUndoHold();
+                    if (keyboard != null && keyboard.escapeKey.wasPressedThisFrame)
+                        overlay.ClosePause();
+                    return;
+                }
+                if (!won && !busy && !IsLevelOne && Time.unscaledTime - lastActionTime >= IdleGlowSeconds)
+                    overlay.TriggerGentleHintGlowOnce();
+            }
+
             if (keyboard?.escapeKey.wasPressedThisFrame == true)
             {
                 if (hubMode) HubExitRequested?.Invoke();
-                else ReturnToHub();
+                else
+                {
+                    CancelUndoHold();
+                    lastActionTime = Time.unscaledTime;
+                    overlay?.OpenPause();
+                }
                 return;
             }
             if (keyboard?.rKey.wasPressedThisFrame == true) { Restart(); return; }
             UpdateUndoHold(keyboard);
             if (keyboard == null || keyboard.zKey.isPressed || keyboard.zKey.wasPressedThisFrame) return;
-            if (keyboard.hKey.wasPressedThisFrame) { Hint(); return; }
-            if (keyboard.tabKey.wasPressedThisFrame) { ToggleSidePanel(); return; }
+            if (keyboard.hKey.wasPressedThisFrame)
+            {
+                if (hubMode) Hint();
+                else
+                {
+                    CancelUndoHold();
+                    lastActionTime = Time.unscaledTime;
+                    overlay?.ToggleHint();
+                }
+                return;
+            }
+            if (hubMode && keyboard.tabKey.wasPressedThisFrame) { ToggleSidePanel(); return; }
             if (hubMode && IsHubFocusCell() &&
                 (keyboard.eKey.wasPressedThisFrame || keyboard.enterKey.wasPressedThisFrame))
             {
@@ -1121,19 +1240,32 @@ namespace WaterTurn
             leaving = dying = false;
             if (fish != null) fish.localScale = Vector3.one;
             Paint(position, position, position.Turn * 90f, 1);
-            hud.status.text = hubMode ? "游到潮心旁，按 E / Enter 共鸣。" : "把鱼送到黑色圆角出口。";
-            Refresh();
-            if (hubMode) ApplyStillWaterHud();
-            if (hubMode && StillWaterRoom) ApplyStillWaterPanel();
-            else if (hubMode) ApplySidePanelShown();
-            else ApplySidePanelHidden();
-            if (IsLevelOne)
+            SetHudStatus(hubMode ? "游到潮心旁，按 E / Enter 共鸣。" : "把鱼送到黑色圆角出口。");
+            lastActionTime = Time.unscaledTime;
+            consecutiveUndos = 0;
+            if (!hubMode && restartStreakLevel != index)
             {
-                hud.panelToggle.gameObject.SetActive(false);
-                hud.home.GetComponentInChildren<Text>(true).text = "回洞穴";
-                hud.GetComponent<CanvasScaler>().screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-                if (levelOneSigns == null) levelOneSigns = new LevelOneSigns(boardFrame, MakeRounded());
-                else levelOneSigns.Reset();
+                restartStreakLevel = index;
+                restartStreakCount = 0;
+            }
+            Refresh();
+            if (hubMode)
+            {
+                ApplyStillWaterHud();
+                if (StillWaterRoom) ApplyStillWaterPanel();
+                else ApplySidePanelShown();
+            }
+            else
+            {
+                if (IsLevelOne)
+                {
+                    if (levelOneSigns == null) levelOneSigns = new LevelOneSigns(boardFrame, roundedSprite);
+                    else levelOneSigns.Reset();
+                }
+                ApplyMinimalLevelLayout();
+                overlay?.OnLevelLoaded();
+                if (restartStreakCount >= 2)
+                    overlay?.TriggerGentleHintGlowOnce();
             }
             NotifyHubFocus();
         }
@@ -1958,23 +2090,31 @@ namespace WaterTurn
             }
         }
 
+        void SetHudStatus(string message)
+        {
+            if (hud != null && hud.status != null) hud.status.text = message;
+        }
+
         void SetHeader()
         {
             if (hubMode)
             {
-                hud.headline.text = string.IsNullOrEmpty(hubHeadline) ? "潮汐大厅" : hubHeadline;
-                hud.instructions.text = hubHint;
+                if (hud.headline != null) hud.headline.text = string.IsNullOrEmpty(hubHeadline) ? "潮汐大厅" : hubHeadline;
+                if (hud.instructions != null) hud.instructions.text = hubHint;
                 return;
             }
-            hud.headline.text = index >= Campaign.VisibleLevels
-                ? "EX  " + current.Name
-                : (index + 1).ToString("00") + "  " + current.Name;
-            hud.instructions.text = current.Hint;
+            if (hud.headline != null)
+                hud.headline.text = index >= Campaign.VisibleLevels
+                    ? "EX  " + current.Name
+                    : (index + 1).ToString("00") + "  " + current.Name;
+            if (hud.instructions != null) hud.instructions.text = current.Hint;
         }
 
         void Play(Move move, Key tutorialKey = Key.None)
         {
             if (won || busy || dying || position == null) return;
+            if (!hubMode && overlay != null && overlay.IsAnyOverlayOpen) return;
+            lastActionTime = Time.unscaledTime;
             // 静水大厅：转动没有意义（水一格都不会动），直接忽略，免得把地图转歪。
             if (StillWaterRoom && (move == Move.Turn || move == Move.TurnLeft)) return;
             var portalPaths = current.HasPortal ? new List<PortalTransit>[position.Water.Length] : null;
@@ -2009,16 +2149,18 @@ namespace WaterTurn
                         return;
                     }
                 }
-                hud.status.text =
+                SetHudStatus(
                     block == Block.Crate ? "箱子前面没有可以推入的位置。" :
                     block == Block.Arrow ? "单向阀只放行顺着箭头的方向，鱼要沿箭头游进去。" :
                     current.HasMembrane ? "鱼只能进入相邻的水格——水桥能穿，但落点必须是水。" :
-                    "鱼只能进入相邻的水格。";
+                    "鱼只能进入相邻的水格。");
                 return;
             }
             // Rotating is always allowed, even when the turn would carry the fish
             // into a gate. The gate is what kills; the turn is just how the fish
             // got there — Animate's gate check handles it once the room settles.
+            consecutiveUndos = 0;
+            overlay?.OnBoardStateChanged();
             levelOneSigns?.AcceptRotation(tutorialKey);
             StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion, absorbedAt: absorbedAt));
         }
@@ -2047,6 +2189,7 @@ namespace WaterTurn
             history.Push((source, portalPaths, boxMotion, spongeEats));
             position = result;
             levelOneSigns?.Moved();
+            if (!hubMode && history.Count >= 2) overlay?.DismissMechanismToastSoon();
             if (hubMode)
             {
                 busy = false;
@@ -2055,9 +2198,9 @@ namespace WaterTurn
                 int doorIndex = Array.IndexOf(hubDoorCells, position.Fish);
                 if (doorIndex >= 0)
                 {
-                    hud.status.text = "潮心就在旁边。按 E / Enter 共鸣。";
+                    SetHudStatus("潮心就在旁边。按 E / Enter 共鸣。");
                 }
-                else hud.status.text = "水已落定。";
+                else SetHudStatus("水已落定。");
                 NotifyHubFocus();
                 yield break;
             }
@@ -2065,6 +2208,9 @@ namespace WaterTurn
             busy = false;
             if (won)
             {
+                restartStreakCount = 0;
+                overlay?.CloseHint();
+                overlay?.ClosePause();
                 GameSession.LastCompletedLevel = index;
                 GameSession.RecordPalaceClear(index);
                 if (index < Campaign.VisibleLevels && (index + 1) % Campaign.LevelsPerChapter == 0)
@@ -2077,11 +2223,11 @@ namespace WaterTurn
                 if (index >= Campaign.VisibleLevels)
                     PlayerPrefs.SetInt(GameSession.HiddenClearedKey, 1);
                 PlayerPrefs.Save();
-                hud.status.text = index >= Campaign.VisibleLevels
+                SetHudStatus(index >= Campaign.VisibleLevels
                     ? "隐藏关完成！回声沉入水底。"
                     : index == Campaign.VisibleLevels - 1
-                        ? "通关！全部二十关已完成。"
-                        : GameSession.NextLevelAfterClear(index) >= 0 ? "到达出口，即将进入下一关。" : "本章完成，即将返回地图。";
+                        ? "通关！全部二十五关已完成。"
+                        : GameSession.NextLevelAfterClear(index) >= 0 ? "到达出口，即将进入下一关。" : "本章完成，即将返回地图。");
                 StartCoroutine(ClearSequence());
             }
             else if (Puzzle.OnGate(current, position) || fatal)
@@ -2096,7 +2242,7 @@ namespace WaterTurn
                 yield break;
             }
             else
-                hud.status.text =
+                SetHudStatus(
                     AliveWater(result) < AliveWater(source) ? "海绵吸走了一格水 —— 它不会再回来了。" :
                     !source.Pearl && result.Pearl ? "已收集珍珠。现在可以交付了。" :
                     source.Gate && !result.Gate && current.HasInvertedGate
@@ -2106,7 +2252,7 @@ namespace WaterTurn
                         : current.HasInvertedGate ? "感应格让开，逆闸重新放行。" : "感应格进水，闸门已打开。") :
                     result.Fish == current.Exit ? "先收集珍珠，出口才会开启。" :
                     boxMotion != null ? "箱子已穿过传送门，留意另一端的水路。" :
-                    !SameBoxes(source, result) ? "箱子已移位，留意新的水路。" : "水已落定。";
+                    !SameBoxes(source, result) ? "箱子已移位，留意新的水路。" : "水已落定。");
             if (won && index == unlocked && index < Campaign.VisibleLevels)
             {
                 unlocked = Mathf.Min(index + 1, Campaign.VisibleLevels - 1);
@@ -2142,12 +2288,13 @@ namespace WaterTurn
             restartTutorialSearch = null;
             if (position != snapshot || busy || dying || leaving || won) yield break;
 
-            var plaque = HubUi.NewImage(boardFrame, "Restart Teaching Sign", Vector2.zero,
-                new Vector2(292, 70), MakeRounded(), new Color32(14, 33, 44, 240));
+            var plaque = HubUi.NewImage(hud.transform, "Restart Teaching Sign", Vector2.zero,
+                new Vector2(292, 64), roundedSprite, new Color32(14, 33, 44, 240));
             plaque.type = Image.Type.Sliced;
             restartTutorial = plaque.rectTransform;
             restartTutorial.anchorMin = restartTutorial.anchorMax = new Vector2(.5f, 1f);
-            restartTutorial.anchoredPosition = new Vector2(0, 56);
+            restartTutorial.pivot = new Vector2(.5f, 1f);
+            restartTutorial.anchoredPosition = new Vector2(0, -18f);
             TutorialKeycaps.Create(restartTutorial, "R", new Vector2(-104, 0), 60, 7, TutorialKeycaps.Texture);
             var caption = HubUi.NewText(restartTutorial, "Caption", "当前局面无解\n重开本关", 23,
                 Color.white, TextAnchor.MiddleCenter, new Vector2(26, 0), new Vector2(210, 66));
@@ -2650,48 +2797,92 @@ namespace WaterTurn
 
         void Refresh()
         {
-            if (hubMode)
+            if (!hubMode)
             {
-                hud.readout.text = "步数 " + history.Count;
-                hud.mechanism.text = hubMechanism;
-                undo.interactable = history.Count > 0;
-                next.gameObject.SetActive(false);
-                for (int i = 0; i < levels.Count; i++)
-                {
-                    levels[i].interactable = false;
-                    levels[i].gameObject.SetActive(false);
-                }
+                overlay?.RefreshUndoInteractable(history.Count > 0);
                 return;
             }
-            string gateState = current.Sensor < 0 && current.Plates.Length == 0 && !current.HasLatch
-                ? "" : "   ·   " + (current.HasInvertedGate ? "逆闸" : "闸门") + (position.Gate ? "开" : "关");
-            string pearlState = current.Pearl < 0 ? "" : "   ·   珍珠 " + (position.Pearl ? "1 / 1" : "0 / 1");
-            string spongeState = current.HasSponge
-                ? "   ·   水 " + (waterShownOverride >= 0 ? waterShownOverride : AliveWater(position)) +
-                  " / " + position.Water.Length : "";
-            hud.readout.text = "步数 " + history.Count + gateState + pearlState + spongeState;
-            hud.mechanism.text = Campaign.Chapters[Campaign.Chapter(index)] +
-                (current.HasPortal ? "   ·   蓝色光环为对称传送门，堵口先右后左溢出，满则穿过" : "") +
-                (current.HasLatch ? "   ·   感应格进水时亮青色" : "") +
-                (current.HasValve ? "   ·   白箭头为单向阀" : "") +
-                (current.HasReverse ? "   ·   红钮被水压住时全场箭头反向" : "") +
-                (current.Plates.Length == 0 ? "" : "   ·   灰格只认箱子") +
-                (current.HasMembrane ? "   ·   水桥过鱼不过水，另一端须有水" : "") +
-                (current.HasSpring ? "   ·   石沿水眼为泉眼，永不滑动" : "") +
-                (current.HasSponge ? "   ·   黄色海绵会把流进去的水吸干" : "") +
-                (current.HasInvertedGate ? "   ·   青闸默认常开，水压感应格才关" : "") +
-                (authoredSensorButton ? "   ·   按钮有水时亮青" :
-                    current.Sensor >= 0 && !current.HasInvertedGate ? "   ·   青色为感应格" : "") +
-                (current.Pearl < 0 ? "" : "   ·   金色小格为珍珠");
-            undo.interactable = history.Count > 0;
-            // The clear sequence handles automatic chapter progression.
-            next.gameObject.SetActive(false);
+            if (hud.readout != null) hud.readout.text = "步数 " + history.Count;
+            if (hud.mechanism != null) hud.mechanism.text = hubMechanism;
+            if (undo != null) undo.interactable = history.Count > 0;
+            if (next != null) next.gameObject.SetActive(false);
             for (int i = 0; i < levels.Count; i++)
             {
-                levels[i].interactable = GameSession.InPalaceRun ? i == index :
-                    i <= unlocked && GameSession.HasChapterKnowledge(Campaign.Chapter(i));
-                levels[i].targetGraphic.color = i == index ? new Color32(60, 118, 121, 255) : Slate;
+                levels[i].interactable = false;
+                levels[i].gameObject.SetActive(false);
             }
+        }
+
+        /// <summary>
+        /// Plan A: centers and enlarges the board cleanly inside the full viewport
+        /// at any resolution (1920x1080, 1280x720, etc.) without clipping during rotation.
+        /// </summary>
+        void ApplyMinimalLevelLayout()
+        {
+            if (hud == null || boardCenter == null) return;
+            var scaler = hud.GetComponent<CanvasScaler>();
+            if (scaler != null)
+            {
+                scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+                scaler.referenceResolution = new Vector2(1280f, 800f);
+                scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            }
+
+            Vector2 canvasSize = hudCanvasRect != null ? hudCanvasRect.rect.size : new Vector2(1422f, 800f);
+            if (canvasSize.x < 100f || canvasSize.y < 100f)
+            {
+                float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f;
+                canvasSize = aspect >= 1.6f
+                    ? new Vector2(800f * aspect, 800f)
+                    : new Vector2(1280f, 1280f / Mathf.Max(0.5f, aspect));
+            }
+            lastCanvasSize = canvasSize;
+
+            if (boardFrame != null)
+            {
+                boardFrame.anchorMin = boardFrame.anchorMax = new Vector2(.5f, .5f);
+                boardFrame.pivot = new Vector2(.5f, .5f);
+                boardFrame.anchoredPosition = Vector2.zero;
+                boardFrame.sizeDelta = canvasSize;
+            }
+
+            float scale = ComputeCenteredBoardScale(canvasSize);
+            boardCenter.anchorMin = boardCenter.anchorMax = new Vector2(.5f, .5f);
+            boardCenter.pivot = new Vector2(.5f, .5f);
+            boardCenter.anchoredPosition = Vector2.zero;
+            boardCenter.localScale = Vector3.one * scale;
+
+            if (IsLevelOne && levelOneSigns != null && current != null)
+            {
+                float diagHalf = Mathf.Sqrt(current.Width * current.Width + current.Height * current.Height) * cell * scale * .5f;
+                float ideal = diagHalf + 150f;
+                float maxAllowed = canvasSize.x * .5f - 146f;
+                levelOneSigns.SetHorizontalOffset(Mathf.Min(ideal, maxAllowed));
+            }
+        }
+
+        float ComputeCenteredBoardScale(Vector2 canvasSize)
+        {
+            if (current == null || cell <= 0f) return 1f;
+            float w = current.Width * cell;
+            float h = current.Height * cell;
+            float settledMax = Mathf.Max(w, h);
+            float diag = Mathf.Sqrt(w * w + h * h);
+            if (settledMax <= 0f || diag <= 0f) return 1f;
+
+            if (IsLevelOne)
+            {
+                // Leave clean side margins for the [Q] and [E] teaching plaques throughout rotation.
+                float availW = Mathf.Max(380f, canvasSize.x - 560f);
+                float availH = canvasSize.y * .86f;
+                float byDiag = Mathf.Min(availW, availH) / diag;
+                float bySettled = Mathf.Min(availW * .95f, canvasSize.y * .80f) / settledMax;
+                return Mathf.Clamp(Mathf.Min(byDiag, bySettled), 0.7f, 2.4f);
+            }
+
+            float maxSettled = Mathf.Min(canvasSize.x * .84f, canvasSize.y * .84f);
+            float maxDiag = Mathf.Min(canvasSize.x * .94f, canvasSize.y * .94f);
+            return Mathf.Clamp(Mathf.Min(maxSettled / settledMax, maxDiag / diag), 0.7f, 2.6f);
         }
 
         void ToggleSidePanel()
@@ -2796,11 +2987,15 @@ namespace WaterTurn
         {
             if (dying || leaving) return;
             ClearRestartTutorial();
+            overlay?.CloseHint();
+            overlay?.ClosePause();
             if (hubMode)
             {
                 Load();
                 return;
             }
+            if (restartStreakLevel == index) restartStreakCount++;
+            else { restartStreakLevel = index; restartStreakCount = 1; }
             if (LevelManager.Instance == null)
             {
                 if (!busy) Load();
@@ -2835,18 +3030,24 @@ namespace WaterTurn
         }
 #endif
 
-        bool CanUndo => !busy && !leaving && !dying && history.Count > 0;
+        bool CanUndo => !busy && !leaving && !dying && history.Count > 0 && (hubMode || overlay == null || !overlay.IsAnyOverlayOpen);
 
         void Undo()
         {
-            if (CanUndo) StartCoroutine(AnimateUndo(quick: false));
+            if (!CanUndo) return;
+            lastActionTime = Time.unscaledTime;
+            consecutiveUndos++;
+            overlay?.OnBoardStateChanged();
+            StartCoroutine(AnimateUndo(quick: false));
+            if (!hubMode && consecutiveUndos >= 3)
+                overlay?.TriggerGentleHintGlowOnce();
         }
 
         IEnumerator AnimateUndo(bool quick)
         {
             ClearRestartTutorial();
             busy = true;
-            undo.interactable = false;
+            if (undo != null) undo.interactable = false;
             waterShownOverride = -1;
             var source = position;
             var previous = history.Pop();
@@ -2888,7 +3089,7 @@ namespace WaterTurn
             won = false;
             busy = false;
             levelOneSigns?.Undid();
-            hud.status.text = "已恢复到上一步。";
+            SetHudStatus("已恢复到上一步。");
             Paint(position, position, position.Turn * 90f, 1);
             Refresh();
             QueueRestartTutorial();
@@ -2897,9 +3098,14 @@ namespace WaterTurn
         void Hint()
         {
             if (busy || won) return;
+            if (!hubMode && overlay != null)
+            {
+                overlay.ToggleHint();
+                return;
+            }
             string route = Puzzle.Solve(current, position);
-            hud.status.text = route == null ? "这个局面走不到出口。撤销一步，试试另一条路线。" :
-                "下一步可以" + new[] {"向上游。","向右游。","向下游。","向左游。","顺时针转动房间。","逆时针转动房间。"}[route[0] - '0'];
+            SetHudStatus(route == null ? "这个局面走不到出口。撤销一步，试试另一条路线。" :
+                "下一步可以" + new[] {"向上游。","向右游。","向下游。","向左游。","顺时针转动房间。","逆时针转动房间。"}[route[0] - '0']);
         }
 
         Vector2 Point(int p) => new Vector2((p % current.Width - (current.Width - 1) * .5f) * cell,

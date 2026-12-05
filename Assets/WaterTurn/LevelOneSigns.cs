@@ -9,9 +9,9 @@ namespace WaterTurn
         readonly KeySign left;
         readonly KeySign right;
         readonly KeySign undo;
-        enum RotationPrompt { Q, E, Complete }
 
-        RotationPrompt rotationPrompt;
+        bool usedQ;
+        bool usedE;
         bool firstMove;
         bool undid;
 
@@ -19,48 +19,56 @@ namespace WaterTurn
         {
             var texture = TutorialKeycaps.Texture;
             var parent = HubUi.NewRect(boardFrame, "Level One Teaching Signs", Vector2.zero, Vector2.zero);
-            left = new KeySign(parent, "Q", "↺", "逆时针", new Vector2(-416, 33), 0, texture, rounded);
-            right = new KeySign(parent, "E", "↻", "顺时针", new Vector2(416, 33), 1, texture, rounded);
-            undo = new KeySign(parent, "Z", "", "撤销", new Vector2(416, -95), 2, texture, rounded);
+            left = new KeySign(parent, "Q", "↺", "逆时针", new Vector2(-440, 26), 0, texture, rounded);
+            right = new KeySign(parent, "E", "↻", "顺时针", new Vector2(440, 26), 1, texture, rounded);
+            undo = new KeySign(parent, "Z", "", "撤销", new Vector2(440, -96), 2, texture, rounded);
             Reset();
+        }
+
+        public void SetHorizontalOffset(float offsetX)
+        {
+            float clamped = Mathf.Max(310f, offsetX);
+            left.SetPosition(new Vector2(-clamped, 26f));
+            right.SetPosition(new Vector2(clamped, 26f));
+            undo.SetPosition(new Vector2(clamped, -96f));
         }
 
         public void Reset()
         {
-            rotationPrompt = RotationPrompt.Q;
+            usedQ = usedE = false;
             firstMove = undid = false;
-            left.Alpha = 1;
-            right.Alpha = undo.Alpha = 0;
+            left.Alpha = 1f;
+            right.Alpha = 1f;
+            undo.Alpha = 0f;
         }
 
         public void AcceptRotation(Key key)
         {
-            if (rotationPrompt == RotationPrompt.Q && key == Key.Q)
-                rotationPrompt = RotationPrompt.E;
-            else if (rotationPrompt == RotationPrompt.E && key == Key.E)
-                rotationPrompt = RotationPrompt.Complete;
+            if (key == Key.Q) usedQ = true;
+            else if (key == Key.E) usedE = true;
         }
 
         public void Moved() => firstMove = true;
 
         public void Undid() => undid = true;
 
-        public void Update(Keyboard keyboard)
+        public void Update(Keyboard keyboard, bool dimmed = false)
         {
             float fade = Time.unscaledDeltaTime * 6f;
-            left.Alpha = Mathf.MoveTowards(left.Alpha, rotationPrompt == RotationPrompt.Q ? 1f : 0f, fade);
-            bool showE = rotationPrompt == RotationPrompt.E && left.Alpha == 0;
-            right.Alpha = Mathf.MoveTowards(right.Alpha, showE ? 1f : 0f, fade);
-            undo.Alpha = Mathf.MoveTowards(undo.Alpha, firstMove && !undid ? 1f : 0f, fade);
+            float scale = dimmed ? 0.25f : 1f;
+            left.Alpha = Mathf.MoveTowards(left.Alpha, usedQ ? 0f : scale, fade);
+            right.Alpha = Mathf.MoveTowards(right.Alpha, usedE ? 0f : scale, fade);
+            undo.Alpha = Mathf.MoveTowards(undo.Alpha, firstMove && !undid ? scale : 0f, fade);
 
             float pulse = (1f + Mathf.Sin(Time.unscaledTime * 2f)) * .5f;
-            left.Paint(keyboard?.qKey.isPressed == true, pulse);
-            right.Paint(keyboard?.eKey.isPressed == true, pulse);
-            undo.Paint(keyboard?.zKey.isPressed == true, 0);
+            left.Paint(!dimmed && keyboard?.qKey.isPressed == true, pulse);
+            right.Paint(!dimmed && keyboard?.eKey.isPressed == true, pulse);
+            undo.Paint(!dimmed && keyboard?.zKey.isPressed == true, 0);
         }
 
         sealed class KeySign
         {
+            readonly RectTransform rect;
             readonly CanvasGroup group;
             readonly RawImage cap;
             readonly Outline glow;
@@ -72,6 +80,11 @@ namespace WaterTurn
                 set => group.alpha = value;
             }
 
+            public void SetPosition(Vector2 position)
+            {
+                if (rect != null) rect.anchoredPosition = position;
+            }
+
             public KeySign(RectTransform parent, string key, string arrow, string label, Vector2 position,
                 int row, Texture2D texture, Sprite rounded)
             {
@@ -79,6 +92,7 @@ namespace WaterTurn
                 var plaque = HubUi.NewImage(parent, key + " Sign", position,
                     small ? new Vector2(178, 78) : new Vector2(256, 112), rounded,
                     new Color32(14, 33, 44, 225));
+                rect = plaque.rectTransform;
                 plaque.type = Image.Type.Sliced;
                 var edge = plaque.gameObject.AddComponent<Outline>();
                 edge.effectColor = new Color32(53, 89, 101, 235);

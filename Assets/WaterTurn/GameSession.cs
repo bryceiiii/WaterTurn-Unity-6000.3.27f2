@@ -22,6 +22,8 @@ namespace WaterTurn
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
         internal const string HubControlsSeenKey = "WaterTurn.HubControlsSeen.v1";
         internal const string RestartTutorialSeenKey = "WaterTurn.RestartTutorialSeen.v1";
+        internal const string SeenMechanismsKey = "WaterTurn.SeenMechanisms.v1";
+        internal const string HintCalloutSeenKey = "WaterTurn.HintCalloutSeen.v1";
         const string KnowledgeKey = "WaterTurn.ChapterKnowledge.v2";
         const string ChapterClearedMaskKey = "WaterTurn.ChapterClearedMask.v1";
 
@@ -61,6 +63,8 @@ namespace WaterTurn
             PlayerPrefs.DeleteKey(HubPearlKey);
             PlayerPrefs.DeleteKey(HubControlsSeenKey);
             PlayerPrefs.DeleteKey(RestartTutorialSeenKey);
+            PlayerPrefs.DeleteKey(SeenMechanismsKey);
+            PlayerPrefs.DeleteKey(HintCalloutSeenKey);
             HubProgress.ClearProgress();
             PlayerPrefs.Save();
 
