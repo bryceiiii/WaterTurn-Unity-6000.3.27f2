@@ -20,15 +20,15 @@ MonoBehaviour:
   bubbleTransition: 1.05
   portal: 0.085
   splash: 0
-  roomRotate: 0.085
+  roomRotate: 0.57
   sponge: 0.045
   crate: 0.82
-  gateOpen: 0.065
-  gateClose: 0.045
+  gateOpen: 0.4
+  gateClose: 0.68
   death: 0.18
-  sensorPress: 0.08
+  sensorPress: 0.58
   waterBridge: 0.64
   buttonHover: 0.16
   buttonClick: 0.3
-  levelClear: 0.095
-  palaceLit: 0.075
+  levelClear: 0.7
+  palaceLit: 0.56

@@ -2082,6 +2082,7 @@ namespace WaterTurn
             if (leaving) yield break;
             leaving = true;
             levelMusic?.FadeOut();
+            interactionAudio.PlayLevelClear();
             if (exitView != null)
                 yield return exitView.Release();
             else

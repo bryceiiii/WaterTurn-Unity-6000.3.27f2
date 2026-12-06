@@ -55,13 +55,13 @@ namespace WaterTurn
         [Header("核心交互")]
         [Range(0f, 1.5f)] public float portal = .085f;
         [Range(0f, 1.5f), Tooltip("水块落水声（splash1 / splash2）")] public float splash = .55f;
-        [Range(0f, 1.5f)] public float roomRotate = .085f;
+        [Range(0f, 1.5f)] public float roomRotate = .28f;
         [Range(0f, 1.5f)] public float sponge = .045f;
         [Range(0f, 1.5f)] public float crate = 1f;
-        [Range(0f, 1.5f)] public float gateOpen = .065f;
-        [Range(0f, 1.5f)] public float gateClose = .045f;
+        [Range(0f, 1.5f)] public float gateOpen = 1f;
+        [Range(0f, 1.5f)] public float gateClose = 1f;
         [Range(0f, 1.5f)] public float death = 1f;
-        internal const float DefaultSensorPress = .08f;
+        internal const float DefaultSensorPress = .58f;
         internal const float DefaultWaterBridge = .64f;
         [Range(0f, 1.5f)] public float sensorPress = DefaultSensorPress;
         [Range(0f, 1.5f)] public float waterBridge = DefaultWaterBridge;
@@ -69,8 +69,8 @@ namespace WaterTurn
         [Header("UI 与通关")]
         [Range(0f, 1.5f)] public float buttonHover = .16f;
         [Range(0f, 1.5f)] public float buttonClick = .30f;
-        [Range(0f, 1.5f)] public float levelClear = .095f;
-        internal const float DefaultPalaceLit = .075f;
+        [Range(0f, 1.5f)] public float levelClear = .38f;
+        internal const float DefaultPalaceLit = .56f;
         [Range(0f, 1.5f)] public float palaceLit = DefaultPalaceLit;
 
         internal static float Scale(float clipVolume)
