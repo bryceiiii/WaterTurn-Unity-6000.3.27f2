@@ -50,13 +50,13 @@ namespace WaterTurn
 
         public static readonly string[] HubMapRows =
         {
-            "#####################", // 0
-            "#########E###########", // 1  第 5 章宫殿 (9,1)
-            "#########.~##########", // 2  第 5 章内室独立水
-            "#########..##########", // 3
-            "##########o##########", // 4  第 5 章固定泉眼 (10,4)
-            "##########M#######E##", // 5  第 5 章水桥 (10,5) | 第 2 章宫殿 (18,5)
-            "##########.#######^##", // 6  第 5 章北侧门洞 | 第 2 章向上单向阀 ^(18,6)
+            "#########E###########", // 0  第 5 章宫殿 (9,0)
+            "#########.~##########", // 1  第 5 章内室独立水
+            "##########.##########", // 2  北侧水道
+            "##########o##########", // 3  第 5 章固定泉眼
+            "##########M##########", // 4  第 5 章水桥
+            "##########.#######E##", // 5  第 5 章接大厅水道 | 东侧宫门
+            "######o###.#######^##", // 6  00 门内固定水格 | 第 5 章北侧门洞 | 单向阀
             "##E.G.P.......##2..##", // 7  第 1 章 E(2,7) + 尖刺 G(4,7) + 小鱼起点 P(6,7) | 第 2 章传送门 2(16,7)
             "##....~.......1######", // 8  第 1 章下格安全道 + 垫底水 ~(6,8) | 第 2 章内凹定向传送门 1(14,8)
             "#######.......#######", // 9
@@ -68,6 +68,10 @@ namespace WaterTurn
             "########E###E########", // 15 第 3 章 E(8,15) | 第 4 章 E(12,15)
             "#####################", // 16
         };
+
+        const int TutorialX = 6, TutorialDoorY = 6;
+        const int HubLayoutRevision = 7;
+        static int TutorialWaterCell => TutorialDoorY * HubMapRows[0].Length + TutorialX;
 
         public readonly struct PalaceSpec
         {
@@ -92,7 +96,7 @@ namespace WaterTurn
             new PalaceSpec(1, 8, 15, "二·开关", "西南竖井有石闸 D：先用一股水压住大厅左下时效格 s，同时让载鱼水落进 02。"),
             new PalaceSpec(2, 18, 5, "三·通行", "东侧凹槽传送门 1→2 仅向右连通密室：穿门后向上顺单向阀 ↑ 进入 03。"),
             new PalaceSpec(3, 12, 15, "四·沉箱", "东南石闸 H 认重压板 X：把湿箱 B 推过固定泉眼 o 保水压上 X，永久开闸进 04。"),
-            new PalaceSpec(4, 9, 1, "五·换乘", "北侧水桥 M 挡水过鱼：让水桥两端都有水后穿过 M 站上泉眼 o，转室召来内室水换乘进 05。"),
+            new PalaceSpec(4, 9, 0, "五·换乘", "北侧水桥 M 挡水过鱼：让水桥两端都有水后穿过 M 站上泉眼 o，转室召来内室水换乘进 05。"),
         };
 
         static readonly Color[] PalaceStone =
@@ -163,6 +167,7 @@ namespace WaterTurn
 
         [Header("Baked Scene References")]
         [SerializeField] Transform bakedWorld;
+        [SerializeField] int bakedLayoutRevision;
         [SerializeField] Transform bakedRoom;
         [SerializeField] SpriteRenderer bakedFish;
         [SerializeField] SpriteRenderer[] bakedWater = Array.Empty<SpriteRenderer>();
@@ -193,6 +198,8 @@ namespace WaterTurn
         Sprite wtWallDark, wtFloor0, wtFloor1, wtFloorSpring, wtPillar, wtStairs, wtArchDoor, wtLamp;
         readonly Sprite[][] chapterPortalIdle = new Sprite[5][];
         readonly Sprite[][] chapterPortalCleared = new Sprite[5][];
+        Sprite[] tutorialPortalIdle;
+        SpriteRenderer tutorialSeal;
         readonly List<SpriteRenderer> spikeRenderers = new List<SpriteRenderer>();
         readonly List<int> spikeCells = new List<int>();
         readonly List<float> spikeNextGlint = new List<float>();
@@ -220,10 +227,10 @@ namespace WaterTurn
         InteractionAudio interactionAudio;
         AudioClip[] splashClips;
         int lastSplash = -1;
-        Button overviewButton, undoButton;
-        Text title, goal, status, sceneTitle, guideBannerText;
-        RectTransform guideBanner;
+        Button overviewButton;
+        Text title, goal, status, sceneTitle;
         SpriteRenderer guideRing;
+        RawImage tutorialMoveKey;
         SpriteRenderer palaceGuideArrow;
         RectTransform edgeGuideRoot;
         Image edgeGuideArrow;
@@ -238,10 +245,6 @@ namespace WaterTurn
         Image upperMatte, lowerMatte;
         CanvasGroup hudGroup;
         float cinematic;
-        int? undoPointerId;
-        bool undoPointerRepeated;
-        int suppressUndoClickFrame = -1;
-        double pointerUndoAt = double.PositiveInfinity;
         double keyboardUndoAt = double.PositiveInfinity;
         double nextUndoRepeatAt;
         readonly Dictionary<int, float> portalFlashes = new Dictionary<int, float>();
@@ -251,7 +254,7 @@ namespace WaterTurn
         Vector2 cameraVelocity;
         static bool startMenuAccepted;
         static bool tutorialArrival;
-        bool startMenuOpen, openingLine;
+        bool startMenuOpen, openingCueActive;
         int startMenuClosedFrame = -1;
         Transform hudCanvas;
         CanvasGroup startMenu;
@@ -323,12 +326,24 @@ namespace WaterTurn
             LoadSplashAudio();
             interactionAudio = new InteractionAudio(gameObject, splashSource);
             BuildWorld();
+            BuildTutorialPorch(Room);
+            if (tutorialArrival)
+            {
+                var start = Room.State;
+                int rider = Array.IndexOf(start.Water, TutorialWaterCell);
+                if (rider >= 0)
+                {
+                    Room.State = new Position(start.Water, rider, start.Boxes, start.Turn,
+                        start.Gate, start.Pearl, plateGate: start.PlateGate);
+                    DrawState(Room, Room.State);
+                }
+            }
             waterSurface = new WaterSurface(Room.Level, 1f, "Art/Water/WaterSprite");
             waterSurface.UpdateTransform(Room.Root);
             foreach (var drop in Room.Water) drop.sharedMaterial = waterSurface.Material;
             BuildHud();
             SelectTarget(targetChapter, userInitiated: false);
-            RefreshOnboarding();
+            RefreshGuideBeacon();
 
             bool chapterJustCleared = lastCompleted >= 0 && lastCompleted < Campaign.VisibleLevels &&
                 (lastCompleted + 1) % Campaign.LevelsPerChapter == 0;
@@ -359,10 +374,8 @@ namespace WaterTurn
                 if (tutorialArrival)
                 {
                     tutorialArrival = false;
-                    StartCoroutine(ShowOpeningLine(2.6f));
-                    RefreshOnboarding();
+                    RefreshGuideBeacon();
                 }
-                StartCoroutine(ShowFirstControls());
             }
         }
 
@@ -415,6 +428,7 @@ namespace WaterTurn
                 chapterPortalIdle[i] = LoadSortedSprites(ChapterPortalFolders[i] + "/idle");
                 chapterPortalCleared[i] = LoadSortedSprites(ChapterPortalFolders[i] + "/cleared");
             }
+            tutorialPortalIdle = LoadSortedSprites("Art/Hub/Portal/PearlPortal");
             hubRippleFrames = LoadSortedSprites(HubRippleFxFolder);
             hubOrbFrames = LoadSortedSprites(HubOrbFxFolder);
             hubGuideArrowFrames = LoadSortedSprites(HubGuideArrowFolder);
@@ -582,6 +596,7 @@ namespace WaterTurn
             var level = new Level("潮汐大厅", "旋转大厅并顺水游向五座宫殿入口。", HubMapRows);
             if (HasValidBakedScene(level))
             {
+                bakedWorld.gameObject.SetActive(true);
                 world = bakedWorld;
                 world.localPosition = Vector3.zero;
                 world.localRotation = Quaternion.identity;
@@ -606,6 +621,7 @@ namespace WaterTurn
                 return;
             }
 
+            if (bakedWorld != null) bakedWorld.gameObject.SetActive(false);
             world = new GameObject("Rotating palace map").transform;
             world.SetParent(generated, false);
             Room = BuildBoardHierarchy(world, level, false);
@@ -615,7 +631,8 @@ namespace WaterTurn
 
         bool HasValidBakedScene(Level level)
         {
-            return bakedWorld != null && bakedRoom != null && bakedFish != null &&
+            return bakedLayoutRevision == HubLayoutRevision &&
+                   bakedWorld != null && bakedRoom != null && bakedFish != null &&
                    bakedWater != null && bakedWater.Length == level.Start.Water.Length &&
                    bakedBoxes != null && bakedBoxes.Length == level.Start.Boxes.Length &&
                    bakedMechanisms != null && bakedMechanisms.Length == level.Tiles.Length &&
@@ -670,6 +687,7 @@ namespace WaterTurn
             var built = BuildBoardHierarchy(hubRoot, level, true);
 
             bakedWorld = hubRoot;
+            bakedLayoutRevision = HubLayoutRevision;
             bakedRoom = built.Root;
             bakedFish = built.Fish;
             bakedWater = built.Water;
@@ -719,12 +737,21 @@ namespace WaterTurn
             for (int y = 0; y < level.Height; y++)
                 rows[y] = level.Tiles.Substring(y * level.Width, level.Width);
 
+            // Close the skyline above 05. Outside the board is already blocked by puzzle bounds.
+            for (int x = 8; x <= 10; x++)
+            {
+                var roof = ResolveTileSprite(rows, '#', x, 0, out Color stone);
+                SpriteAt(terrainRoot, $"NorthRoof_{x}", roof, room.Cell(x) + Vector2.up, 1.015f, stone, 0);
+            }
+
             for (int i = 0; i < level.Tiles.Length; i++)
             {
                 char type = level.Tiles[i];
                 Vector2 at = room.Cell(i);
                 int x = i % level.Width, y = i / level.Width;
-                if (type == '#' && !HasOpenNeighbor(rows, x, y))
+                if (x == 8 && y >= 3 && y <= 5) continue;
+                bool northCornerStone = x == 8 && y == 2;
+                if (type == '#' && !northCornerStone && !HasOpenNeighbor(rows, x, y))
                     continue;
                 Sprite ground = ResolveTileSprite(rows, type, x, y, out Color stone);
                 SpriteAt(terrainRoot, $"Tile_{x}_{y}", ground, at, 1.015f, stone, 0);
@@ -778,7 +805,8 @@ namespace WaterTurn
                         }
                         break;
                     case 'M':
-                        SpriteAt(mechRoot, "Membrane", membrane, at, .92f, Paper, 4);
+                        var bridge = SpriteAt(mechRoot, "Membrane", membrane, at, .92f, Paper, 4);
+                        bridge.transform.localRotation = Quaternion.Euler(0, 0, 90);
                         break;
                     case 'o':
                         SpriteAt(terrainRoot, "SpringRing", solid, at, .88f, new Color32(142, 240, 232, 110), 1);
@@ -880,6 +908,24 @@ namespace WaterTurn
             return false;
         }
 
+        void BuildTutorialPorch(Chamber room)
+        {
+            if (room.Root.Find("Palace_00_Porch") != null) return;
+            var porch = new GameObject("Palace_00_Porch").transform;
+            porch.SetParent(room.Root, false);
+            porch.localPosition = room.Cell(TutorialWaterCell);
+            var pearlLight = new Color32(219, 233, 240, 255);
+            var slab = wtStairs != null ? wtStairs : (wtFloor0 != null ? wtFloor0 : ForgeTerrain.Floor);
+            GateStone(porch, "Threshold", slab, new Vector2(0, -.45f), new Vector2(.94f, .27f), Color.white, 2);
+            if (tutorialPortalIdle == null && wtArchDoor != null)
+                GateStone(porch, "Stone Arch", wtArchDoor, new Vector2(0, .03f), new Vector2(1.05f, 1.44f),
+                    new Color32(188, 203, 212, 255), WaterSortingOrder + 1);
+            var seal = tutorialPortalIdle?[0] ?? WaterGame.PortalSprite;
+            tutorialSeal = SpriteAt(porch, "Tutorial Seal", seal, new Vector2(0, .06f), PalaceSealSize,
+                Color.white, WaterSortingOrder + 1);
+            Mark(porch, new Vector2(0, .96f), "00", pearlLight, FishSortingOrder + 1, .135f);
+        }
+
         SpriteRenderer BuildPalaceGate(Transform parent, int chapter, Vector2 at, bool checkCleared)
         {
             var facade = new GameObject($"Palace_{chapter + 1:00}_{Palaces[chapter].ShortName}").transform;
@@ -940,7 +986,7 @@ namespace WaterTurn
                 if (renderer.name == "SpringRing") renderer.enabled = false;
             for (int cell = 0; cell < room.Level.Tiles.Length; cell++)
             {
-                if (room.Level.Tiles[cell] != 'o') continue;
+                if (cell == TutorialWaterCell || room.Level.Tiles[cell] != 'o') continue;
                 Vector2 center = room.Cell(cell);
                 var rim = new Color32(96, 214, 208, 210);
                 for (int side = 0; side < 4; side++)
@@ -1026,10 +1072,19 @@ namespace WaterTurn
             return matte;
         }
 
-        static Button ActionButton(Transform parent, string label, int x, int y, int width, Action click)
+        static Button HubKeyButton(Transform parent, string key, string label, int x, int width, Action click)
         {
-            var button = ForgeUi.Button(parent, label, 17, Control, Paper, x, y, width, 42, click);
+            const int height = 36;
+            var button = ForgeUi.Button(parent, label, 16, new Color32(19, 37, 58, 222), Paper, x, 0, width, height, click);
             button.navigation = new Navigation { mode = Navigation.Mode.None };
+            ForgeUi.Place(ForgeUi.TextOf(button).rectTransform, 43, 0, width - 50, height);
+            var trim = ForgeUi.Box(button.transform, "Top Edge", new Color32(115, 151, 182, 145), 0, 0, width, 2);
+            trim.raycastTarget = false;
+            var cap = ForgeUi.Box(button.transform, "Keycap", new Color32(195, 214, 225, 255), 7, 6, 36, 24);
+            cap.sprite = Resources.Load<Sprite>("Art/Tutorial/WideKeycap");
+            if (cap.sprite == null) cap.color = new Color32(51, 57, 65, 255);
+            cap.raycastTarget = false;
+            ForgeUi.Label(cap.transform, key, 13, Color.white, TextAnchor.MiddleCenter, 0, 0, 36, 19, false);
             return button;
         }
 
@@ -1060,6 +1115,12 @@ namespace WaterTurn
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            if (TutorialKeycaps.Texture is Texture2D keyTexture)
+            {
+                tutorialMoveKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Tutorial W",
+                    Vector2.zero, 42, 3, keyTexture);
+                tutorialMoveKey.gameObject.SetActive(false);
+            }
             if (EventSystem.current == null)
                 new GameObject("Map Input", typeof(EventSystem), typeof(InputSystemUIInputModule))
                     .transform.SetParent(generated, false);
@@ -1069,56 +1130,28 @@ namespace WaterTurn
             hud.anchoredPosition = Vector2.zero;
             hud.sizeDelta = scaler.referenceResolution;
             hudGroup = hud.gameObject.AddComponent<CanvasGroup>();
-            overviewButton = ActionButton(hud, "潮汐图 · Tab", 41, 29, 148, ToggleOverview);
-            ActionButton(hud, "暂停 · Esc", 198, 29, 118, OpenPause);
+            var controls = ForgeUi.Place(ForgeUi.Node(hud, "Hub Controls"), 32, 28, 216, 36);
+            overviewButton = HubKeyButton(controls, "Tab", "潮汐图", 0, 118, ToggleOverview);
+            HubKeyButton(controls, "Esc", "暂停", 125, 91, OpenPause);
 
-            ForgeUi.Box(hud, "Objective", Glass, 25, 88, 326, 186);
-            title = ForgeUi.Label(hud, "", 22, Paper, TextAnchor.MiddleLeft, 41, 94, 294, 34);
-            goal = ForgeUi.Label(hud, "", 15, Muted, TextAnchor.UpperLeft, 41, 132, 294, 52);
-            status = ForgeUi.Label(hud, "", 15, Aqua, TextAnchor.MiddleLeft, 41, 186, 294, 28);
+            var objective = ForgeUi.Box(hud, "Objective", Glass, 25, 88, 326, 186);
+            title = ForgeUi.Label(objective.transform, "", 22, Paper, TextAnchor.MiddleLeft, 16, 6, 294, 34);
+            goal = ForgeUi.Label(objective.transform, "", 15, Muted, TextAnchor.UpperLeft, 16, 44, 294, 52);
+            status = ForgeUi.Label(objective.transform, "", 15, Aqua, TextAnchor.MiddleLeft, 16, 98, 294, 28);
 
+            var tutorialTag = ForgeUi.Box(objective.transform, "Tutorial Chapter", Control, 16, 134, 44, 34);
+            ForgeUi.Label(tutorialTag.transform, "00", 15, new Color32(246, 204, 128, 255),
+                TextAnchor.MiddleCenter, 0, 0, 44, 34);
             for (int i = 0; i < Palaces.Length; i++)
             {
                 int ch = i;
-                string mark = GameSession.IsChapterCleared(ch) ? $"{ch + 1}✓" : $"{ch + 1}";
-                var btn = ForgeUi.Button(hud, mark, 15, Control, Paper, 41 + i * 58, 222, 52, 34, () => SelectTarget(ch, userInitiated: true));
+                string mark = GameSession.IsChapterCleared(ch) ? $"{ch + 1:00}·" : $"{ch + 1:00}";
+                var btn = ForgeUi.Button(objective.transform, mark, 15, Control, Paper, 66 + i * 49, 134, 44, 34, () => SelectTarget(ch, userInitiated: true));
                 btn.navigation = new Navigation { mode = Navigation.Mode.None };
                 targetButtons[i] = btn;
             }
+            objective.gameObject.SetActive(false);
 
-            ActionButton(hud, "Q 左转", 40, 650, 100, () => Play(Move.TurnLeft));
-            ActionButton(hud, "E 右转", 146, 650, 100, () => Play(Move.Turn));
-            ActionButton(hud, "H 提示", 252, 650, 93, Hint);
-            undoButton = ActionButton(hud, "Z 撤回", 351, 650, 93, () =>
-            {
-                if (suppressUndoClickFrame != Time.frameCount) Undo();
-            });
-            undoButton.interactable = false;
-            var undoEvents = undoButton.GetComponent<EventTrigger>() ?? undoButton.gameObject.AddComponent<EventTrigger>();
-            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerDown, pointer =>
-            {
-                if (undoPointerId.HasValue || !undoButton.IsInteractable()) return;
-                undoPointerId = pointer.pointerId;
-                undoPointerRepeated = false;
-                pointerUndoAt = Time.unscaledTimeAsDouble + UndoHoldDelay;
-            });
-            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerExit, pointer =>
-            {
-                if (undoPointerId == pointer.pointerId) pointerUndoAt = double.PositiveInfinity;
-            });
-            AddUndoPointerEvent(undoEvents, EventTriggerType.PointerUp, pointer =>
-            {
-                if (undoPointerId != pointer.pointerId) return;
-                if (undoPointerRepeated) suppressUndoClickFrame = Time.frameCount;
-                undoPointerId = null;
-                pointerUndoAt = double.PositiveInfinity;
-            });
-            ActionButton(hud, "R 重置", 450, 650, 93, ResetRoom);
-            if (GameSession.HiddenUnlocked)
-                ActionButton(hud, "回声暗门", 1098, 650, 148, () => WaterFx.GoToLevel(Campaign.VisibleLevels));
-
-            guideBanner = ForgeUi.Box(hud, "Onboarding", Glass, 576, 646, 500, 44).rectTransform;
-            guideBannerText = ForgeUi.Label(hud, "", 15, Aqua, TextAnchor.MiddleCenter, 586, 646, 480, 44);
 
             BuildSpatialGuideVisuals(hud);
 
@@ -1199,7 +1232,7 @@ namespace WaterTurn
             {
                 if (targetButtons[i] == null) continue;
                 var img = targetButtons[i].GetComponent<Image>();
-                if (img != null) img.color = i == targetChapter ? ControlActive : Control;
+                if (img != null) img.color = i == targetChapter && !GameSession.NeedsTutorial ? ControlActive : Control;
             }
             RefreshGuidance();
         }
@@ -1288,6 +1321,11 @@ namespace WaterTurn
         {
             if (busy || dying || overview || introActive || WaterFx.Busy) return;
             if (Room.Dead) return;
+            if (GameSession.NeedsTutorial && (move == Move.TurnLeft || move == Move.Turn))
+            {
+                status.text = "完成 00 教程后解锁大厅旋转。";
+                return;
+            }
             var room = Room;
             var paths = room.Level.HasPortal ? new List<PortalTransit>[room.State.Water.Length] : null;
             Position next = Puzzle.Apply(room.Level, room.State, move, out Block block, paths, out var boxTransit,
@@ -1312,7 +1350,6 @@ namespace WaterTurn
             else hasTurnedInHub = true;
 
             Room.History.Push((room.State, paths, boxTransit));
-            if (undoButton != null) undoButton.interactable = Room.History.Count > 0;
             moveRoutine = StartCoroutine(AnimateMove(room, move, next, fatal, paths, boxTransit, crossedBridge));
         }
 
@@ -1471,7 +1508,7 @@ namespace WaterTurn
             room.State = next;
             room.Dead = fatal || Puzzle.OnGate(room.Level, next);
             DrawState(room, next);
-            RefreshOnboarding();
+            RefreshGuideBeacon();
             busy = false;
             moveRoutine = null;
             if (room.Dead)
@@ -1483,9 +1520,20 @@ namespace WaterTurn
                 yield break;
             }
 
+            if (next.Fish == TutorialWaterCell && start.Fish != TutorialWaterCell)
+            {
+                EnterTutorial();
+                yield break;
+            }
+
             int palace = PalaceAt(next.Fish);
             if (palace >= 0)
             {
+                if (GameSession.NeedsTutorial)
+                {
+                    status.text = "请先完成 00 基础操作教程。";
+                    yield break;
+                }
                 int startLevel = GameSession.BeginHubChapter(palace);
                 yield return EnterLevelScene(startLevel, palace);
                 yield break;
@@ -1884,7 +1932,7 @@ namespace WaterTurn
             if (status != null)
                 status.text = $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。";
             introActive = false;
-            RefreshOnboarding();
+            RefreshGuideBeacon();
         }
 
         void PlayHubMusic()
@@ -1901,7 +1949,7 @@ namespace WaterTurn
             var mix = AudioMixConfig.Current;
             titleMusic.Play("Audio/Aquaria", .7f * (mix != null ? mix.hubMusic : AudioMixConfig.DefaultHubMusicVolume));
             hudGroup.gameObject.SetActive(false);
-            RefreshOnboarding();
+            RefreshGuideBeacon();
             UpdateSpatialGuidance();
             FocusCamera(world.position);
             view.orthographicSize = Mathf.Max(10.5f, 13.5f / view.aspect);
@@ -1931,26 +1979,25 @@ namespace WaterTurn
             startMenuAccepted = true;
             startMenuClosedFrame = Time.frameCount;
             startMenu.interactable = startMenu.blocksRaycasts = false;
-            EventSystem.current.SetSelectedGameObject(null);
+            EventSystem.current?.SetSelectedGameObject(null);
             hudGroup.gameObject.SetActive(true);
-            if (GameSession.LevelsCleared <= 0)
-                StartCoroutine(ShowOpeningLine(.42f + 2.6f));
-            RefreshOnboarding();
+            if (GameSession.LevelsCleared <= 0 && !GameSession.NeedsTutorial)
+                StartCoroutine(PlayOpeningCue(.42f + 2.6f));
+            RefreshGuideBeacon();
             StartCoroutine(FadeStartMenu());
         }
 
-        IEnumerator ShowOpeningLine(float seconds)
+        IEnumerator PlayOpeningCue(float seconds)
         {
-            openingLine = true;
+            openingCueActive = true;
             SelectTarget(0, userInitiated: true);
-            guideBannerText.text = "潮水停了，五座宫殿的水道也断了。";
             fishIsIdle = fishOnceActive = true;
             fishOnceClock = 0f;
             Vector2 firstGate = Room.Root.TransformPoint(Room.Cell(PalaceCell(0)));
             StartCoroutine(PlaySoftRipple(firstGate, 2.2f, 1.25f));
             yield return new WaitForSecondsRealtime(seconds);
-            openingLine = false;
-            RefreshOnboarding();
+            openingCueActive = false;
+            RefreshGuideBeacon();
         }
 
         IEnumerator FadeStartMenu()
@@ -1964,86 +2011,57 @@ namespace WaterTurn
             }
             Destroy(menu.gameObject);
             PlayHubMusic();
-            StartCoroutine(ShowFirstControls());
         }
 
-        IEnumerator ShowFirstControls()
+        void UpdateTutorialMoveKey()
         {
-            if (GameSession.LevelsCleared > 0 || PlayerPrefs.GetInt(GameSession.HubControlsSeenKey) != 0)
-                yield break;
+            if (tutorialMoveKey == null) return;
+            bool show = GameSession.NeedsTutorial && !startMenuOpen && !introActive && !overview &&
+                !dying && !WaterFx.Busy && pausePanel?.IsOpen != true && Room.State.Fish != TutorialWaterCell;
+            tutorialMoveKey.gameObject.SetActive(show);
+            if (!show) return;
 
             var canvas = (RectTransform)hudCanvas;
-            var hints = HubUi.NewRect(canvas, "First Hub Controls", Vector2.zero, new Vector2(284, 124));
-            var group = hints.gameObject.AddComponent<CanvasGroup>();
-            group.interactable = group.blocksRaycasts = false;
-            group.alpha = 0f;
-            var texture = TutorialKeycaps.Texture;
-            TutorialKeycaps.Create(hints, "W", new Vector2(-70, 37), 42, 3, texture);
-            TutorialKeycaps.Create(hints, "A", new Vector2(-111, -4), 42, 4, texture);
-            TutorialKeycaps.Create(hints, "S", new Vector2(-70, -4), 42, 5, texture);
-            TutorialKeycaps.Create(hints, "D", new Vector2(-29, -4), 42, 6, texture);
-            TutorialKeycaps.Create(hints, "Q", new Vector2(44, 15), 50, 0, texture);
-            TutorialKeycaps.Create(hints, "E", new Vector2(96, 15), 50, 1, texture);
-            AddControlCaption(hints, "移动", new Vector2(-70, -42));
-            AddControlCaption(hints, "旋转", new Vector2(70, -42));
-
-            PlayerPrefs.SetInt(GameSession.HubControlsSeenKey, 1);
-            PlayerPrefs.Save();
-            const float duration = 5f;
-            for (float elapsed = 0f; elapsed < duration; elapsed += Time.unscaledDeltaTime)
-            {
-                Vector2 screen = view.WorldToScreenPoint(Room.Fish.transform.position);
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out var anchor);
-                var bounds = canvas.rect;
-                anchor.x = Mathf.Clamp(anchor.x, bounds.xMin + 152, bounds.xMax - 152);
-                anchor.y = Mathf.Clamp(anchor.y + 111 + 4 * Mathf.Sin(elapsed * 3f),
-                    bounds.yMin + 72, bounds.yMax - 72);
-                hints.localPosition = anchor;
-                group.alpha = Mathf.Clamp01(Mathf.Min(elapsed / .22f, (duration - elapsed) / .5f));
-                yield return null;
-            }
-            Destroy(hints.gameObject);
+            Vector3 hintPosition = Room.Fish.transform.position + new Vector3(.92f, -.12f, 0f);
+            Vector2 screen = view.WorldToScreenPoint(hintPosition);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out var anchor);
+            tutorialMoveKey.rectTransform.anchoredPosition = anchor;
+            bool pressed = Keyboard.current?.wKey.isPressed == true;
+            float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
+            tutorialMoveKey.uvRect = TutorialKeycaps.Frame(3, pressed);
+            tutorialMoveKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
+            tutorialMoveKey.color = new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse));
         }
 
-        static void AddControlCaption(RectTransform hints, string label, Vector2 position)
+        void RefreshGuideBeacon()
         {
-            var text = HubUi.NewText(hints, label, label, 21, Paper,
-                TextAnchor.MiddleCenter, position, new Vector2(116, 30));
-            var outline = text.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color32(5, 17, 27, 255);
-            outline.effectDistance = new Vector2(2, -2);
-        }
-
-        void RefreshOnboarding()
-        {
-            if (guideBanner == null || guideBannerText == null) return;
-            if (startMenuOpen || (GameSession.IsChapterCleared(0) && !openingLine) || Room == null || introActive)
+            bool atTutorial = Room != null && Room.State.Fish == TutorialWaterCell;
+            if (startMenuOpen || Room == null || introActive ||
+                (!atTutorial && (GameSession.NeedsTutorial || (GameSession.IsChapterCleared(0) && !openingCueActive))))
             {
-                guideBanner.gameObject.SetActive(false);
-                guideBannerText.enabled = false;
                 if (guideRing != null) guideRing.gameObject.SetActive(false);
                 return;
             }
 
-            guideBanner.gameObject.SetActive(true);
-            guideBannerText.enabled = true;
-            if (openingLine) return;
+            if (atTutorial)
+            {
+                if (guideRing != null) guideRing.gameObject.SetActive(false);
+                return;
+            }
+            if (openingCueActive) return;
             int fx = Room.State.Fish % Room.Level.Width;
             int fy = Room.State.Fish / Room.Level.Width;
 
             if (!hasTurnedInHub && fx == 6 && fy == 7)
             {
-                guideBannerText.text = "引导 1/3 · 按 S / ↓ 游到下方安全水块，避开前方尖刺";
                 SetGuideBeacon(6, 8);
             }
             else if (!hasTurnedInHub)
             {
-                guideBannerText.text = "引导 2/3 · 按 Q 左转（或 E 右转）旋转房间，乘水流穿过安全道";
                 SetGuideBeacon(4, 8);
             }
             else
             {
-                guideBannerText.text = "引导 3/3 · 游进 01 宫殿开启第 1 章 · 按 Tab 随时俯瞰五座宫殿";
                 SetGuideBeacon(2, 7);
             }
         }
@@ -2058,6 +2076,12 @@ namespace WaterTurn
 
         void RefreshGuidance()
         {
+            if (GameSession.NeedsTutorial)
+            {
+                title.text = "潮汐大厅 · 目标 00";
+                goal.text = "从出生点向上游进 00 门下的水格，即可进入基础操作教程。";
+                return;
+            }
             var spec = Palaces[targetChapter];
             title.text = $"潮汐大厅 · 目标 {(targetChapter + 1):00}";
             goal.text = overview
@@ -2067,7 +2091,7 @@ namespace WaterTurn
 
         void UpdateSpatialGuidance()
         {
-            bool show = spatialGuideActive && !startMenuOpen && !introActive && !dying && passageFocus == null &&
+            bool show = spatialGuideActive && !GameSession.NeedsTutorial && !startMenuOpen && !introActive && !dying && passageFocus == null &&
                 Room != null && view != null && targetChapter >= 0 && targetChapter < Palaces.Length;
             if (!show)
             {
@@ -2132,17 +2156,7 @@ namespace WaterTurn
                 edgeGuideLabel.text = (targetChapter + 1).ToString("00");
         }
 
-        static void AddUndoPointerEvent(EventTrigger trigger, EventTriggerType type, Action<PointerEventData> handle)
-        {
-            var entry = new EventTrigger.Entry { eventID = type };
-            entry.callback.AddListener(data =>
-            {
-                if (data is PointerEventData pointer &&
-                    (type == EventTriggerType.PointerExit || pointer.button == PointerEventData.InputButton.Left))
-                    handle(pointer);
-            });
-            trigger.triggers.Add(entry);
-        }
+
 
         void InitHubSpikes(Chamber room)
         {
@@ -2273,6 +2287,12 @@ namespace WaterTurn
             pausePanel.Open();
         }
 
+        void EnterTutorial()
+        {
+            CancelUndoHold();
+            WaterFx.GoToTutorial();
+        }
+
         void Update()
         {
             AnimateHubSpikes();
@@ -2280,7 +2300,9 @@ namespace WaterTurn
             {
                 float value = .47f + .15f * Mathf.Sin(Time.unscaledTime * 2.8f);
                 titlePrompt.color = new Color(value, value, value);
-                if ((Keyboard.current?.anyKey.wasPressedThisFrame ?? false) ||
+                var keyboard = Keyboard.current;
+                if (keyboard?.spaceKey.isPressed == true ||
+                    keyboard?.anyKey.wasPressedThisFrame == true ||
                     (Mouse.current?.leftButton.wasPressedThisFrame ?? false))
                     EnterFromStartMenu();
                 return;
@@ -2295,6 +2317,11 @@ namespace WaterTurn
             }
             if (keys == null) return;
             if (keys.escapeKey.wasPressedThisFrame) { OpenPause(); return; }
+            if (!busy && !overview && keys.fKey.wasPressedThisFrame && Room.State.Fish == TutorialWaterCell)
+            {
+                EnterTutorial();
+                return;
+            }
             if (keys.tabKey.wasPressedThisFrame && !busy) { ToggleOverview(); return; }
             if (keys.rKey.wasPressedThisFrame && !overview) { ResetRoom(); return; }
             UpdateUndoHold(keys);
@@ -2319,17 +2346,14 @@ namespace WaterTurn
             }
             if (!keys.zKey.isPressed) keyboardUndoAt = double.PositiveInfinity;
 
-            bool pointerHeld = now >= pointerUndoAt;
-            if ((!pointerHeld && now < keyboardUndoAt) || now < nextUndoRepeatAt || !CanUndo) return;
-            if (pointerHeld) undoPointerRepeated = true;
+            if (now < keyboardUndoAt || now < nextUndoRepeatAt || !CanUndo) return;
             nextUndoRepeatAt = now + UndoRepeatInterval;
             moveRoutine = StartCoroutine(AnimateUndo(quick: true));
         }
 
         void CancelUndoHold()
         {
-            undoPointerId = null;
-            pointerUndoAt = keyboardUndoAt = double.PositiveInfinity;
+            keyboardUndoAt = double.PositiveInfinity;
             nextUndoRepeatAt = 0;
         }
 
@@ -2387,9 +2411,12 @@ namespace WaterTurn
                 zoom *= Mathf.Lerp(1f, .71f, cinematic);
                 view.orthographicSize = Mathf.Lerp(view.orthographicSize, zoom, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
             }
+            UpdateTutorialMoveKey();
             if (passageFocus == null)
             {
                 int baseFrame = Mathf.FloorToInt(Time.unscaledTime * 7f);
+                if (tutorialSeal != null && tutorialPortalIdle != null)
+                    tutorialSeal.sprite = tutorialPortalIdle[baseFrame % tutorialPortalIdle.Length];
                 for (int i = 0; i < palaceSeals.Length; i++)
                 {
                     var seal = palaceSeals[i];
@@ -2553,7 +2580,7 @@ namespace WaterTurn
             if (busy || dying || introActive || WaterFx.Busy) return;
             CancelUndoHold();
             overview = !overview;
-            ForgeUi.SetLabel(overviewButton, overview ? "返回探索 · Tab" : "潮汐图 · Tab");
+            ForgeUi.SetLabel(overviewButton, overview ? "返回探索" : "潮汐图");
             RefreshGuidance();
         }
 
@@ -2565,7 +2592,6 @@ namespace WaterTurn
         IEnumerator AnimateUndo(bool quick)
         {
             busy = true;
-            if (undoButton != null) undoButton.interactable = false;
             var room = Room;
             var source = room.State;
             var previous = room.History.Pop();
@@ -2613,10 +2639,9 @@ namespace WaterTurn
             hubActiveTurn = worldTurn;
             DrawState(room, room.State);
             RefreshGuidance();
-            RefreshOnboarding();
+            RefreshGuideBeacon();
             busy = false;
             moveRoutine = null;
-            if (undoButton != null) undoButton.interactable = room.History.Count > 0;
             status.text = "已恢复到上一步。";
         }
 
@@ -2643,9 +2668,8 @@ namespace WaterTurn
             world.localPosition = Vector3.zero;
             world.localRotation = Quaternion.identity;
             DrawState(Room, Room.State);
-            if (undoButton != null) undoButton.interactable = false;
             RefreshGuidance();
-            RefreshOnboarding();
+            RefreshGuideBeacon();
         }
 
         void ResetRoom()
@@ -2679,15 +2703,22 @@ namespace WaterTurn
         void Hint()
         {
             if (busy || dying || overview || introActive || Room.Dead) return;
-            int targetExit = PalaceCell(targetChapter);
+            bool tutorial = GameSession.NeedsTutorial;
+            int targetExit = tutorial ? TutorialWaterCell : PalaceCell(targetChapter);
+            string destination = tutorial ? "00 教程" : $"第 {targetChapter + 1} 章";
+            if (tutorial && Room.State.Fish == targetExit)
+            {
+                status.text = "按 F 进入 00 教程。";
+                return;
+            }
             string route = Puzzle.SolveTo(Room.Level, targetExit, Room.State);
             if (string.IsNullOrEmpty(route))
             {
-                status.text = $"当前水路无法到达第 {targetChapter + 1} 章。按 Z 回退或 R 重置。";
+                status.text = $"当前水路无法到达{destination}。按 Z 回退或 R 重置。";
                 return;
             }
             string[] keys = { "↑", "→", "↓", "←", "E 顺时针转", "Q 逆时针转" };
-            status.text = $"去第 {targetChapter + 1} 章({route.Length}步)：下一步 {keys[route[0] - '0']}";
+            status.text = $"去{destination}({route.Length}步)：下一步 {keys[route[0] - '0']}";
         }
 
         public void DebugTravelTo(int level) => WaterFx.GoToLevel(level);
