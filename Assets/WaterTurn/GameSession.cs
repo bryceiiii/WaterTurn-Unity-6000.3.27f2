@@ -33,8 +33,15 @@ namespace WaterTurn
             return false;
         }
 
-        public static void EnterTutorial(int step = 0) =>
+        public static void EnterTutorial(int step = 0)
+        {
+            if (!PlayerPrefs.HasKey(TutorialVisitedKey))
+            {
+                PlayerPrefs.SetInt(TutorialVisitedKey, 1);
+                PlayerPrefs.Save();
+            }
             SceneManager.LoadScene(TutorialSceneName(Mathf.Clamp(step, 0, TutorialCount - 1)));
+        }
         public const string ProgressKey = "WaterTurn.ChapterProgress.v2";
         // 正式关在重排之后仍写入 v1，读取时保留两处已记录的进度。
         const string LegacyProgressKey = "WaterTurn.ChapterProgress.v1";
@@ -50,6 +57,9 @@ namespace WaterTurn
         const string KnowledgeKey = "WaterTurn.ChapterKnowledge.v2";
         const string ChapterClearedMaskKey = "WaterTurn.ChapterClearedMask.v1";
         const string TutorialCompletedKey = "WaterTurn.TutorialCompleted.v1";
+        const string TutorialStepsKey = "WaterTurn.TutorialSteps.v1";
+        const string TutorialVisitedKey = "WaterTurn.TutorialVisited.v1";
+        const string PalaceLevelMaskKey = "WaterTurn.PalaceLevelMask.v1";
 
         public static bool IsChapterCleared(int chapter)
         {
@@ -81,8 +91,31 @@ namespace WaterTurn
 
         internal static void RecordLevelClear(int level)
         {
-            if (level >= 0 && level < Campaign.VisibleLevels && level == LevelsCleared)
+            if (level < 0 || level >= Campaign.VisibleLevels) return;
+            PlayerPrefs.SetInt(PalaceLevelMaskKey, PlayerPrefs.GetInt(PalaceLevelMaskKey) | (1 << level));
+            if (level == LevelsCleared)
                 PlayerPrefs.SetInt(ProgressKey, level + 1);
+        }
+
+        internal static int TutorialStepsCleared => NeedsTutorial
+            ? Mathf.Clamp(PlayerPrefs.GetInt(TutorialStepsKey), 0, TutorialCount) : TutorialCount;
+
+        internal static bool HasVisitedTutorial => TutorialStepsCleared > 0 ||
+            PlayerPrefs.GetInt(TutorialVisitedKey) == 1;
+
+        internal static void RecordTutorialStepClear(int step)
+        {
+            if (step != TutorialStepsCleared) return;
+            PlayerPrefs.SetInt(TutorialStepsKey, step + 1);
+            PlayerPrefs.Save();
+        }
+
+        internal static bool IsPalaceStepCleared(int chapter, int step)
+        {
+            if (chapter < 0) return step < TutorialStepsCleared;
+            int level = chapter * Campaign.LevelsPerChapter + step;
+            return IsChapterCleared(chapter) || level < LevelsCleared ||
+                (PlayerPrefs.GetInt(PalaceLevelMaskKey) & (1 << level)) != 0;
         }
 
         public static bool NeedsTutorial =>
@@ -97,6 +130,9 @@ namespace WaterTurn
         public static void ResetProgress()
         {
             PlayerPrefs.DeleteKey(TutorialCompletedKey);
+            PlayerPrefs.DeleteKey(TutorialStepsKey);
+            PlayerPrefs.DeleteKey(TutorialVisitedKey);
+            PlayerPrefs.DeleteKey(PalaceLevelMaskKey);
             PlayerPrefs.DeleteKey(ProgressKey);
             PlayerPrefs.DeleteKey(LegacyProgressKey);
             PlayerPrefs.DeleteKey(KnowledgeKey);

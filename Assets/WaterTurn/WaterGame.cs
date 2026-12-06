@@ -2108,28 +2108,10 @@ namespace WaterTurn
                 yield return new WaitForSecondsRealtime(.35f);
             if (IsTutorial)
             {
-                yield return new WaitForSecondsRealtime(.35f);
-                int step = Mathf.Max(0, TutorialStep);
-                int total = GameSession.TutorialCount;
-                bool hasNext = step + 1 < total;
-                var tutorialStats = hasNext
-                    ? new (string label, string value)[]
-                    {
-                        ("步数", history.Count.ToString()),
-                        ("进度", $"{step + 1} / {total}   ·   下一关 {Campaign.Tutorials[step + 1].Name}"),
-                    }
-                    : new (string label, string value)[]
-                    {
-                        ("步数", history.Count.ToString()),
-                        ("进度", $"{total} / {total}   ·   基础练习完成"),
-                    };
-                string clearTitle = hasNext ? "教学过关" : "教程完成";
-                string clearSub = $"{step + 1:00} / {total}  {current.Name}";
-                string clearAction = hasNext ? "进入下一关" : "进入潮汐大厅";
-                yield return WaterFx.Instance.ShowClearCard(clearTitle, clearSub, tutorialStats, clearAction, 1.8f);
-                if (hasNext)
+                int nextStep = TutorialStep + 1;
+                if (nextStep < GameSession.TutorialCount)
                 {
-                    WaterFx.GoToTutorial(step + 1);
+                    WaterFx.GoToTutorial(nextStep);
                 }
                 else
                 {
@@ -2292,6 +2274,7 @@ namespace WaterTurn
                 }
                 if (IsTutorial)
                 {
+                    GameSession.RecordTutorialStepClear(TutorialStep);
                     bool hasNext = TutorialStep + 1 < GameSession.TutorialCount;
                     if (!hasNext) GameSession.CompleteTutorial();
                     SetHudStatus(hasNext ? "教学过关，即将进入下一关。" : "教程完成，即将进入潮汐大厅。");
