@@ -217,7 +217,7 @@ namespace WaterTurn
         readonly Action onUndoClick;
         readonly Action onRestartClick;
         readonly Action onReturnHubClick;
-        readonly Action onSkipTutorialClick;
+        readonly Action onExitTutorialClick;
         readonly Action<PointerEventData> onUndoDown;
         readonly Action<PointerEventData> onUndoExit;
         readonly Action<PointerEventData> onUndoUp;
@@ -297,7 +297,7 @@ namespace WaterTurn
             Action<PointerEventData> onUndoUp,
             Action onRestartClick,
             Action onReturnHubClick,
-            Action onSkipTutorialClick)
+            Action onExitTutorialClick)
         {
             this.host = host;
             this.canvasRoot = canvasRoot;
@@ -315,7 +315,7 @@ namespace WaterTurn
             this.onUndoUp = onUndoUp;
             this.onRestartClick = onRestartClick;
             this.onReturnHubClick = onReturnHubClick;
-            this.onSkipTutorialClick = onSkipTutorialClick;
+            this.onExitTutorialClick = onExitTutorialClick;
 
             BuildTopRightBar();
             BuildEntryBanner();
@@ -588,7 +588,7 @@ namespace WaterTurn
                     ? "EX  " + level.Name
                     : (idx + 1).ToString("00") + "  " + level.Name;
             entryChapter.text = getIsTutorial()
-                ? $"开局教程 · {tutStep + 1} / {GameSession.TutorialCount}"
+                ? $"00 基础教程 · {tutStep + 1} / {GameSession.TutorialCount}"
                 : Campaign.Chapters[Campaign.Chapter(idx)];
             entryRoutine = host.StartCoroutine(AnimateTransientBanner(entryBanner, entryGroup, 0.25f, 1.85f, 0.55f));
         }
@@ -1141,8 +1141,8 @@ namespace WaterTurn
 
         void BuildPauseMenu()
         {
-            pausePanel = new PausePanel(canvasRoot, audio, getIsTutorial() ? "跳过教程" : "离开宫殿",
-                getIsTutorial() ? onSkipTutorialClick : onReturnHubClick);
+            pausePanel = new PausePanel(canvasRoot, audio, getIsTutorial() ? "返回大厅" : "离开宫殿",
+                getIsTutorial() ? onExitTutorialClick : onReturnHubClick);
         }
 
         // ----------------------------------------------------------- layout helpers

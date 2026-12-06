@@ -462,7 +462,7 @@ namespace WaterTurn
                     HandleUndoPointerUp,
                     Restart,
                     ReturnToHub,
-                    SkipTutorial);
+                    ExitTutorial);
                 undo = overlay.UndoButton;
                 return;
             }
@@ -1275,7 +1275,7 @@ namespace WaterTurn
                     if (tutorialSigns == null)
                         tutorialSigns = TutorialStep == 0
                             ? (ITutorialSigns)new LevelOneSigns(boardFrame, roundedSprite)
-                            : new TutorialMechanismSigns(boardFrame, roundedSprite, TutorialStep, boardView);
+                            : new TutorialPracticeSigns(boardFrame, roundedSprite, current.Hint);
                     else tutorialSigns.Reset();
                 }
                 ApplyMinimalLevelLayout();
@@ -2102,7 +2102,7 @@ namespace WaterTurn
                     : new (string label, string value)[]
                     {
                         ("步数", history.Count.ToString()),
-                        ("进度", $"{total} / {total}   ·   核心机制已掌握"),
+                        ("进度", $"{total} / {total}   ·   基础练习完成"),
                     };
                 string clearTitle = hasNext ? "教学过关" : "教程完成";
                 string clearSub = $"{step + 1:00} / {total}  {current.Name}";
@@ -3088,12 +3088,11 @@ namespace WaterTurn
             WaterFx.GoToHub(index);
         }
 
-        void SkipTutorial()
+        void ExitTutorial()
         {
             if (dying || leaving) return;
             leaving = true;
             levelMusic?.FadeOut();
-            GameSession.CompleteTutorial();
             HubGame.AcceptTutorialArrival();
             WaterFx.GoToHub(-1);
         }
