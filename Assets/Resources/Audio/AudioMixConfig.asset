@@ -18,17 +18,19 @@ MonoBehaviour:
   irisTransition: 0.075
   irisRestartScale: 0.5
   bubbleTransition: 1.05
+  portalVariant: 1
   portal: 0.085
-  splash: 0
-  roomRotate: 0.57
+  portalTransit: 0.07
+  splash: 0.18
+  roomRotate: 0
   sponge: 0.045
   crate: 0.82
-  gateOpen: 0.4
-  gateClose: 0.68
+  gateOpen: 0.15
+  gateClose: 0.31
   death: 0.18
   sensorPress: 0.58
   waterBridge: 0.64
   buttonHover: 0.16
   buttonClick: 0.3
-  levelClear: 0.7
+  levelClear: 0
   palaceLit: 0.56

@@ -330,6 +330,7 @@ namespace WaterTurn
         bool IsTutorial => !hubMode && definition != null &&
             GameSession.IsTutorialLevel(definition.levelIndex);
         int TutorialStep => definition != null ? GameSession.TutorialStepOf(definition.levelIndex) : -1;
+        bool IsStandalone => index == LevelDefinition.StandaloneIndex;
 
         AudioSource splashSource;
         SceneMusic levelMusic;
@@ -1063,12 +1064,23 @@ namespace WaterTurn
                 if (overlay.IsHintOpen)
                 {
                     CancelUndoHold();
+                    if (overlay.IsQuickHintOpen && keyboard != null &&
+                        (keyboard.wKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame ||
+                         keyboard.sKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame ||
+                         keyboard.qKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame ||
+                         keyboard.upArrowKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame ||
+                         keyboard.leftArrowKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame ||
+                         keyboard.spaceKey.wasPressedThisFrame))
+                        overlay.CloseHint();
+                    else
+                    {
                     if (keyboard != null &&
-                        (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame))
+                        (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame || keyboard.gKey.wasPressedThisFrame))
                     {
                         overlay.CloseHint();
                     }
                     return;
+                    }
                 }
                 if (overlay.IsPauseOpen)
                 {
@@ -1095,6 +1107,12 @@ namespace WaterTurn
             if (keyboard?.rKey.wasPressedThisFrame == true) { Restart(); return; }
             UpdateUndoHold(keyboard);
             if (keyboard == null || keyboard.zKey.isPressed || keyboard.zKey.wasPressedThisFrame) return;
+            if (!hubMode && !busy && !won && keyboard.gKey.wasPressedThisFrame)
+            {
+                CancelUndoHold();
+                overlay?.OpenQuickHint();
+                return;
+            }
             if (keyboard.hKey.wasPressedThisFrame)
             {
                 if (hubMode) Hint();
@@ -2150,7 +2168,7 @@ namespace WaterTurn
                 return;
             }
             if (hud.headline != null)
-                hud.headline.text = IsTutorial
+                hud.headline.text = IsStandalone ? current.Name : IsTutorial
                     ? $"{Mathf.Max(0, TutorialStep) + 1:00} / {GameSession.TutorialCount}  {current.Name}"
                     : index >= Campaign.VisibleLevels
                         ? "EX  " + current.Name
@@ -2262,6 +2280,15 @@ namespace WaterTurn
                 restartStreakCount = 0;
                 overlay?.CloseHint();
                 overlay?.ClosePause();
+                if (IsStandalone)
+                {
+                    SetHudStatus("备选关卡完成。");
+                    interactionAudio.PlayLevelClear();
+                    overlay?.ShowStandaloneClear(history.Count);
+                    Paint(result, result, result.Turn * 90f, 1);
+                    Refresh();
+                    yield break;
+                }
                 if (IsTutorial)
                 {
                     bool hasNext = TutorialStep + 1 < GameSession.TutorialCount;
@@ -2322,7 +2349,8 @@ namespace WaterTurn
 
         void QueueRestartTutorial()
         {
-            if (hubMode || won || current.Exit < 0 || PlayerPrefs.GetInt(GameSession.RestartTutorialSeenKey) != 0)
+            if (hubMode || IsStandalone || won || current.Exit < 0 ||
+                PlayerPrefs.GetInt(GameSession.RestartTutorialSeenKey) != 0)
                 return;
             if (restartTutorialSearch != null) StopCoroutine(restartTutorialSearch);
             restartTutorialSearch = StartCoroutine(CheckRestartTutorial(position));
@@ -2657,7 +2685,10 @@ namespace WaterTurn
                 {
                     // 这格水正在被海绵吸干：按水流顺序滑向海绵格并在进入时缩小淡出。
                     float endP = hasEat ? SpongeEatEnd(spongeEats[i]) : 1f;
-                    float localP = Mathf.Clamp01(progress / Mathf.Max(.01f, endP));
+                    float startP = hasEat && spongeEats[i].Order > 0
+                        ? Mathf.Lerp(.42f, 1f, (float)(spongeEats[i].Order - 1) / (spongeEats[i].GroupCount - 1))
+                        : 0f;
+                    float localP = Mathf.Clamp01((progress - startP) / Mathf.Max(.01f, endP - startP));
                     float localFrac = Mathf.SmoothStep(0f, 1f, localP);
                     Vector2 location = fromCell >= 0 ? Point(fromCell) : waters[i].anchoredPosition;
                     float portalScale = 1f;
@@ -3044,7 +3075,7 @@ namespace WaterTurn
 
         void Advance()
         {
-            if (!won || index + 1 >= Campaign.VisibleLevels) return;
+            if (IsStandalone || !won || index + 1 >= Campaign.VisibleLevels) return;
             NavigateToLevel(index + 1);
         }
 

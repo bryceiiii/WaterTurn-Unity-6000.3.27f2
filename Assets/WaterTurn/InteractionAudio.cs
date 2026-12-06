@@ -22,7 +22,7 @@ namespace WaterTurn
 
         readonly AudioSource source;
         readonly AudioSource dynamicSource;
-        readonly AudioClip sponge, gateOpen, gateClose, crate, portal, death;
+        readonly AudioClip sponge, gateOpen, gateClose, crate, portal, portalLegacy, death;
         readonly AudioClip roomRotate, buttonHover, buttonClick, levelClear;
         readonly AudioClip sensorPress, waterBridge, palaceLit;
 
@@ -65,6 +65,7 @@ namespace WaterTurn
             gateClose = Resources.Load<AudioClip>("Audio/GateClose");
             crate = Resources.Load<AudioClip>("Audio/CratePush");
             portal = Resources.Load<AudioClip>("Audio/WaterDrop");
+            portalLegacy = Resources.Load<AudioClip>("Audio/PortalTransit");
             death = Resources.Load<AudioClip>("Audio/FishDeath");
 
             roomRotate = Resources.Load<AudioClip>("Audio/RoomRotate");
@@ -79,7 +80,14 @@ namespace WaterTurn
         }
 
         public void PlaySponge() => PlaySteadyOneShot(sponge, MixOr(m => m.sponge, .045f));
-        public void PlayPortal() => PlaySteadyOneShot(portal, MixOr(m => m.portal, .085f));
+        public void PlayPortal()
+        {
+            var mix = AudioMixConfig.Current;
+            bool useLegacy = mix != null && mix.portalVariant == PortalSoundVariant.PortalTransit && portalLegacy != null;
+            AudioClip clip = useLegacy ? portalLegacy : portal;
+            float volume = useLegacy ? mix.portalTransit : MixOr(m => m.portal, .085f);
+            PlaySteadyOneShot(clip, volume);
+        }
         public void PlayDeath() => PlaySteadyOneShot(death, MixOr(m => m.death, .18f));
         public void PlaySensorPress() => PlaySteadyOneShot(sensorPress, MixOr(m => m.sensorPress, AudioMixConfig.DefaultSensorPress));
         public void PlayWaterBridge() => PlaySteadyOneShot(waterBridge, MixOr(m => m.waterBridge, AudioMixConfig.DefaultWaterBridge));

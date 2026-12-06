@@ -263,6 +263,7 @@ namespace WaterTurn
         CanvasGroup hintPanelGroup;
         Text hintHeaderText;
         RectTransform hintContentRoot;
+        RectTransform stage1Section;
         RectTransform stage2Section;
         RectTransform stage3Section;
         RectTransform stage3Body;
@@ -276,6 +277,7 @@ namespace WaterTurn
         PausePanel pausePanel;
 
         public bool IsHintOpen => hintPanel != null && hintPanel.gameObject.activeSelf;
+        public bool IsQuickHintOpen { get; private set; }
         public bool IsPauseOpen => pausePanel != null && pausePanel.IsOpen;
         public bool IsAnyOverlayOpen => IsHintOpen || IsPauseOpen;
         public Button UndoButton => undoButton;
@@ -334,6 +336,7 @@ namespace WaterTurn
             hintBuiltLevelIndex = -1;
             ApplyTutorialHintOpacity();
             ShowEntryBanner();
+            if (getLevelIndex() == LevelDefinition.StandaloneIndex) return;
             ShowFirstTimeMechanismToast();
             ShowFirstTimeHintCallout();
         }
@@ -368,6 +371,7 @@ namespace WaterTurn
 
         public void OpenHint()
         {
+            IsQuickHintOpen = false;
             ClearSelection();
             if (IsPauseOpen) return;
             DismissMechanismToastImmediately();
@@ -382,6 +386,7 @@ namespace WaterTurn
                 RebuildHintContent(idx, level, getBoardView());
 
             hintStage = 1;
+            stage1Section.gameObject.SetActive(true);
             ApplyHintStageVisibility();
             hintPanel.gameObject.SetActive(true);
             hintPanel.SetAsLastSibling();
@@ -391,11 +396,25 @@ namespace WaterTurn
 
         public void CloseHint()
         {
+            IsQuickHintOpen = false;
             ClearSelection();
             StopSolver();
             hintStage = 0;
             if (hintPanel != null) hintPanel.gameObject.SetActive(false);
             ApplyHintButtonVisual(active: false);
+        }
+
+        public void OpenQuickHint()
+        {
+            OpenHint();
+            if (!IsHintOpen) return;
+            IsQuickHintOpen = true;
+            hintStage = 3;
+            ApplyHintStageVisibility();
+            stage1Section.gameObject.SetActive(false);
+            stage2Section.gameObject.SetActive(false);
+            hintHeaderText.text = "下一步提示";
+            StartLiveSolverForStage3();
         }
 
         public void OpenPause()
@@ -581,16 +600,25 @@ namespace WaterTurn
             var level = getCurrentLevel();
             if (level == null || entryBanner == null) return;
             int idx = getLevelIndex();
+            bool standalone = idx == LevelDefinition.StandaloneIndex;
             int tutStep = Mathf.Max(0, getTutorialStep != null ? getTutorialStep() : 0);
-            entryTitle.text = getIsTutorial()
+            entryTitle.text = standalone ? level.Name : getIsTutorial()
                 ? $"{tutStep + 1:00} / {GameSession.TutorialCount}  {level.Name}"
                 : idx >= Campaign.VisibleLevels
                     ? "EX  " + level.Name
                     : (idx + 1).ToString("00") + "  " + level.Name;
-            entryChapter.text = getIsTutorial()
+            entryChapter.text = standalone ? "备选关卡" : getIsTutorial()
                 ? $"开局教程 · {tutStep + 1} / {GameSession.TutorialCount}"
                 : Campaign.Chapters[Campaign.Chapter(idx)];
             entryRoutine = host.StartCoroutine(AnimateTransientBanner(entryBanner, entryGroup, 0.25f, 1.85f, 0.55f));
+        }
+
+        public void ShowStandaloneClear(int steps)
+        {
+            if (entryRoutine != null) host.StopCoroutine(entryRoutine);
+            entryTitle.text = "备选关卡完成";
+            entryChapter.text = $"步数 {steps}";
+            entryRoutine = host.StartCoroutine(AnimateTransientBanner(entryBanner, entryGroup, 0.25f, 2.5f, 0.55f));
         }
 
         // ----------------------------------------------------------- first-time mechanism toast
@@ -848,7 +876,7 @@ namespace WaterTurn
             AddLayoutSize(hintAdvanceButton.gameObject, HintWidth - 28f, 32f, flexibleWidth: 1f);
             hintAdvanceLabel = hintAdvanceButton.GetComponentInChildren<Text>(true);
 
-            var footerHint = CreateFlowText(hintPanel, "KeyCue", "按 H / Esc 收起提示", 11, MutedText,
+            var footerHint = CreateFlowText(hintPanel, "KeyCue", "按 G / H / Esc 收起提示", 11, MutedText,
                 TextAnchor.MiddleCenter, FontStyle.Normal);
             AddLayoutSize(footerHint.gameObject, HintWidth - 28f, 16f, flexibleWidth: 1f);
 
@@ -863,6 +891,7 @@ namespace WaterTurn
 
             // ----- Stage 1: Visual Goal + Mechanism Icon Cards + Observation Focus -----
             var stage1 = CreateSectionCard(hintContentRoot, "Stage1", "① 观察与机制");
+            stage1Section = stage1;
 
             // Visual Goal strip: [Fish] → ([Pearl] →) [Exit]  目标文字
             var goalRow = CreateLayoutRow(stage1, "GoalRow", 32f, 6f);

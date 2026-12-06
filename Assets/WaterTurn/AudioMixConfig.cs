@@ -2,6 +2,12 @@ using UnityEngine;
 
 namespace WaterTurn
 {
+    public enum PortalSoundVariant
+    {
+        WaterDrop = 0,
+        PortalTransit = 1,
+    }
+
     [CreateAssetMenu(fileName = "AudioMixConfig", menuName = "WaterTurn/Audio Mix Config")]
     public sealed class AudioMixConfig : ScriptableObject
     {
@@ -53,7 +59,10 @@ namespace WaterTurn
         [Range(0f, 1.5f), Tooltip("死亡泡泡过渡音效（BubbleTransition）")] public float bubbleTransition = .55f;
 
         [Header("核心交互")]
-        [Range(0f, 1.5f)] public float portal = .085f;
+        [Tooltip("切换对比当前 WaterDrop 与 220210fa8f 的 PortalTransit")]
+        public PortalSoundVariant portalVariant = PortalSoundVariant.WaterDrop;
+        [Range(0f, 1.5f), Tooltip("WaterDrop 模式下的传送门音量")] public float portal = .085f;
+        [Range(0f, 1.5f), Tooltip("PortalTransit（220210fa8f）模式下的传送门音量")] public float portalTransit = 1f;
         [Range(0f, 1.5f), Tooltip("水块落水声（splash1 / splash2）")] public float splash = .55f;
         [Range(0f, 1.5f)] public float roomRotate = .28f;
         [Range(0f, 1.5f)] public float sponge = .045f;

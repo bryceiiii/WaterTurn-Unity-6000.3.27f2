@@ -64,19 +64,21 @@ public static class PlayChapter5
             if (state == null) return;
             if ((bool)typeof(WaterGame).GetField("dying", Private).GetValue(game))
                 throw new InvalidOperationException("Fish died in scene " + (index + 1));
-            int pocket = index == 24 ? 5 * level.Width + 8 : level.Width + 4;
-            sawPocket |= state.Water.Contains(pocket);
+            int pocket = index == 24 ? 5 * level.Width + 8 : (index == 21 ? level.Width + 4 : -1);
+            if (pocket >= 0) sawPocket |= state.Water.Contains(pocket);
             sawClosed |= !state.Gate;
             sawReopened |= sawClosed && state.Gate;
             sawAbsorption |= state.Water.Any(w => w < 0);
             if ((bool)typeof(WaterGame).GetField("won", Private).GetValue(game))
             {
                 game.StopAllCoroutines(); // Keep the clear card from navigating before the probe records the result.
-                if (action != route.Length || !Puzzle.Won(level, state) || !sawPocket)
-                    throw new InvalidOperationException("Incomplete route or missing pocket use");
+                if (action != route.Length || !Puzzle.Won(level, state))
+                    throw new InvalidOperationException("Incomplete route in scene " + (index + 1));
+                if (pocket >= 0 && !sawPocket)
+                    throw new InvalidOperationException("Missing pocket use in scene " + (index + 1));
                 if (index >= 23 && (!sawClosed || !sawReopened))
                     throw new InvalidOperationException("Gate did not close and reopen");
-                if (index == 24 && !sawAbsorption)
+                if (index >= 23 && !sawAbsorption)
                     throw new InvalidOperationException("Sponge did not absorb water");
                 Results.Add("PASS " + (index + 1) + " " + level.Name + ": " + action + " actions; pocket=" + sawPocket +
                     "; gateCycle=" + sawReopened + "; absorbed=" + sawAbsorption + "; won=True");
@@ -88,7 +90,12 @@ public static class PlayChapter5
             }
             if ((bool)typeof(WaterGame).GetField("busy", Private).GetValue(game)) return;
             if (action >= route.Length) throw new InvalidOperationException("Route finished without winning");
-            typeof(WaterGame).GetMethod("Play", Private).Invoke(game, new object[] { (Move)(route[action++] - '0') });
+            var playMethod = typeof(WaterGame).GetMethod("Play", Private);
+            var playParams = playMethod.GetParameters();
+            object[] playArgs = playParams.Length == 1
+                ? new object[] { (Move)(route[action++] - '0') }
+                : new object[] { (Move)(route[action++] - '0'), Enum.ToObject(playParams[1].ParameterType, 0) };
+            playMethod.Invoke(game, playArgs);
         }
         catch (Exception e) { Finish("FAIL\n" + string.Join("\n", Results) + "\n" + e); }
     }

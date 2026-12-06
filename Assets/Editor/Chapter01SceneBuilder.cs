@@ -11,7 +11,7 @@ using WaterTurn;
 namespace WaterTurn.EditorTools
 {
     /// <summary>
-    /// 第一章 03–05 关（一饮而尽 / 以水垫刺 / 三刺渡水）的就地场景重建与全章校验。
+    /// 第一章 03–05 关（一饮而尽 / 以水垫刺 / 借绵改道）的就地场景重建与全章校验。
     /// </summary>
     public static class Chapter01SceneBuilder
     {
@@ -20,7 +20,7 @@ namespace WaterTurn.EditorTools
         {
             { 2, 7 },
             { 3, 9 },
-            { 4, 11 },
+            { 4, 13 },
         };
 
         [MenuItem("WaterTurn/第一章/重建 03-05 海绵地刺三关", false, 53)]

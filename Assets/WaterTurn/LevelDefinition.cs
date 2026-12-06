@@ -10,7 +10,9 @@ namespace WaterTurn
     /// </summary>
     public sealed class LevelDefinition : MonoBehaviour
     {
-        [Tooltip("Index into Campaign.Levels (0-based). Also used to work out the next level.")]
+        public const int StandaloneIndex = -100;
+
+        [Tooltip("Campaign index (0-based), tutorial index, or -100 for a standalone scene.")]
         public int levelIndex;
 
         [Tooltip("Display name shown in the HUD headline.")]
