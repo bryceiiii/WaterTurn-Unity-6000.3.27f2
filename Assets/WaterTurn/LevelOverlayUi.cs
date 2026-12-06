@@ -185,7 +185,7 @@ namespace WaterTurn
 
     /// <summary>
     /// Minimal in-level UI built directly onto the existing GameHud Canvas:
-    /// - Persistent top-right semi-transparent cluster: [Z 撤销] [R 重开] [?]
+    /// - Persistent bottom-left undo and restart controls with help at the top right.
     /// - Transient level entry banner (number + name, fades out automatically)
     /// - Transient first-time new-mechanism tutorial card (icon + explanation, fades out)
     /// - Top-right 3-stage Hint dropdown (never centered, never blocks the board;
@@ -228,7 +228,7 @@ namespace WaterTurn
         readonly Func<bool> getIsTutorial;
         readonly Func<int> getTutorialStep;
 
-        RectTransform topRightBar;
+        RectTransform controls;
         Button undoButton;
         Button restartButton;
         Button hintButton;
@@ -317,11 +317,11 @@ namespace WaterTurn
             this.onReturnHubClick = onReturnHubClick;
             this.onExitTutorialClick = onExitTutorialClick;
 
-            BuildTopRightBar();
+            BuildControls();
             BuildEntryBanner();
             BuildHintDropdown();
             BuildPauseMenu();
-            audio?.BindButtons(topRightBar);
+            audio?.BindButtons(controls);
         }
 
         public void OnLevelLoaded()
@@ -341,7 +341,7 @@ namespace WaterTurn
         public void RefreshUndoInteractable(bool canUndo)
         {
             if (undoButton != null) undoButton.interactable = canUndo;
-            if (undoButtonGroup != null) undoButtonGroup.alpha = canUndo ? 0.86f : 0.42f;
+            if (undoButtonGroup != null) undoButtonGroup.alpha = canUndo ? 1f : 0.68f;
         }
 
         public void OnBoardStateChanged()
@@ -385,7 +385,7 @@ namespace WaterTurn
             ApplyHintStageVisibility();
             hintPanel.gameObject.SetActive(true);
             hintPanel.SetAsLastSibling();
-            if (topRightBar != null) topRightBar.SetAsLastSibling();
+            if (controls != null) controls.SetAsLastSibling();
             ApplyHintButtonVisual(active: true);
         }
 
@@ -410,17 +410,15 @@ namespace WaterTurn
         public void ClosePause() => pausePanel?.Close();
         public void BackFromPause() => pausePanel?.Back();
 
-        // ----------------------------------------------------------- top-right bar
+        // ----------------------------------------------------------- persistent controls
 
-        void BuildTopRightBar()
+        void BuildControls()
         {
-            topRightBar = NewAnchoredRect(canvasRoot, "TopRightControls",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-20f, -18f), new Vector2(216f, 38f));
+            controls = NewAnchoredRect(canvasRoot, "Level Controls", Vector2.zero, Vector2.one,
+                Vector2.one * .5f, Vector2.zero, Vector2.zero);
 
-            // Right-to-left with crisp 8px spacing: [Z 撤销] (78)  [R 重开] (78)  [?] (38)
-            undoButton = BuildCornerButton(topRightBar, "Btn_Undo", "Z", "撤销",
-                new Vector2(-132f, 0f), new Vector2(78f, 36f), () =>
+            undoButton = BuildActionButton(controls, "Btn_Undo", "Z", 2, "撤销",
+                new Vector2(24f, 24f), new Vector2(112f, 48f), () =>
                 {
                     ClearSelection();
                     onUndoClick?.Invoke();
@@ -431,17 +429,17 @@ namespace WaterTurn
             AddPointerEvent(trigger, EventTriggerType.PointerExit, onUndoExit);
             AddPointerEvent(trigger, EventTriggerType.PointerUp, onUndoUp);
 
-            restartButton = BuildCornerButton(topRightBar, "Btn_Restart", "R", "重开",
-                new Vector2(-46f, 0f), new Vector2(78f, 36f), () =>
+            restartButton = BuildActionButton(controls, "Btn_Restart", "R", 7, "重开",
+                new Vector2(146f, 24f), new Vector2(112f, 48f), () =>
                 {
                     ClearSelection();
                     onRestartClick?.Invoke();
                 });
 
             // Question-mark icon button (?)
-            var qRect = NewAnchoredRect(topRightBar, "Btn_Hint",
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                Vector2.zero, new Vector2(38f, 36f));
+            var qRect = NewAnchoredRect(controls, "Btn_Hint",
+                Vector2.one, Vector2.one, Vector2.one,
+                new Vector2(-24f, -28f), new Vector2(38f, 36f));
             hintButtonBg = qRect.gameObject.AddComponent<Image>();
             hintButtonBg.sprite = rounded;
             hintButtonBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
@@ -462,36 +460,28 @@ namespace WaterTurn
             AddShadowOutline(qText);
         }
 
-        Button BuildCornerButton(RectTransform parent, string name, string keyLabel, string actionLabel,
-            Vector2 anchoredRightOffset, Vector2 size, Action onClick)
+        Button BuildActionButton(RectTransform parent, string name, string keyLabel, int keyIndex, string actionLabel,
+            Vector2 offset, Vector2 size, Action onClick)
         {
             var rect = NewAnchoredRect(parent, name,
-                new Vector2(1f, 0.5f), new Vector2(1f, 0.5f), new Vector2(1f, 0.5f),
-                anchoredRightOffset, size);
+                Vector2.zero, Vector2.zero, Vector2.zero, offset, size);
             var bg = rect.gameObject.AddComponent<Image>();
-            bg.sprite = rounded;
-            bg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            bg.color = GlassBg;
-
-            var border = rect.gameObject.AddComponent<Outline>();
-            border.effectColor = BorderTint;
-            border.effectDistance = new Vector2(1f, 1f);
+            bg.color = new Color32(16, 28, 43, 230);
 
             var btn = rect.gameObject.AddComponent<Button>();
             btn.targetGraphic = bg;
             ConfigureButtonTransition(btn);
             if (onClick != null) btn.onClick.AddListener(() => onClick());
 
-            // Small key badge on the left
-            var keyBg = HubUi.NewImage(rect, "KeyBadge", new Vector2(-size.x * .5f + 16f, 0f),
-                new Vector2(20f, 20f), rounded, new Color32(28, 66, 80, 230));
-            keyBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            var keyTxt = HubUi.NewText(keyBg.rectTransform, "Key", keyLabel, 13, AccentCyan,
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(20f, 20f));
-            keyTxt.fontStyle = FontStyle.Bold;
+            var keyPosition = new Vector2(-size.x * .5f + 24f, 0f);
+            if (TutorialKeycaps.Texture is Texture2D texture)
+                TutorialKeycaps.Create(rect, keyLabel, keyPosition, 38f, keyIndex, texture);
+            else
+                HubUi.NewText(rect, "Key", keyLabel, 20, PaperText, TextAnchor.MiddleCenter,
+                    keyPosition, new Vector2(38f, 38f));
 
-            var cap = HubUi.NewText(rect, "Label", actionLabel, 14, PaperText,
-                TextAnchor.MiddleCenter, new Vector2(11f, 0f), new Vector2(44f, 28f));
+            var cap = HubUi.NewText(rect, "Label", actionLabel, 18, PaperText,
+                TextAnchor.MiddleCenter, new Vector2(19f, 0f), new Vector2(54f, 34f));
             AddShadowOutline(cap);
             return btn;
         }
