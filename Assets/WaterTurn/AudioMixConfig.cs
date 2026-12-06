@@ -72,8 +72,12 @@ namespace WaterTurn
         [Range(0f, 1.5f)] public float death = 1f;
         internal const float DefaultSensorPress = .58f;
         internal const float DefaultWaterBridge = .64f;
+        internal const float DefaultHeavyPlatePress = .65f;
+        internal const float DefaultValveReverse = .28f;
         [Range(0f, 1.5f)] public float sensorPress = DefaultSensorPress;
         [Range(0f, 1.5f)] public float waterBridge = DefaultWaterBridge;
+        [Range(0f, 1.5f)] public float heavyPlatePress = DefaultHeavyPlatePress;
+        [Range(0f, 1.5f)] public float valveReverse = DefaultValveReverse;
 
         [Header("UI 与通关")]
         [Range(0f, 1.5f)] public float buttonHover = .16f;

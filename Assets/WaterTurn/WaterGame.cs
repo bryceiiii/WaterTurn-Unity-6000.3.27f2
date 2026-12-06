@@ -2225,7 +2225,6 @@ namespace WaterTurn
             if (crossedBridge) interactionAudio.PlayWaterBridge();
             if (move == Move.Turn || move == Move.TurnLeft)
             {
-                PlayRoomTurnAudio();
                 float direction = move == Move.Turn ? 1f : -1f;
                 yield return RotateBoard(source, angle, direction * 90f, .19f);
                 angle += direction * 90;
@@ -2389,6 +2388,7 @@ namespace WaterTurn
 
         IEnumerator RotateBoard(Position state, float angle, float turn, float duration)
         {
+            PlayRoomTurnAudio();
             int targetTurn = (state.Turn + (turn > 0f ? 1 : 3)) & 3;
             for (float t = 0; t < duration; t += Time.unscaledDeltaTime)
             {
@@ -2432,6 +2432,7 @@ namespace WaterTurn
                 yield return null;
             }
             UpdateSensorSound(SensorOccupied(target), !reversing);
+            interactionAudio.PlayMechanismChanges(current, source, target);
             if (trackHudWater)
             {
                 TriggerSpongeEats(spongeEats, 1f, eatTriggered);

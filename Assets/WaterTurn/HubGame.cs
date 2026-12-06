@@ -29,8 +29,8 @@ namespace WaterTurn
             "Art/Hub/Portal/SeaweedPortal",
             "Art/Hub/Portal/AmethystRunePortal",
             "Art/Hub/Portal/TideShellPortal",
-            "Art/Hub/Portal/BronzeGearPortal",
             "Art/Hub/Portal/CoralArchPortal",
+            "Art/Hub/Portal/BronzeGearPortal",
         };
         const string HubRippleFxFolder = "Art/Hub/Fx/Ripple";
         const string HubOrbFxFolder = "Art/Hub/Fx/Orb";
@@ -95,8 +95,8 @@ namespace WaterTurn
             new PalaceSpec(0, 2, 7, "一·引水", "西侧通道两格宽，上格有尖刺 G：先向下换到安全水块，再左转绕过尖刺进 01。"),
             new PalaceSpec(1, 8, 15, "二·开关", "西南竖井有石闸 D：先用一股水压住大厅左下时效格 s，同时让载鱼水落进 02。"),
             new PalaceSpec(2, 18, 5, "三·通行", "东侧凹槽传送门 1→2 仅向右连通密室：穿门后向上顺单向阀 ↑ 进入 03。"),
-            new PalaceSpec(3, 12, 15, "四·沉箱", "东南石闸 H 认重压板 X：把湿箱 B 推过固定泉眼 o 保水压上 X，永久开闸进 04。"),
-            new PalaceSpec(4, 9, 0, "五·换乘", "北侧水桥 M 挡水过鱼：让水桥两端都有水后穿过 M 站上泉眼 o，转室召来内室水换乘进 05。"),
+            new PalaceSpec(3, 9, 0, "四·换乘", "北侧水桥 M 挡水过鱼：让水桥两端都有水后穿过 M 站上泉眼 o，转室召来内室水换乘进 04。"),
+            new PalaceSpec(4, 12, 15, "五·沉箱", "东南石闸 H 认重压板 X：把湿箱 B 推过固定泉眼 o 保水压上 X，永久开闸进 05。"),
         };
 
         static readonly Color[] PalaceStone =
@@ -104,8 +104,8 @@ namespace WaterTurn
             new Color32(128, 194, 154, 255),
             new Color32(176, 146, 214, 255),
             new Color32(118, 174, 224, 255),
-            new Color32(218, 178, 108, 255),
             new Color32(212, 134, 152, 255),
+            new Color32(218, 178, 108, 255),
         };
 
         const int WaterSortingOrder = 8;
@@ -644,7 +644,7 @@ namespace WaterTurn
                         Room.ValveArrows.Add((v.arrow, v.baseDir));
                 for (int i = 0; i < Palaces.Length && i < bakedPalaceSeals.Length; i++)
                 {
-                    palaceSeals[i] = bakedPalaceSeals[i == 1 ? 2 : i == 2 ? 1 : i];
+                    palaceSeals[i] = bakedPalaceSeals[i == 1 ? 2 : i == 2 ? 1 : i == 3 ? 4 : i == 4 ? 3 : i];
                     RefreshBakedPalace(i, palaceSeals[i]);
                 }
                 guideRing = bakedGuideRing;
@@ -1513,6 +1513,7 @@ namespace WaterTurn
             portalFlashes.Clear();
             if (!reversing) TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
             interactionAudio.PlayPortalCues(portalCues, 1f);
+            interactionAudio.PlayMechanismChanges(room.Level, start, next);
             hubWaterSliding = false;
         }
 
@@ -1523,10 +1524,7 @@ namespace WaterTurn
             Position start = room.State;
             if (crossedBridge) interactionAudio.PlayWaterBridge();
             if (move == Move.Turn || move == Move.TurnLeft)
-            {
-                PlayRoomTurnAudio();
                 yield return RotateWorld(move);
-            }
 
             int mostTransits = CountLongestPortalPath(paths);
             if (mostTransits == 0) paths = null;
@@ -1555,7 +1553,7 @@ namespace WaterTurn
             }
 
             if (!start.PlateGate && next.PlateGate)
-                status.text = "木箱压住重压板，第 4 章石闸 H 已永久打开！";
+                status.text = "木箱压住重压板，第 5 章石闸 H 已永久打开！";
             else if (start.Gate != next.Gate)
                 status.text = next.Gate ? "时效感应格被压住，第 3 章石闸 D 已打开。" : "感应格失去压力，石闸 D 关闭。";
             else if (Puzzle.Reversed(room.Level, start) != Puzzle.Reversed(room.Level, next))
@@ -2782,6 +2780,7 @@ namespace WaterTurn
 
         IEnumerator RotateWorldDelta(int targetTurn, float delta, float duration)
         {
+            PlayRoomTurnAudio();
             float start = -90f * worldTurn;
             Vector3 focus = Room.Fish.transform.position;
             Vector3 pivot = world.InverseTransformPoint(focus);

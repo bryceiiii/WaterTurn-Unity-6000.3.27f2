@@ -25,6 +25,7 @@ namespace WaterTurn
         readonly AudioClip sponge, gateOpen, gateClose, crate, portal, portalLegacy, death;
         readonly AudioClip roomRotate, buttonHover, buttonClick, levelClear;
         readonly AudioClip sensorPress, waterBridge, palaceLit;
+        readonly AudioClip heavyPlatePress, valveReverse;
 
         double lastRoomRotateAt = double.NegativeInfinity;
         double lastButtonHoverAt = double.NegativeInfinity;
@@ -75,6 +76,8 @@ namespace WaterTurn
             sensorPress = Resources.Load<AudioClip>("Audio/SensorPress");
             waterBridge = Resources.Load<AudioClip>("Audio/WaterBridge");
             palaceLit = Resources.Load<AudioClip>("Audio/PalaceLit");
+            heavyPlatePress = Resources.Load<AudioClip>("Audio/HeavyPlatePress");
+            valveReverse = Resources.Load<AudioClip>("Audio/ValveReverse");
 
             current = this;
         }
@@ -195,6 +198,19 @@ namespace WaterTurn
                 PlaySteadyOneShot(crate, MixOr(m => m.crate, 1f));
                 break;
             }
+        }
+
+        public void PlayMechanismChanges(Level level, Position before, Position after)
+        {
+            foreach (int plate in level.Plates)
+            {
+                if (before.HasBox(plate) || !after.HasBox(plate)) continue;
+                PlaySteadyOneShot(heavyPlatePress, MixOr(m => m.heavyPlatePress, AudioMixConfig.DefaultHeavyPlatePress));
+                break;
+            }
+
+            if (Puzzle.Reversed(level, before) != Puzzle.Reversed(level, after))
+                PlaySteadyOneShot(valveReverse, MixOr(m => m.valveReverse, AudioMixConfig.DefaultValveReverse));
         }
 
         public void PlayGateChanges(Level level, Position before, Position after)
