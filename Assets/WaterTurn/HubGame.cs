@@ -1767,9 +1767,9 @@ namespace WaterTurn
                 yield return null;
             }
             if (tutorial)
-                WaterFx.GoToTutorial(level);
+                WaterFx.GoToTutorial(level, fade: true);
             else
-                WaterFx.GoToLevel(level);
+                WaterFx.GoToLevel(level, fade: true);
         }
 
         SpriteRenderer SpawnFxSprite(string name, Vector2 worldPos, Sprite sprite, float size, int sortingOrder)
@@ -2204,7 +2204,11 @@ namespace WaterTurn
 
             if (!showPicker) return;
             int cell = palace == TutorialPalace ? TutorialWaterCell : PalaceCell(palace);
-            Vector2 doorScreen = view.WorldToScreenPoint(Room.Root.TransformPoint(Room.Cell(cell) + Vector2.up * 1.58f));
+            Vector3 doorUp = Room.Root.TransformDirection(Vector3.up);
+            bool sideways = Mathf.Abs(doorUp.x) > Mathf.Abs(doorUp.y);
+            Vector3 doorCenter = Room.Root.TransformPoint(Room.Cell(cell));
+            Vector3 pickerOffset = sideways ? Vector3.down * 1.12f : Vector3.up * 1.58f;
+            Vector2 doorScreen = view.WorldToScreenPoint(doorCenter + pickerOffset);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(hud, doorScreen, null, out var doorAnchor);
             palaceLevelPicker.anchoredPosition = doorAnchor;
             int count = PalaceStepCount(palace);

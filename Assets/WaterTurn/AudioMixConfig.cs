@@ -64,7 +64,7 @@ namespace WaterTurn
         [Range(0f, 1.5f), Tooltip("WaterDrop 模式下的传送门音量")] public float portal = .085f;
         [Range(0f, 1.5f), Tooltip("PortalTransit（220210fa8f）模式下的传送门音量")] public float portalTransit = 1f;
         [Range(0f, 1.5f), Tooltip("水块落水声（splash1 / splash2）")] public float splash = .55f;
-        [Range(0f, 1.5f)] public float roomRotate = .28f;
+        [Range(0f, 1.5f)] public float roomRotate = InteractionAudio.RoomRotateVolume;
         [Range(0f, 1.5f)] public float sponge = .045f;
         [Range(0f, 1.5f)] public float crate = 1f;
         [Range(0f, 1.5f)] public float gateOpen = 1f;

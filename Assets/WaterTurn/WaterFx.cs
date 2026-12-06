@@ -74,6 +74,8 @@ namespace WaterTurn
 
         bool transitioning;
         bool pendingOpen;
+        bool pendingFadeOpen;
+        const float PalaceFadeSeconds = .35f;
         bool pendingBubbleOpen;
         AudioSource bubbleSfxSource;
         AudioClip bubbleTransitionClip;
@@ -432,18 +434,18 @@ namespace WaterTurn
         public static bool Busy => instance != null && instance.transitioning;
 
         /// <summary>Iris in → black hold → load the level → iris out.</summary>
-        public static void GoToLevel(int level)
+        public static void GoToLevel(int level, bool fade = false)
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterLevel(level)));
+            fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterLevel(level), fade));
         }
 
-        public static void GoToTutorial(int tutorialStep = 0)
+        public static void GoToTutorial(int tutorialStep = 0, bool fade = false)
         {
             var fx = Instance;
             if (fx.transitioning) return;
-            fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterTutorial(tutorialStep)));
+            fx.StartCoroutine(fx.GoRoutine(() => GameSession.EnterTutorial(tutorialStep), fade));
         }
 
         /// <summary>Iris in → black hold → load the hub.</summary>
@@ -492,17 +494,21 @@ namespace WaterTurn
             fx.StartCoroutine(fx.UnderBlackRoutine(() => GameSession.EnterLevel(level)));
         }
 
-        IEnumerator GoRoutine(Action load)
+        IEnumerator GoRoutine(Action load, bool fade = false)
         {
             transitioning = true;
             FindFirstObjectByType<SceneMusic>()?.FadeOut();
             ResetOverlays();
-            yield return IrisCloseRoutine(IrisSeconds);
+            if (fade)
+                yield return FadeToBlack(PalaceFadeSeconds);
+            else
+                yield return IrisCloseRoutine(IrisSeconds);
             blackout.enabled = true;
             blackout.color = new Color32(5, 8, 10, 255);
             iris.enabled = false;
             yield return new WaitForSecondsRealtime(BlackHoldSeconds);
             pendingOpen = true;
+            pendingFadeOpen = fade;
             load();
         }
 
@@ -564,7 +570,9 @@ namespace WaterTurn
                 return;
             }
             pendingOpen = false;
-            StartCoroutine(OpenOnLoadRoutine());
+            bool fade = pendingFadeOpen;
+            pendingFadeOpen = false;
+            StartCoroutine(fade ? FadeOpenOnLoadRoutine() : OpenOnLoadRoutine());
         }
 
         IEnumerator OpenBubblesOnLoadRoutine()
@@ -586,6 +594,21 @@ namespace WaterTurn
             yield return null;
             var game = FindFirstObjectByType<WaterGame>();
             yield return IrisOpenRoutine(IrisSeconds, game != null && !game.hubMode ? game.FishTransform : null);
+            transitioning = false;
+        }
+
+        IEnumerator FadeOpenOnLoadRoutine()
+        {
+            iris.enabled = false;
+            yield return null;
+            Color tint = blackout.color;
+            for (float t = 0f; t < PalaceFadeSeconds; t += Dt)
+            {
+                tint.a = 1f - Mathf.SmoothStep(0f, 1f, t / PalaceFadeSeconds);
+                blackout.color = tint;
+                yield return null;
+            }
+            blackout.enabled = false;
             transitioning = false;
         }
 

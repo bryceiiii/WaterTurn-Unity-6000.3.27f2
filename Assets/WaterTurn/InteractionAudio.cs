@@ -8,7 +8,7 @@ namespace WaterTurn
 {
     internal sealed class InteractionAudio
     {
-        internal const float RoomRotateVolume = .28f;
+        internal const float RoomRotateVolume = .14f;
         internal const float ButtonHoverVolume = .16f;
         internal const float ButtonClickVolume = .30f;
         internal const float LevelClearVolume = .38f;
@@ -69,7 +69,7 @@ namespace WaterTurn
             portalLegacy = Resources.Load<AudioClip>("Audio/PortalTransit");
             death = Resources.Load<AudioClip>("Audio/FishDeath");
 
-            roomRotate = Resources.Load<AudioClip>("Audio/RoomRotate");
+            roomRotate = Resources.Load<AudioClip>("Audio/WaterSwish");
             buttonHover = Resources.Load<AudioClip>("Audio/ButtonHover");
             buttonClick = Resources.Load<AudioClip>("Audio/ButtonClick");
             levelClear = Resources.Load<AudioClip>("Audio/LevelClear");

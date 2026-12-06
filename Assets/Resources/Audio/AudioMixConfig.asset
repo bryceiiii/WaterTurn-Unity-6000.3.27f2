@@ -22,7 +22,7 @@ MonoBehaviour:
   portal: 0.085
   portalTransit: 0.07
   splash: 0.18
-  roomRotate: 0
+  roomRotate: 0.14
   sponge: 0.045
   crate: 0.82
   gateOpen: 0.15
