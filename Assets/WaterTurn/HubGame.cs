@@ -1498,6 +1498,7 @@ namespace WaterTurn
             portalFlashes.Clear();
             if (!reversing) TriggerHubWaterMerges(room.Level, start, next, mergeTriggered);
             interactionAudio.PlayPortalCues(portalCues, 1f);
+            interactionAudio.PlayMechanismChanges(room.Level, start, next);
             hubWaterSliding = false;
         }
 
@@ -1508,10 +1509,7 @@ namespace WaterTurn
             Position start = room.State;
             if (crossedBridge) interactionAudio.PlayWaterBridge();
             if (move == Move.Turn || move == Move.TurnLeft)
-            {
-                PlayRoomTurnAudio();
                 yield return RotateWorld(move);
-            }
 
             int mostTransits = CountLongestPortalPath(paths);
             if (mostTransits == 0) paths = null;
@@ -2568,6 +2566,7 @@ namespace WaterTurn
 
         IEnumerator RotateWorldDelta(int targetTurn, float delta, float duration)
         {
+            PlayRoomTurnAudio();
             float start = -90f * worldTurn;
             Vector3 focus = Room.Fish.transform.position;
             Vector3 pivot = world.InverseTransformPoint(focus);
