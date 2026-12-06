@@ -1367,6 +1367,8 @@ namespace WaterTurn
             if (timedSensorButton != null) timedSensorButton.rectTransform.SetAsLastSibling();
             foreach (var membrane in boardView.membranes)
                 if (membrane != null) membrane.rectTransform.SetAsLastSibling();
+            exitView = current.Exit >= 0 ? geometry.GetComponentInChildren<ExitWhirlpoolView>(true) : null;
+            if (exitView != null) exitView.PlaceFloorInset(geometry, Point(current.Exit), cell);
             if (waterGlowLayer != null) Destroy(waterGlowLayer.gameObject);
             CreateWaterGlowLayer();
             foreach (var water in waters) water.SetAsLastSibling();
@@ -1374,7 +1376,6 @@ namespace WaterTurn
             bool showSprings = current.HasSpring && !(hubMode && denseSprings);
             // 传送门与出口漩涡画在水面之上、会动的物件之下。
             foreach (var portal in portalImages.Values) portal.rectTransform.SetAsLastSibling();
-            exitView = current.Exit >= 0 ? geometry.GetComponentInChildren<ExitWhirlpoolView>(true) : null;
             if (exitView != null) exitView.transform.SetAsLastSibling();
             surfaceMechanismLayer = current.Plates.Length > 0 || showSprings
                 ? HubUi.NewRect(geometry, "Surface Mechanisms", Vector2.zero, Vector2.zero)

@@ -21,6 +21,7 @@ namespace WaterTurn
 
         Image target;
         Image ripple;
+        Image floorInset;
         Color baseColor;
         bool releasing;
         int lastFrame = -1;
@@ -71,7 +72,27 @@ namespace WaterTurn
             UpdateFrame();
             if (releasing || ripple == null) return;
             float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * 2.2f);
-            PaintRipple(Mathf.Lerp(1.03f, 1.16f, wave), Mathf.Lerp(.12f, .25f, wave));
+            PaintRipple(Mathf.Lerp(1.01f, 1.13f, wave), Mathf.Lerp(.06f, .15f, wave));
+        }
+
+        internal void PlaceFloorInset(RectTransform board, Vector2 position, float cellSize)
+        {
+            if (floorInset == null)
+            {
+                var sprite = Resources.Load<Sprite>("Art/Exit/exit_inset");
+                if (sprite == null) return;
+                floorInset = HubUi.NewImage(board, "Exit Floor Inset", position, Vector2.one * cellSize,
+                    sprite, Color.white);
+                floorInset.raycastTarget = false;
+            }
+            floorInset.rectTransform.anchoredPosition = position;
+            floorInset.rectTransform.sizeDelta = Vector2.one * cellSize;
+            floorInset.transform.SetAsLastSibling();
+        }
+
+        void OnDestroy()
+        {
+            if (floorInset != null) Destroy(floorInset.gameObject);
         }
 
         internal IEnumerator Release()
@@ -93,7 +114,7 @@ namespace WaterTurn
         {
             if (ripple == null) return;
             ripple.rectTransform.localScale = Vector3.one * scale;
-            ripple.color = new Color(.56f, .78f, .67f, alpha);
+            ripple.color = new Color(.56f, .76f, .80f, alpha);
         }
 
         void UpdateFrame()

@@ -228,8 +228,7 @@ namespace WaterTurn
         AudioClip[] splashClips;
         int lastSplash = -1;
         Button overviewButton;
-        Text title, goal, status, sceneTitle, guideBannerText;
-        RectTransform guideBanner;
+        Text title, goal, status, sceneTitle;
         SpriteRenderer guideRing;
         RawImage tutorialMoveKey;
         SpriteRenderer palaceGuideArrow;
@@ -255,7 +254,7 @@ namespace WaterTurn
         Vector2 cameraVelocity;
         static bool startMenuAccepted;
         static bool tutorialArrival;
-        bool startMenuOpen, openingLine;
+        bool startMenuOpen, openingCueActive;
         int startMenuClosedFrame = -1;
         Transform hudCanvas;
         CanvasGroup startMenu;
@@ -344,7 +343,7 @@ namespace WaterTurn
             foreach (var drop in Room.Water) drop.sharedMaterial = waterSurface.Material;
             BuildHud();
             SelectTarget(targetChapter, userInitiated: false);
-            RefreshOnboarding();
+            RefreshGuideBeacon();
 
             bool chapterJustCleared = lastCompleted >= 0 && lastCompleted < Campaign.VisibleLevels &&
                 (lastCompleted + 1) % Campaign.LevelsPerChapter == 0;
@@ -375,7 +374,7 @@ namespace WaterTurn
                 if (tutorialArrival)
                 {
                     tutorialArrival = false;
-                    RefreshOnboarding();
+                    RefreshGuideBeacon();
                 }
             }
         }
@@ -1073,13 +1072,6 @@ namespace WaterTurn
             return matte;
         }
 
-        static Button ActionButton(Transform parent, string label, int x, int y, int width, Action click)
-        {
-            var button = ForgeUi.Button(parent, label, 17, Control, Paper, x, y, width, 42, click);
-            button.navigation = new Navigation { mode = Navigation.Mode.None };
-            return button;
-        }
-
         static Button HubKeyButton(Transform parent, string key, string label, int x, int width, Action click)
         {
             const int height = 36;
@@ -1160,11 +1152,6 @@ namespace WaterTurn
             }
             objective.gameObject.SetActive(false);
 
-            if (GameSession.HiddenUnlocked)
-                ActionButton(hud, "回声暗门", 1098, 650, 148, () => WaterFx.GoToLevel(Campaign.VisibleLevels));
-
-            guideBanner = ForgeUi.Box(hud, "Onboarding", Glass, 40, 646, 500, 44).rectTransform;
-            guideBannerText = ForgeUi.Label(hud, "", 15, Aqua, TextAnchor.MiddleCenter, 50, 646, 480, 44);
 
             BuildSpatialGuideVisuals(hud);
 
@@ -1521,7 +1508,7 @@ namespace WaterTurn
             room.State = next;
             room.Dead = fatal || Puzzle.OnGate(room.Level, next);
             DrawState(room, next);
-            RefreshOnboarding();
+            RefreshGuideBeacon();
             busy = false;
             moveRoutine = null;
             if (room.Dead)
@@ -1945,7 +1932,7 @@ namespace WaterTurn
             if (status != null)
                 status.text = $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。";
             introActive = false;
-            RefreshOnboarding();
+            RefreshGuideBeacon();
         }
 
         void PlayHubMusic()
@@ -1962,7 +1949,7 @@ namespace WaterTurn
             var mix = AudioMixConfig.Current;
             titleMusic.Play("Audio/Aquaria", .7f * (mix != null ? mix.hubMusic : AudioMixConfig.DefaultHubMusicVolume));
             hudGroup.gameObject.SetActive(false);
-            RefreshOnboarding();
+            RefreshGuideBeacon();
             UpdateSpatialGuidance();
             FocusCamera(world.position);
             view.orthographicSize = Mathf.Max(10.5f, 13.5f / view.aspect);
@@ -1995,23 +1982,22 @@ namespace WaterTurn
             EventSystem.current?.SetSelectedGameObject(null);
             hudGroup.gameObject.SetActive(true);
             if (GameSession.LevelsCleared <= 0 && !GameSession.NeedsTutorial)
-                StartCoroutine(ShowOpeningLine(.42f + 2.6f));
-            RefreshOnboarding();
+                StartCoroutine(PlayOpeningCue(.42f + 2.6f));
+            RefreshGuideBeacon();
             StartCoroutine(FadeStartMenu());
         }
 
-        IEnumerator ShowOpeningLine(float seconds)
+        IEnumerator PlayOpeningCue(float seconds)
         {
-            openingLine = true;
+            openingCueActive = true;
             SelectTarget(0, userInitiated: true);
-            guideBannerText.text = "潮水停了，五座宫殿的水道也断了。";
             fishIsIdle = fishOnceActive = true;
             fishOnceClock = 0f;
             Vector2 firstGate = Room.Root.TransformPoint(Room.Cell(PalaceCell(0)));
             StartCoroutine(PlaySoftRipple(firstGate, 2.2f, 1.25f));
             yield return new WaitForSecondsRealtime(seconds);
-            openingLine = false;
-            RefreshOnboarding();
+            openingCueActive = false;
+            RefreshGuideBeacon();
         }
 
         IEnumerator FadeStartMenu()
@@ -2036,58 +2022,46 @@ namespace WaterTurn
             if (!show) return;
 
             var canvas = (RectTransform)hudCanvas;
-            Vector3 hintPosition = Room.Fish.transform.position + Vector3.up * .8f;
+            Vector3 hintPosition = Room.Fish.transform.position + new Vector3(.92f, -.12f, 0f);
             Vector2 screen = view.WorldToScreenPoint(hintPosition);
             RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out var anchor);
             tutorialMoveKey.rectTransform.anchoredPosition = anchor;
-            tutorialMoveKey.uvRect = TutorialKeycaps.Frame(3, Keyboard.current?.wKey.isPressed == true);
+            bool pressed = Keyboard.current?.wKey.isPressed == true;
+            float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
+            tutorialMoveKey.uvRect = TutorialKeycaps.Frame(3, pressed);
+            tutorialMoveKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
+            tutorialMoveKey.color = new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse));
         }
 
-        void RefreshOnboarding()
+        void RefreshGuideBeacon()
         {
-            if (guideBanner == null || guideBannerText == null) return;
             bool atTutorial = Room != null && Room.State.Fish == TutorialWaterCell;
-            if (startMenuOpen || (GameSession.IsChapterCleared(0) && !openingLine && !atTutorial) || Room == null || introActive)
+            if (startMenuOpen || Room == null || introActive ||
+                (!atTutorial && (GameSession.NeedsTutorial || (GameSession.IsChapterCleared(0) && !openingCueActive))))
             {
-                guideBanner.gameObject.SetActive(false);
-                guideBannerText.enabled = false;
                 if (guideRing != null) guideRing.gameObject.SetActive(false);
                 return;
             }
 
-            guideBanner.gameObject.SetActive(true);
-            guideBannerText.enabled = true;
-            if ((atTutorial || GameSession.NeedsTutorial) && guideRing != null)
-                guideRing.gameObject.SetActive(false);
             if (atTutorial)
             {
-                guideBannerText.text = GameSession.NeedsTutorial
-                    ? "F 进入 00 教程 · 5 个练习"
-                    : "F 重练 00 · 向下游回大厅，继续探索";
+                if (guideRing != null) guideRing.gameObject.SetActive(false);
                 return;
             }
-            if (GameSession.NeedsTutorial)
-            {
-                guideBannerText.text = "00 教程 · 按 W / ↑，游进 00 门下的水格";
-                return;
-            }
-            if (openingLine) return;
+            if (openingCueActive) return;
             int fx = Room.State.Fish % Room.Level.Width;
             int fy = Room.State.Fish / Room.Level.Width;
 
             if (!hasTurnedInHub && fx == 6 && fy == 7)
             {
-                guideBannerText.text = "引导 1/3 · 按 S / ↓ 游到下方安全水块，避开前方尖刺";
                 SetGuideBeacon(6, 8);
             }
             else if (!hasTurnedInHub)
             {
-                guideBannerText.text = "引导 2/3 · 按 Q 左转（或 E 右转）旋转房间，乘水流穿过安全道";
                 SetGuideBeacon(4, 8);
             }
             else
             {
-                guideBannerText.text = "引导 3/3 · 游进 01 宫殿开启第 1 章 · 按 Tab 随时俯瞰五座宫殿";
                 SetGuideBeacon(2, 7);
             }
         }
@@ -2665,7 +2639,7 @@ namespace WaterTurn
             hubActiveTurn = worldTurn;
             DrawState(room, room.State);
             RefreshGuidance();
-            RefreshOnboarding();
+            RefreshGuideBeacon();
             busy = false;
             moveRoutine = null;
             status.text = "已恢复到上一步。";
@@ -2695,7 +2669,7 @@ namespace WaterTurn
             world.localRotation = Quaternion.identity;
             DrawState(Room, Room.State);
             RefreshGuidance();
-            RefreshOnboarding();
+            RefreshGuideBeacon();
         }
 
         void ResetRoom()
