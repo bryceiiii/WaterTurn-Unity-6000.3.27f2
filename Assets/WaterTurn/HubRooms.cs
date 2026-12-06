@@ -59,7 +59,7 @@ namespace WaterTurn
         public static readonly HubRoomSpec[] Chapters;
 
         static readonly string[] RoomIds = {"chapter-00", "chapter-01", "chapter-02", "chapter-03", "chapter-04"};
-        static readonly string[] RoomZones = {"换乘", "隔栅", "塞与阀", "开闸", "回潮"};
+        static readonly string[] RoomZones = {"换乘", "隔栅", "塞与阀", "回潮", "开闸"};
         static readonly int[] PreviewLevels = {1, 6, 10, 14, 18};
 
         static HubRooms()

@@ -49,6 +49,15 @@ namespace WaterTurn.EditorTools
             VerifyCampaign();
         }
 
+        [MenuItem("WaterTurn/第三章/仅重建 13 关", false, 64)]
+        public static void RebuildLevel13Only()
+        {
+            Rebuild(12);
+            AssetDatabase.SaveAssets();
+            AssetDatabase.Refresh();
+            VerifyCampaign();
+        }
+
         [MenuItem("WaterTurn/第二章/校验全部关卡可解性", false, 62)]
         public static void VerifyCampaign()
         {
