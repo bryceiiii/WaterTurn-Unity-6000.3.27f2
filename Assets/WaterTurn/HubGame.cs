@@ -218,6 +218,7 @@ namespace WaterTurn
         Transform world;
         [SerializeField, HideInInspector] SpriteRenderer backdrop;
         [SerializeField, HideInInspector] Transform backdropRoot;
+        readonly List<Material> seaweedMaterials = new List<Material>();
         SpriteRenderer[] backdropLayers = Array.Empty<SpriteRenderer>();
         float[] backdropParallax = Array.Empty<float>();
         [SerializeField, HideInInspector] Transform generated;
@@ -512,7 +513,18 @@ namespace WaterTurn
             waterSurface?.Destroy();
             if (backdrop != null) Destroy(backdrop.gameObject);
             if (backdropRoot != null) Destroy(backdropRoot.gameObject);
+            foreach (var material in seaweedMaterials) Destroy(material);
             if (runtimeSolid != null) Destroy(runtimeSolid);
+        }
+
+        void AddSeaweedCurrent(SpriteRenderer layer, Shader shader, Vector4 plantColumns, Vector4 current)
+        {
+            if (shader == null || !shader.isSupported) return;
+            var material = new Material(shader);
+            material.SetVector("_PlantColumns", plantColumns);
+            material.SetVector("_Current", current);
+            layer.sharedMaterial = material;
+            seaweedMaterials.Add(material);
         }
 
         void BuildBackdrop()
@@ -528,6 +540,7 @@ namespace WaterTurn
                 var fg2 = Resources.Load<Sprite>(UnderwaterFantasyFolder + "/foreground-2");
                 if (far != null || sand != null || fg1 != null || fg2 != null)
                 {
+                    var seaweedShader = Resources.Load<Shader>("Art/Hub/SeaweedCurrent");
                     backdropRoot = new GameObject("Underwater Backdrop").transform;
                     backdropRoot.SetParent(view.transform, false);
                     backdropRoot.localPosition = new Vector3(0, 0, 24);
@@ -543,12 +556,18 @@ namespace WaterTurn
                     }
                     if (fg1 != null)
                     {
-                        layers.Add(SpriteAt(backdropRoot, "Foreground1", fg1, Vector2.zero, 1, new Color32(92, 134, 148, 175), -98));
+                        var layer = SpriteAt(backdropRoot, "Foreground1", fg1, Vector2.zero, 1, new Color32(92, 134, 148, 175), -98);
+                        AddSeaweedCurrent(layer, seaweedShader,
+                            new Vector4(.07f, .26f, .67f, .87f), new Vector4(.18f, 2.4f, 1.15f, .2f));
+                        layers.Add(layer);
                         parallax.Add(0.10f);
                     }
                     if (fg2 != null)
                     {
-                        layers.Add(SpriteAt(backdropRoot, "Foreground2", fg2, Vector2.zero, 1, new Color32(66, 106, 122, 145), -97));
+                        var layer = SpriteAt(backdropRoot, "Foreground2", fg2, Vector2.zero, 1, new Color32(66, 106, 122, 145), -97);
+                        AddSeaweedCurrent(layer, seaweedShader,
+                            new Vector4(.28f, .38f, 0f, 0f), new Vector4(.19f, 3.2f, 1.32f, 1.7f));
+                        layers.Add(layer);
                         parallax.Add(0.14f);
                     }
                     backdropLayers = layers.ToArray();
