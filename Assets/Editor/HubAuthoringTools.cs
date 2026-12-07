@@ -170,18 +170,19 @@ namespace WaterTurn.EditorTools
                     continue;
                 }
                 int doorstepCell = HubGame.PalaceDoorstepCell(i);
+                int targetCell = doorstepCell != exitCell ? doorstepCell : exitCell;
                 string swim = doorstepCell != exitCell ? HubGame.FindSwimRoute(level, start, doorstepCell) : null;
-                string route = Puzzle.SolveTo(level, exitCell);
+                string route = Puzzle.SolveTo(level, targetCell);
                 if (string.IsNullOrEmpty(route) && string.IsNullOrEmpty(swim))
                     issues.Add($"第 {i + 1} 章 ({p.ShortName}) 无解");
                 else if (!string.IsNullOrEmpty(swim))
-                    lines.Add($"第 {i + 1} 章 ({p.ShortName}): 静水直达 {swim.Length} 步 (纯WASD) / 机关 {route?.Length ?? 0} 步");
+                    lines.Add($"第 {i + 1} 章 ({p.ShortName}): 静水直达 {swim.Length} 步 (纯WASD)");
                 else
                     lines.Add($"第 {i + 1} 章 ({p.ShortName}): {route.Length} 步 · {route}");
             }
 
             // 机制承重消融校验
-            if (SolveHubAblated(1, rows => ReplaceChar(rows, 's', '.')) != null)
+            if (SolveHubAblated(1, rows => ReplaceChar(rows, 's', '.'), HubGame.PalaceDoorstepCell(1)) != null)
                 issues.Add("消融失败: 去掉时效格 s 后第 2 章仍可解");
 
             if (SolveHubAblated(2, rows => ReplaceChar(ReplaceChar(rows, '1', '#'), '2', '#')) != null)
@@ -209,12 +210,13 @@ namespace WaterTurn.EditorTools
                    string.Join("\n", lines);
         }
 
-        static string SolveHubAblated(int chapter, System.Func<string[], string[]> mutator)
+        static string SolveHubAblated(int chapter, System.Func<string[], string[]> mutator, int targetOverride = -1)
         {
             var mutated = mutator((string[])HubGame.HubMapRows.Clone());
             var level = new Level("Ablation", "", mutated);
             var p = HubGame.Palaces[chapter];
-            return Puzzle.SolveTo(level, p.Y * level.Width + p.X);
+            int target = targetOverride >= 0 ? targetOverride : p.Y * level.Width + p.X;
+            return Puzzle.SolveTo(level, target);
         }
 
         static string[] ReplaceChar(string[] rows, char from, char to)

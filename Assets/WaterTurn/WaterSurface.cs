@@ -6,7 +6,7 @@ namespace WaterTurn
     internal sealed class WaterSurface
     {
         const int SamplesPerCell = 16;
-        const string MechanismTiles = "SXsr^>v<DHdGoAM12345678URVLE";
+        const string MechanismTiles = "SXsr^>v<DHdGAM12345678URVLE";
         static readonly int WorldToMask = Shader.PropertyToID("_WorldToWaterMask");
         readonly Texture2D mask;
         readonly Matrix4x4 roomToMask;
@@ -39,7 +39,7 @@ namespace WaterTurn
                         for (int cx = Mathf.Max(0, col - 1); cx <= Mathf.Min(level.Width - 1, col + 1); cx++)
                         {
                             char tile = level.Tiles[cy * level.Width + cx];
-                            if (MechanismTiles.IndexOf(tile) < 0 || (tile == 'o' && denseSprings)) continue;
+                            if (MechanismTiles.IndexOf(tile) < 0 || (Level.IsSpringTile(tile) && denseSprings)) continue;
                             distance = Mathf.Min(distance, Mathf.Max(Mathf.Abs(gridX - cx), Mathf.Abs(gridY - cy)));
                         }
                     }

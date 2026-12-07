@@ -84,6 +84,7 @@ namespace WaterTurn
         /// 泉眼 'o'：本身就是一格水，但永远不动——房间怎么转它都不掉。
         /// 于是它是水面上唯一"不会走的桥"。
         /// </summary>
+        public static bool IsSpringTile(char tile) => tile == 'o' || tile == 'O';
         public readonly bool HasSpring;
 
         /// <summary>鱼一次能连穿几格水桥；上限只是防止环状盘面死循环。</summary>
@@ -125,8 +126,8 @@ namespace WaterTurn
             Pearl = Tiles.IndexOf('K');
             Reverse = Tiles.IndexOf('r');
             HasMembrane = Tiles.IndexOf('M') >= 0;
-            HasSpring = Tiles.IndexOf('o') >= 0;
-            SpringCount = Tiles.Count(c => c == 'o');
+            HasSpring = Tiles.IndexOf('o') >= 0 || Tiles.IndexOf('O') >= 0;
+            SpringCount = Tiles.Count(IsSpringTile);
             MembraneLimit = Width * Height;
 
             // 门按「对」配对：1↔2、3↔4，两扇门无向对称互通。
@@ -154,8 +155,8 @@ namespace WaterTurn
                 char tile = Tiles[p];
                 if (tile == 'P') rider = water.Count;
                 // 泉眼也是一格水：鱼能站，水不能挤进来，只是它永远不跟着房间滑。
-                if (tile == 'P' || tile == '~' || tile == 'B' || tile == 'b' || tile == 'o') water.Add(p);
-                if (tile == 'B' || tile == 'b' || tile == 'C') boxes.Add(p);
+                if (tile == 'P' || tile == '~' || tile == 'B' || tile == 'b' || tile == 'o' || tile == 'O') water.Add(p);
+                if (tile == 'B' || tile == 'b' || tile == 'C' || tile == 'O') boxes.Add(p);
             }
             if (rider < 0 || Exit < 0) throw new ArgumentException(name);
             boxes.Sort();
@@ -413,7 +414,7 @@ namespace WaterTurn
                 var wet = new HashSet<int>(water);
                 foreach (int i in order)
                 {
-                    if (water[i] < 0 || level.Tiles[water[i]] == 'o') continue;
+                    if (water[i] < 0 || Level.IsSpringTile(level.Tiles[water[i]])) continue;
                     wet.Remove(water[i]);
                     int next = Step(level, water[i], direction);
                     while (next >= 0)
@@ -460,7 +461,7 @@ namespace WaterTurn
         {
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
-            if (tile == '#' || tile == 'M' || tile == 'o' || tile == 'A') return false;
+            if (tile == '#' || tile == 'M' || Level.IsSpringTile(tile) || tile == 'A') return false;
             return true;
         }
 
@@ -640,7 +641,7 @@ namespace WaterTurn
                             // 被海绵吸干的水格不再参与流动，也不占位。
                             if (water[i] < 0) continue;
                             // 泉眼不动：房间怎么转，它都还是那一格水。桥因此是"不会走"的。
-                            if (level.Tiles[water[i]] == 'o') continue;
+                            if (Level.IsSpringTile(level.Tiles[water[i]])) continue;
                             int startCell = water[i];
                             wet.Remove(startCell);
                             int cell = startCell;

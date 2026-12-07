@@ -20,7 +20,7 @@ namespace WaterTurn.EditorTools
         {
             { 2, 7 },
             { 3, 9 },
-            { 4, 13 },
+            { 4, 22 },
         };
 
         [MenuItem("WaterTurn/第一章/重建 03-05 海绵地刺三关", false, 53)]

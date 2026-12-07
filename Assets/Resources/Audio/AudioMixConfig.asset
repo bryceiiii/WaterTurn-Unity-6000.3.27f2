@@ -15,6 +15,7 @@ MonoBehaviour:
   masterSfx: 1
   levelMusic: 0.21
   hubMusic: 0.035
+  cutscene: 0.45
   irisTransition: 0.075
   irisRestartScale: 0.5
   bubbleTransition: 1.05

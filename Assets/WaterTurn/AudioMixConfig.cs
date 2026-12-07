@@ -49,9 +49,12 @@ namespace WaterTurn
 
         internal const float DefaultLevelMusicVolume = .045f;
         internal const float DefaultHubMusicVolume = .035f;
+        internal const float DefaultCutsceneVolume = .45f;
         [Header("背景音乐")]
         [Range(0f, 1f)] public float levelMusic = DefaultLevelMusicVolume;
         [Range(0f, 1f)] public float hubMusic = DefaultHubMusicVolume;
+        [Range(0f, 1f), Tooltip("开场 / 结局等过场视频基础音量（受音乐音量滑条控制）")]
+        public float cutscene = DefaultCutsceneVolume;
 
         [Header("关卡过渡")]
         [Range(0f, 1.5f)] public float irisTransition = .075f;

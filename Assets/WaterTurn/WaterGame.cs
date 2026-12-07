@@ -915,19 +915,24 @@ namespace WaterTurn
             }
         }
 
+        static readonly Color StillWaterTint = new Color32(126, 208, 198, 232);
+
         void AnimateWater()
         {
             int gravitySide = (6 - activeTurn) & 3;
             int idleTick = Mathf.FloorToInt(Time.unscaledTime * 6f);
+            int calmTick = Mathf.FloorToInt(Time.unscaledTime * 3f);
             int flowTick = Mathf.FloorToInt(Time.unscaledTime * 15f);
             bool flowing = waterSliding || Time.unscaledTime < waterFlowUntil;
             if (waterVariants != null && waterVariants.Length > 0 && waterMasks != null &&
                 waterImages != null)
             {
                 waterFrame = idleTick % waterVariants.Length;
+                int calmFrame = calmTick % waterVariants.Length;
                 int flowFrame = waterFlowVariants != null && waterFlowVariants.Length > 0
                     ? flowTick % waterFlowVariants.Length : 0;
                 var idleSet = waterVariants[waterFrame];
+                var calmSet = waterVariants[calmFrame];
                 var flowSet = waterFlowVariants != null && waterFlowVariants.Length > 0
                     ? waterFlowVariants[flowFrame] : null;
                 for (int i = 0; i < waterImages.Length; i++)
@@ -935,7 +940,7 @@ namespace WaterTurn
                     if (waterImages[i] == null) continue;
                     int mask = i < waterMasks.Length ? waterMasks[i] : 0;
                     bool isSpring = waterIsSpring != null && i < waterIsSpring.Length && waterIsSpring[i];
-                    var set = flowing && !isSpring && flowSet != null ? flowSet : idleSet;
+                    var set = isSpring ? calmSet : (flowing && flowSet != null ? flowSet : idleSet);
                     var perMask = set != null && mask >= 0 && mask < set.Length ? set[mask] : null;
                     var sprite = perMask != null && gravitySide < perMask.Length ? perMask[gravitySide] : null;
                     if (sprite != null) waterImages[i].sprite = sprite;
@@ -1749,27 +1754,32 @@ namespace WaterTurn
                     spongeCells.Add(p);
                     spongeSoaked.Add(false);
                 }
-                else if (tile == 'o' && showSprings)
+                else if (Level.IsSpringTile(tile) && showSprings)
                 {
-                    // 泉眼：画在水面之上的一圈石沿 + 中央水眼。它就是"钉住的水格"，
-                    // 房间转它也不挪窝，所以必须让玩家一眼认出这不是普通的一滩水。
+                    // 静水（固定泉眼）：去除原菱形泉眼图标，采用与大厅一致的石渠外沿镶边 + 青碧静水色调，
+                    // 仅在不与相邻静水接壤的边绘制镶边，与可滑动的普通活水清晰区分。
                     Vector2 center = Point(p);
-                    float thickness = Mathf.Max(2f, cell * .06f);
-                    float span = cell * .86f;
-                    var rim = new Color32(96, 214, 208, 210);
-                    for (int side = 0; !denseSprings && side < 4; side++)
+                    float thickness = Mathf.Max(2f, cell * .07f);
+                    float span = cell * .94f;
+                    var rim = new Color32(108, 218, 206, 175);
+                    int x = p % current.Width;
+                    int y = p / current.Width;
+                    int[] dx = { 0, 0, -1, 1 };
+                    int[] dy = { -1, 1, 0, 0 };
+                    for (int side = 0; side < 4; side++)
                     {
+                        int nx = x + dx[side];
+                        int ny = y + dy[side];
+                        if (nx >= 0 && nx < current.Width && ny >= 0 && ny < current.Height &&
+                            Level.IsSpringTile(current.Tiles[ny * current.Width + nx]))
+                            continue;
                         bool horizontal = side < 2;
-                        var bar = Box("Spring Rim", surfaceMechanismLayer,
+                        var bar = Box("Canal Rim", surfaceMechanismLayer,
                             horizontal ? span : thickness, horizontal ? thickness : span, rim);
                         bar.anchoredPosition = center + new Vector2(
-                            horizontal ? 0 : (side == 2 ? -1f : 1f) * span * .5f,
-                            horizontal ? (side == 0 ? 1f : -1f) * span * .5f : 0);
+                            horizontal ? 0 : (side == 2 ? -1f : 1f) * cell * .455f,
+                            horizontal ? (side == 0 ? 1f : -1f) * cell * .455f : 0);
                     }
-                    var eye = Box("Spring Eye " + p, surfaceMechanismLayer, cell * .20f, cell * .20f,
-                        new Color32(186, 250, 246, 220));
-                    eye.anchoredPosition = center;
-                    eye.localRotation = Quaternion.Euler(0, 0, 45);
                 }
             }
         }
@@ -3021,7 +3031,10 @@ namespace WaterTurn
                     : 0f;
                 waters[i].anchoredPosition = waterLocation;
                 if (waterPaintScales != null && i < waterPaintScales.Length) waterPaintScales[i] = scale;
-                var waterColor = WaterTint;
+                bool isSpringWater = current != null && toCell >= 0 && toCell < current.Tiles.Length && Level.IsSpringTile(current.Tiles[toCell]);
+                if (waterIsSpring != null && i < waterIsSpring.Length)
+                    waterIsSpring[i] = isSpringWater;
+                var waterColor = isSpringWater ? StillWaterTint : WaterTint;
                 waterColor.a *= undoFade;
                 if (waterPaintColors != null && i < waterPaintColors.Length) waterPaintColors[i] = waterColor;
                 if (waterMergeStarts == null || i >= waterMergeStarts.Length || waterMergeStarts[i] < 0f)
@@ -3029,8 +3042,6 @@ namespace WaterTurn
                     waters[i].localScale = waterScales[i] * scale;
                     if (waterImages[i] != null) waterImages[i].color = waterColor;
                 }
-                if (waterIsSpring != null && i < waterIsSpring.Length)
-                    waterIsSpring[i] = current != null && toCell >= 0 && toCell < current.Tiles.Length && current.Tiles[toCell] == 'o';
                 if (waterMasks != null && i < waterMasks.Length)
                 {
                     int targetMask = WaterMask(target.Water[i], target.Water);

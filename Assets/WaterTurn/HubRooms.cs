@@ -166,7 +166,7 @@ namespace WaterTurn
                 if (nx < 0 || ny < 0 || nx >= level.Width || ny >= level.Height) continue;
                 int cell = nx + ny * level.Width;
                 char tile = level.Tiles[cell];
-                if (tile == '~' || tile == 'o') targets.Add(cell);
+                if (tile == '~' || Level.IsSpringTile(tile)) targets.Add(cell);
             }
 
             var start = Puzzle.Begin(level);
