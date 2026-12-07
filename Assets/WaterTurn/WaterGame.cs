@@ -170,6 +170,29 @@ namespace WaterTurn
         Level current;
         FishFacing fishFacing = FishFacing.Right, fishShown = (FishFacing)(-1);
         Image fishImage;
+        Material fishUnderwaterMaterial;
+        RectTransform fishShadowRect;
+        Image fishShadowImage;
+        RectTransform fishRippleLayer;
+        readonly UIFishRipple[] fishRipples = new UIFishRipple[6];
+        float fishSubmerge = 1f;
+        float fishIdleRippleTimer = 1.4f;
+        float fishSwimRippleCooldown;
+        Vector2 lastFishRipplePos;
+        bool hasLastFishRipplePos;
+
+        struct UIFishRipple
+        {
+            public RectTransform Rect;
+            public Image Image;
+            public float Age;
+            public float Duration;
+            public float StartSize;
+            public float EndSize;
+            public Color BaseColor;
+            public bool Active;
+        }
+
         Sprite waterGlowSprite;
         RectTransform waterGlowLayer;
         WaterSurface waterSurface;
@@ -463,7 +486,8 @@ namespace WaterTurn
                     HandleUndoPointerUp,
                     Restart,
                     ReturnToHub,
-                    ExitTutorial);
+                    ExitTutorial,
+                    JumpToChapterStep);
                 undo = overlay.UndoButton;
                 return;
             }
@@ -1029,6 +1053,196 @@ namespace WaterTurn
             fishOnceWait = UnityEngine.Random.Range(vertical ? 6f : 3f, vertical ? 10f : 5f);
         }
 
+        void SetupFishUnderwaterVisuals()
+        {
+            if (fishShadowRect != null) Destroy(fishShadowRect.gameObject);
+            if (fishRippleLayer != null) Destroy(fishRippleLayer.gameObject);
+            fishShadowRect = null;
+            fishShadowImage = null;
+            fishRippleLayer = null;
+            for (int i = 0; i < fishRipples.Length; i++) fishRipples[i] = default;
+
+            if (fishUnderwaterMaterial == null)
+                fishUnderwaterMaterial = FishUnderwaterFx.CreateUIMaterial();
+            if (fishImage != null && fishUnderwaterMaterial != null)
+                fishImage.material = fishUnderwaterMaterial;
+
+            fishSubmerge = IsFishInWater() ? 1f : 0f;
+            fishIdleRippleTimer = UnityEngine.Random.Range(0.9f, 1.6f);
+            fishSwimRippleCooldown = 0f;
+            hasLastFishRipplePos = false;
+
+            if (fish == null || geometry == null) return;
+
+            var shadowGo = new GameObject("FishUnderwaterShadow", typeof(RectTransform), typeof(Image));
+            fishShadowRect = shadowGo.GetComponent<RectTransform>();
+            fishShadowRect.SetParent(geometry, false);
+            fishShadowRect.anchorMin = fish.anchorMin;
+            fishShadowRect.anchorMax = fish.anchorMax;
+            fishShadowRect.pivot = fish.pivot;
+            fishShadowRect.sizeDelta = fish.sizeDelta;
+            fishShadowImage = shadowGo.GetComponent<Image>();
+            fishShadowImage.preserveAspect = true;
+            fishShadowImage.raycastTarget = false;
+            fishShadowImage.color = FishUnderwaterFx.ShadowColor;
+
+            fishRippleLayer = HubUi.NewRect(geometry, "FishSurfaceRipples", Vector2.zero, Vector2.zero);
+            for (int i = 0; i < fishRipples.Length; i++)
+            {
+                var rGo = new GameObject("FishRipple_" + i, typeof(RectTransform), typeof(Image));
+                var rRect = rGo.GetComponent<RectTransform>();
+                rRect.SetParent(fishRippleLayer, false);
+                rRect.anchorMin = rRect.anchorMax = new Vector2(0.5f, 0.5f);
+                rRect.pivot = new Vector2(0.5f, 0.5f);
+                var rImg = rGo.GetComponent<Image>();
+                rImg.preserveAspect = true;
+                rImg.raycastTarget = false;
+                rImg.enabled = false;
+                fishRipples[i] = new UIFishRipple { Rect = rRect, Image = rImg };
+            }
+            EnsureFishUnderwaterOrder();
+        }
+
+        void EnsureFishUnderwaterOrder()
+        {
+            if (fishShadowRect != null) fishShadowRect.SetAsLastSibling();
+            if (fish != null) fish.SetAsLastSibling();
+            if (fishRippleLayer != null) fishRippleLayer.SetAsLastSibling();
+        }
+
+        bool IsFishInWater()
+        {
+            if (position == null) return true;
+            if (dying)
+            {
+                if (position.GateDeathCell >= 0) return true;
+                return Array.IndexOf(position.Water, position.FishVisual) >= 0;
+            }
+            return position.Rider >= 0 && position.Rider < position.Water.Length && position.Water[position.Rider] >= 0;
+        }
+
+        void SpawnUIFishRipple(Vector2 pos, Color color, float duration, float startSize, float endSize)
+        {
+            var frames = FishUnderwaterFx.RippleFrames();
+            if (frames.Length == 0 || fishRippleLayer == null) return;
+            int slot = -1;
+            float oldest = -1f;
+            for (int i = 0; i < fishRipples.Length; i++)
+            {
+                if (fishRipples[i].Image == null) continue;
+                if (!fishRipples[i].Active) { slot = i; break; }
+                if (fishRipples[i].Age > oldest) { oldest = fishRipples[i].Age; slot = i; }
+            }
+            if (slot < 0) return;
+            var r = fishRipples[slot];
+            r.Active = true;
+            r.Age = 0f;
+            r.Duration = duration;
+            r.StartSize = startSize;
+            r.EndSize = endSize;
+            r.BaseColor = color;
+            r.Rect.anchoredPosition = pos;
+            r.Rect.sizeDelta = new Vector2(startSize, startSize);
+            r.Rect.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+            r.Image.sprite = frames[0];
+            r.Image.color = color;
+            r.Image.enabled = true;
+            fishRipples[slot] = r;
+        }
+
+        void UpdateFishUnderwaterVisuals()
+        {
+            if (fish == null || fishImage == null) return;
+            float dt = Time.unscaledDeltaTime;
+            float now = Time.unscaledTime;
+
+            float targetSubmerge = IsFishInWater() ? 1f : 0f;
+            fishSubmerge = Mathf.MoveTowards(fishSubmerge, targetSubmerge, dt * 6f);
+            FishUnderwaterFx.UpdateMaterial(fishUnderwaterMaterial, fishSubmerge, now);
+
+            // Synchronized underwater floor silhouette shadow (screen-down in geometry local space).
+            if (fishShadowRect != null && fishShadowImage != null)
+            {
+                bool showShadow = fishImage.enabled && fish.gameObject.activeInHierarchy && fishImage.sprite != null && fishSubmerge > 0.05f;
+                fishShadowImage.enabled = showShadow;
+                if (showShadow)
+                {
+                    float bob = !busy && !dying ? FishUnderwaterFx.IdleBob(now) : 0.35f;
+                    Vector2 screenOffset = new Vector2(cell * 0.045f, -cell * (0.105f + 0.032f * bob));
+                    Vector2 localOffset = (Vector2)(fish.localRotation * (Vector3)screenOffset);
+                    fishShadowRect.anchoredPosition = fish.anchoredPosition + localOffset;
+                    fishShadowRect.sizeDelta = fish.sizeDelta;
+                    fishShadowRect.localRotation = fish.localRotation;
+                    fishShadowRect.localScale = fish.localScale * (0.95f - 0.03f * bob);
+                    fishShadowImage.sprite = fishImage.sprite;
+                    Color sc = FishUnderwaterFx.ShadowColor;
+                    sc.a *= fishSubmerge * (1f - 0.14f * bob);
+                    fishShadowImage.color = sc;
+                }
+            }
+
+            // Surface ripples above fish: wake when swimming/flowing, gentle breathing ring while idling.
+            if (fishSwimRippleCooldown > 0f) fishSwimRippleCooldown -= dt;
+            Vector2 currentPos = fish.anchoredPosition;
+            if (!hasLastFishRipplePos)
+            {
+                lastFishRipplePos = currentPos;
+                hasLastFishRipplePos = true;
+            }
+            else if (fishSubmerge > 0.5f && !dying && !leaving)
+            {
+                float moved = Vector2.Distance(currentPos, lastFishRipplePos);
+                if (moved >= cell * 0.42f && fishSwimRippleCooldown <= 0f)
+                {
+                    Vector2 trailPos = Vector2.Lerp(lastFishRipplePos, currentPos, 0.35f);
+                    SpawnUIFishRipple(trailPos, FishUnderwaterFx.SwimRippleColor, 0.62f, cell * 0.78f, cell * 1.28f);
+                    lastFishRipplePos = currentPos;
+                    fishSwimRippleCooldown = FishUnderwaterFx.SwimRippleCooldown;
+                    fishIdleRippleTimer = UnityEngine.Random.Range(FishUnderwaterFx.IdleRippleMinInterval, FishUnderwaterFx.IdleRippleMaxInterval);
+                }
+                else if (!busy)
+                {
+                    lastFishRipplePos = currentPos;
+                    fishIdleRippleTimer -= dt;
+                    if (fishIdleRippleTimer <= 0f)
+                    {
+                        SpawnUIFishRipple(currentPos, FishUnderwaterFx.IdleRippleColor, 0.96f, cell * 0.84f, cell * 1.32f);
+                        fishIdleRippleTimer = UnityEngine.Random.Range(FishUnderwaterFx.IdleRippleMinInterval, FishUnderwaterFx.IdleRippleMaxInterval);
+                    }
+                }
+            }
+            else
+            {
+                lastFishRipplePos = currentPos;
+            }
+
+            var frames = FishUnderwaterFx.RippleFrames();
+            for (int i = 0; i < fishRipples.Length; i++)
+            {
+                var r = fishRipples[i];
+                if (!r.Active || r.Image == null) continue;
+                r.Age += dt;
+                float k = r.Duration > 0f ? r.Age / r.Duration : 1f;
+                if (k >= 1f || frames.Length == 0)
+                {
+                    r.Active = false;
+                    r.Image.enabled = false;
+                    fishRipples[i] = r;
+                    continue;
+                }
+                int f = Mathf.Clamp(Mathf.FloorToInt(k * frames.Length), 0, frames.Length - 1);
+                r.Image.sprite = frames[f];
+                float size = Mathf.Lerp(r.StartSize, r.EndSize, Mathf.SmoothStep(0f, 1f, k));
+                r.Rect.sizeDelta = new Vector2(size, size);
+                Color c = r.BaseColor;
+                float fadeIn = Mathf.Clamp01(k / 0.16f);
+                float fadeOut = 1f - Mathf.SmoothStep(0.32f, 1f, k);
+                c.a *= fadeIn * fadeOut;
+                r.Image.color = c;
+                fishRipples[i] = r;
+            }
+        }
+
         /// <summary>
         /// The fish is counter-rotated so it stays upright on screen while the room
         /// turns, so its swim set has to be picked from the direction it travels on
@@ -1165,9 +1379,21 @@ namespace WaterTurn
 
         void OnDisable() => CancelUndoHold();
 
-        void LateUpdate() => waterSurface?.UpdateTransform(geometry);
+        void LateUpdate()
+        {
+            waterSurface?.UpdateTransform(geometry);
+            UpdateFishUnderwaterVisuals();
+        }
 
-        void OnDestroy() => waterSurface?.Destroy();
+        void OnDestroy()
+        {
+            waterSurface?.Destroy();
+            if (fishUnderwaterMaterial != null)
+            {
+                Destroy(fishUnderwaterMaterial);
+                fishUnderwaterMaterial = null;
+            }
+        }
 
         void StartLevelMusic()
         {
@@ -1248,6 +1474,7 @@ namespace WaterTurn
             }
             fish = boardView.player;
             fishImage = fish != null ? fish.GetComponent<Image>() : null;
+            SetupFishUnderwaterVisuals();
             crates = ResolveCrates();
             crateScales = new Vector3[crates.Length];
             for (int i = 0; i < crates.Length; i++) crateScales[i] = crates[i].localScale;
@@ -1393,7 +1620,7 @@ namespace WaterTurn
                 ? HubUi.NewRect(geometry, "Surface Mechanisms", Vector2.zero, Vector2.zero)
                 : null;
             foreach (var crate in crates) crate.SetAsLastSibling();
-            if (fish != null) fish.SetAsLastSibling();
+            EnsureFishUnderwaterOrder();
 
             int membraneIndex = 0;
             for (int p = 0; p < current.Tiles.Length; p++)
@@ -2052,7 +2279,7 @@ namespace WaterTurn
             if (fish != null)
             {
                 fish.localScale = new Vector3(fishFacing == FishFacing.Left ? -1f : 1f, 1f, 1f);
-                fish.SetAsLastSibling();
+                EnsureFishUnderwaterOrder();
             }
             var reaction = StartCoroutine(PlayDeathAnimation());
             yield return new WaitForSecondsRealtime(.16f);
@@ -2171,8 +2398,7 @@ namespace WaterTurn
                 // 鱼骑的那格水没了，鱼也就没了。
                 if (block == Block.Sponge)
                 {
-                    StartCoroutine(SpongeSequence(absorbedRider, absorbedAt[absorbedRider],
-                        portalPaths?[absorbedRider]?.Count > 0));
+                    StartCoroutine(SpongeFatalSequence(move, absorbedRider, absorbedAt, portalPaths, boxMotion));
                     return;
                 }
                 // Grates are lethal too: the move that would drag the fish into the
@@ -2208,6 +2434,41 @@ namespace WaterTurn
             tutorialSigns?.AcceptRotation(tutorialKey);
             StartCoroutine(Animate(move, result, portalPaths: portalPaths, boxMotion: boxMotion, absorbedAt: absorbedAt,
                 crossedBridge: crossedBridge));
+        }
+
+        IEnumerator SpongeFatalSequence(Move move, int rider, int[] absorbedAt,
+            List<PortalTransit>[] portalPaths, BoxPortalMotion boxMotion)
+        {
+            Position source = position;
+            var water = (int[])source.Water.Clone();
+            bool earlierWater = false;
+            for (int i = 0; i < water.Length; i++)
+                if (i != rider && absorbedAt[i] >= 0) { water[i] = -1; earlierWater = true; }
+
+            if (earlierWater)
+            {
+                busy = true;
+                int turn = (source.Turn + (move == Move.Turn ? 1 : move == Move.TurnLeft ? 3 : 0)) % 4;
+                var intermediate = new Position(water, source.Rider, source.Boxes, turn, source.Gate,
+                    source.Pearl, false, source.PlateGate);
+                float angle = source.Turn * 90f;
+                if (move == Move.Turn || move == Move.TurnLeft)
+                {
+                    float delta = move == Move.Turn ? 90f : -90f;
+                    yield return RotateBoard(source, angle, delta, .19f);
+                    angle += delta;
+                }
+                int spongeCell = absorbedAt[rider];
+                absorbedAt[rider] = -1;
+                var eats = BuildSpongeEats(source, intermediate, absorbedAt);
+                absorbedAt[rider] = spongeCell;
+                yield return SlideBoard(source, intermediate, angle,
+                    SlideDuration(CountLongestPortalPath(portalPaths), MaxSpongeEatGroup(eats)),
+                    portalPaths, boxMotion: boxMotion, spongeEats: eats);
+                position = intermediate;
+                busy = false;
+            }
+            yield return SpongeSequence(rider, absorbedAt[rider], portalPaths?[rider]?.Count > 0);
         }
 
         IEnumerator Animate(Move move, Position result, bool fatal = false, List<PortalTransit>[] portalPaths = null,
@@ -3105,6 +3366,24 @@ namespace WaterTurn
             levelMusic?.FadeOut();
             HubGame.AcceptTutorialArrival();
             WaterFx.GoToHub(-1);
+        }
+
+        void JumpToChapterStep(int step)
+        {
+            if (dying || leaving || WaterFx.Busy) return;
+            if (IsTutorial)
+            {
+                if (step == TutorialStep || !GameSession.IsPalaceStepUnlocked(-1, step)) return;
+                leaving = true;
+                WaterFx.GoToTutorial(step);
+                return;
+            }
+            if (IsStandalone || index >= Campaign.VisibleLevels) return;
+            int chapter = Campaign.Chapter(index);
+            int currentStep = index % Campaign.LevelsPerChapter;
+            if (step == currentStep || !GameSession.IsPalaceStepUnlocked(chapter, step)) return;
+            leaving = true;
+            WaterFx.GoToLevel(chapter * Campaign.LevelsPerChapter + step);
         }
 
 #if UNITY_EDITOR

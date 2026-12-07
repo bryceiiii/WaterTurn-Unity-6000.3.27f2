@@ -110,6 +110,9 @@ namespace WaterTurn
             PlayerPrefs.Save();
         }
 
+        internal static int PalaceStepCount(int chapter) =>
+            chapter < 0 ? TutorialCount : Campaign.LevelsPerChapter;
+
         internal static bool IsPalaceStepCleared(int chapter, int step)
         {
             if (chapter < 0) return step < TutorialStepsCleared;
@@ -117,6 +120,11 @@ namespace WaterTurn
             return IsChapterCleared(chapter) || level < LevelsCleared ||
                 (PlayerPrefs.GetInt(PalaceLevelMaskKey) & (1 << level)) != 0;
         }
+
+        internal static bool IsPalaceStepUnlocked(int chapter, int step) =>
+            step >= 0 && step < PalaceStepCount(chapter) &&
+            (step == 0 || IsPalaceStepCleared(chapter, step) ||
+                IsPalaceStepCleared(chapter, step - 1));
 
         public static bool NeedsTutorial =>
             LevelsCleared == 0 && PlayerPrefs.GetInt(TutorialCompletedKey, 0) == 0;

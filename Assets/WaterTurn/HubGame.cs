@@ -215,6 +215,27 @@ namespace WaterTurn
         float fishAnim, fishIdleAnim, fishOnceClock, fishOnceWait;
         bool fishIsIdle, fishOnceActive;
         FishFacing fishFacing = FishFacing.Right;
+        Material fishUnderwaterMaterial;
+        SpriteRenderer fishShadowRenderer;
+        readonly HubFishRipple[] hubFishRipples = new HubFishRipple[6];
+        float fishSubmerge = 1f;
+        float fishBounceHeight;
+        float hubIdleRippleTimer = 1.4f;
+        float hubSwimRippleCooldown;
+        Vector2 lastHubFishRippleLocalPos;
+        bool hasLastHubFishRipplePos;
+
+        struct HubFishRipple
+        {
+            public SpriteRenderer Renderer;
+            public float Age;
+            public float Duration;
+            public float StartSize;
+            public float EndSize;
+            public Color BaseColor;
+            public bool Active;
+        }
+
         Transform world;
         [SerializeField, HideInInspector] SpriteRenderer backdrop;
         [SerializeField, HideInInspector] Transform backdropRoot;
@@ -356,6 +377,7 @@ namespace WaterTurn
             waterSurface = new WaterSurface(Room.Level, 1f, "Art/Water/WaterSprite", Room.Level.SpringCount > 8);
             waterSurface.UpdateTransform(Room.Root);
             foreach (var drop in Room.Water) drop.sharedMaterial = waterSurface.Material;
+            SetupHubFishUnderwaterVisuals();
             BuildHud();
             SelectTarget(targetChapter, userInitiated: false);
             RefreshGuideBeacon();
@@ -525,6 +547,11 @@ namespace WaterTurn
         void OnDestroy()
         {
             waterSurface?.Destroy();
+            if (fishUnderwaterMaterial != null)
+            {
+                Destroy(fishUnderwaterMaterial);
+                fishUnderwaterMaterial = null;
+            }
             if (backdrop != null) Destroy(backdrop.gameObject);
             if (backdropRoot != null) Destroy(backdropRoot.gameObject);
             foreach (var material in seaweedMaterials) Destroy(material);
@@ -1338,6 +1365,182 @@ namespace WaterTurn
             if (Room != null && Room.Fish != null && sprite != null) Room.Fish.sprite = sprite;
         }
 
+        void SetupHubFishUnderwaterVisuals()
+        {
+            if (Room == null || Room.Fish == null || Room.Root == null) return;
+            if (fishUnderwaterMaterial == null)
+                fishUnderwaterMaterial = FishUnderwaterFx.CreateSpriteMaterial();
+            if (fishUnderwaterMaterial != null)
+                Room.Fish.sharedMaterial = fishUnderwaterMaterial;
+
+            fishSubmerge = IsHubFishInWater() ? 1f : 0f;
+            fishBounceHeight = 0f;
+            hubIdleRippleTimer = UnityEngine.Random.Range(0.9f, 1.6f);
+            hubSwimRippleCooldown = 0f;
+            hasLastHubFishRipplePos = false;
+
+            if (fishShadowRenderer != null) Destroy(fishShadowRenderer.gameObject);
+            var shadowGo = new GameObject("FishUnderwaterShadow");
+            shadowGo.transform.SetParent(Room.Root, false);
+            fishShadowRenderer = shadowGo.AddComponent<SpriteRenderer>();
+            fishShadowRenderer.sortingOrder = FishSortingOrder - 1;
+            fishShadowRenderer.color = FishUnderwaterFx.ShadowColor;
+            fishShadowRenderer.sprite = Room.Fish.sprite;
+
+            for (int i = 0; i < hubFishRipples.Length; i++)
+            {
+                if (hubFishRipples[i].Renderer != null) Destroy(hubFishRipples[i].Renderer.gameObject);
+                var rGo = new GameObject("HubFishRipple_" + i);
+                rGo.transform.SetParent(Room.Root, false);
+                var sr = rGo.AddComponent<SpriteRenderer>();
+                sr.sortingOrder = FishSortingOrder + 1;
+                sr.enabled = false;
+                hubFishRipples[i] = new HubFishRipple { Renderer = sr };
+            }
+        }
+
+        bool IsHubFishInWater()
+        {
+            if (Room == null || Room.State == null) return true;
+            if (dying)
+                return Array.IndexOf(Room.State.Water, Room.State.FishVisual) >= 0;
+            return Room.State.Rider >= 0
+                && Room.State.Rider < Room.State.Water.Length
+                && Room.State.Water[Room.State.Rider] >= 0;
+        }
+
+        void SpawnHubFishRipple(Vector3 worldPos, Color color, float duration, float startSize, float endSize)
+        {
+            var frames = hubRippleFrames != null && hubRippleFrames.Length > 0
+                ? hubRippleFrames
+                : FishUnderwaterFx.RippleFrames();
+            if (frames.Length == 0 || Room == null || Room.Root == null) return;
+            int slot = -1;
+            float oldest = -1f;
+            for (int i = 0; i < hubFishRipples.Length; i++)
+            {
+                if (hubFishRipples[i].Renderer == null) continue;
+                if (!hubFishRipples[i].Active) { slot = i; break; }
+                if (hubFishRipples[i].Age > oldest) { oldest = hubFishRipples[i].Age; slot = i; }
+            }
+            if (slot < 0) return;
+            var r = hubFishRipples[slot];
+            r.Active = true;
+            r.Age = 0f;
+            r.Duration = duration;
+            r.StartSize = startSize;
+            r.EndSize = endSize;
+            r.BaseColor = color;
+            r.Renderer.transform.position = worldPos;
+            r.Renderer.transform.localRotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
+            r.Renderer.sprite = frames[0];
+            r.Renderer.color = color;
+            r.Renderer.enabled = true;
+            Size(r.Renderer, startSize);
+            hubFishRipples[slot] = r;
+        }
+
+        void UpdateHubFishUnderwaterVisuals()
+        {
+            if (Room == null || Room.Fish == null) return;
+            float dt = Time.unscaledDeltaTime;
+            float now = Time.unscaledTime;
+
+            float baseSubmerge = IsHubFishInWater() ? 1f : 0f;
+            float targetSubmerge = fishBouncing ? Mathf.Clamp01(baseSubmerge * (1f - fishBounceHeight * 1.15f)) : baseSubmerge;
+            fishSubmerge = Mathf.MoveTowards(fishSubmerge, targetSubmerge, dt * (fishBouncing ? 14f : 6f));
+            FishUnderwaterFx.UpdateMaterial(fishUnderwaterMaterial, fishSubmerge, now);
+
+            // Synchronized underwater floor silhouette shadow (screen-down in world space).
+            if (fishShadowRenderer != null)
+            {
+                bool showShadow = Room.Fish.enabled && Room.Fish.gameObject.activeInHierarchy
+                    && Room.Fish.sprite != null && (fishSubmerge > 0.05f || fishBouncing);
+                fishShadowRenderer.enabled = showShadow;
+                if (showShadow)
+                {
+                    float bob = !busy && !dying && !fishBouncing ? FishUnderwaterFx.IdleBob(now) : 0.35f;
+                    float leap = fishBouncing ? fishBounceHeight : 0f;
+                    Vector3 worldOffset = new Vector3(0.045f, -(0.105f + 0.032f * bob + leap * 0.22f), 0f);
+                    fishShadowRenderer.transform.position = Room.Fish.transform.position + worldOffset;
+                    fishShadowRenderer.transform.rotation = Room.Fish.transform.rotation;
+                    fishShadowRenderer.transform.localScale = Room.Fish.transform.localScale * (0.95f - 0.03f * bob - leap * 0.12f);
+                    fishShadowRenderer.flipX = Room.Fish.flipX;
+                    fishShadowRenderer.sprite = Room.Fish.sprite;
+                    Color sc = FishUnderwaterFx.ShadowColor;
+                    float vis = fishBouncing ? Mathf.Lerp(1f, 0.55f, leap) : fishSubmerge;
+                    sc.a *= vis * (1f - 0.14f * bob);
+                    fishShadowRenderer.color = sc;
+                }
+            }
+
+            // Surface ripples above fish: wake when swimming/flowing, gentle breathing ring while idling.
+            if (hubSwimRippleCooldown > 0f) hubSwimRippleCooldown -= dt;
+            Vector2 localPos = Room.Fish.transform.localPosition;
+            if (!hasLastHubFishRipplePos)
+            {
+                lastHubFishRippleLocalPos = localPos;
+                hasLastHubFishRipplePos = true;
+            }
+            else if (fishSubmerge > 0.5f && !dying && !fishBouncing && !overview)
+            {
+                float moved = Vector2.Distance(localPos, lastHubFishRippleLocalPos);
+                if (moved >= 0.42f && hubSwimRippleCooldown <= 0f)
+                {
+                    Vector2 trailLocal = Vector2.Lerp(lastHubFishRippleLocalPos, localPos, 0.35f);
+                    Vector3 trailWorld = Room.Fish.transform.parent != null
+                        ? Room.Fish.transform.parent.TransformPoint(trailLocal)
+                        : Room.Fish.transform.position;
+                    SpawnHubFishRipple(trailWorld, FishUnderwaterFx.SwimRippleColor, 0.62f, 0.78f, 1.28f);
+                    lastHubFishRippleLocalPos = localPos;
+                    hubSwimRippleCooldown = FishUnderwaterFx.SwimRippleCooldown;
+                    hubIdleRippleTimer = UnityEngine.Random.Range(FishUnderwaterFx.IdleRippleMinInterval, FishUnderwaterFx.IdleRippleMaxInterval);
+                }
+                else if (!busy && !introActive)
+                {
+                    lastHubFishRippleLocalPos = localPos;
+                    hubIdleRippleTimer -= dt;
+                    if (hubIdleRippleTimer <= 0f)
+                    {
+                        SpawnHubFishRipple(Room.Fish.transform.position, FishUnderwaterFx.IdleRippleColor, 0.96f, 0.84f, 1.32f);
+                        hubIdleRippleTimer = UnityEngine.Random.Range(FishUnderwaterFx.IdleRippleMinInterval, FishUnderwaterFx.IdleRippleMaxInterval);
+                    }
+                }
+            }
+            else
+            {
+                lastHubFishRippleLocalPos = localPos;
+            }
+
+            var frames = hubRippleFrames != null && hubRippleFrames.Length > 0
+                ? hubRippleFrames
+                : FishUnderwaterFx.RippleFrames();
+            for (int i = 0; i < hubFishRipples.Length; i++)
+            {
+                var r = hubFishRipples[i];
+                if (!r.Active || r.Renderer == null) continue;
+                r.Age += dt;
+                float k = r.Duration > 0f ? r.Age / r.Duration : 1f;
+                if (k >= 1f || frames.Length == 0)
+                {
+                    r.Active = false;
+                    r.Renderer.enabled = false;
+                    hubFishRipples[i] = r;
+                    continue;
+                }
+                int f = Mathf.Clamp(Mathf.FloorToInt(k * frames.Length), 0, frames.Length - 1);
+                r.Renderer.sprite = frames[f];
+                float size = Mathf.Lerp(r.StartSize, r.EndSize, Mathf.SmoothStep(0f, 1f, k));
+                Size(r.Renderer, size);
+                Color c = r.BaseColor;
+                float fadeIn = Mathf.Clamp01(k / 0.16f);
+                float fadeOut = 1f - Mathf.SmoothStep(0.32f, 1f, k);
+                c.a *= fadeIn * fadeOut;
+                r.Renderer.color = c;
+                hubFishRipples[i] = r;
+            }
+        }
+
         static int PalaceCell(int chapter)
         {
             var p = Palaces[chapter];
@@ -1912,9 +2115,17 @@ namespace WaterTurn
                 if (status != null)
                     status.text = $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。";
 
+                bool splashSpawned = false;
                 for (float t = 0f; t < beatDuration; t += Time.unscaledDeltaTime)
                 {
                     if (SkipPressed()) { skipped = true; break; }
+                    float bk = bounceDuration > 0f ? Mathf.Clamp01(t / bounceDuration) : 1f;
+                    fishBounceHeight = Mathf.Sin(bk * Mathf.PI);
+                    if (!splashSpawned && bk >= 0.92f && Room != null && Room.Fish != null)
+                    {
+                        splashSpawned = true;
+                        SpawnHubFishRipple(Room.Fish.transform.position, FishUnderwaterFx.SplashRippleColor, 0.56f, 0.85f, 1.55f);
+                    }
                     if (Room != null && Room.Fish != null && bounceFrames != null && bounceFrames.Length > 0)
                     {
                         int bf = FishArt.OnceFrameAt(Mathf.Min(t, bounceDuration - .001f), FishArt.BounceSeconds);
@@ -1939,6 +2150,7 @@ namespace WaterTurn
             if (fishRipple != null) Destroy(fishRipple.gameObject);
             unlitPalaceOverride = -1;
             fishBouncing = false;
+            fishBounceHeight = 0f;
             if (seal != null)
             {
                 Size(seal, PalaceSealSize);
@@ -2194,13 +2406,10 @@ namespace WaterTurn
             return chapter >= 0 && !GameSession.NeedsTutorial ? chapter : NoPalace;
         }
 
-        static int PalaceStepCount(int palace) =>
-            palace == TutorialPalace ? GameSession.TutorialCount : Campaign.LevelsPerChapter;
+        static int PalaceStepCount(int palace) => GameSession.PalaceStepCount(palace);
 
         static bool PalaceStepUnlocked(int palace, int step) =>
-            step >= 0 && step < PalaceStepCount(palace) &&
-            (step == 0 || GameSession.IsPalaceStepCleared(palace, step) ||
-                GameSession.IsPalaceStepCleared(palace, step - 1));
+            GameSession.IsPalaceStepUnlocked(palace, step);
 
         static bool CanQuickSelect(int palace) => palace == TutorialPalace
             ? GameSession.HasVisitedTutorial
@@ -2722,6 +2931,7 @@ namespace WaterTurn
             }
             if (Room.Fish != null && world != null)
                 Room.Fish.transform.localRotation = Quaternion.Euler(0, 0, -world.localEulerAngles.z);
+            UpdateHubFishUnderwaterVisuals();
             if (guideRing != null && guideRing.gameObject.activeSelf)
             {
                 if (hubGuideRingFrames != null && hubGuideRingFrames.Length > 0)

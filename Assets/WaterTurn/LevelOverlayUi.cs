@@ -19,22 +19,38 @@ namespace WaterTurn
         static readonly Color Danger = new Color32(238, 167, 172, 255);
         static readonly Color DangerPlate = new Color32(112, 44, 55, 255);
         static readonly Color TabActive = new Color32(46, 106, 118, 255);
+        static readonly Color32 HeaderBeadCurrent = new Color32(236, 252, 250, 255);
+        static readonly Color32 HeaderBeadCleared = new Color32(138, 228, 220, 215);
+        static readonly Color32 HeaderBeadUnlocked = new Color32(142, 188, 198, 155);
+        static readonly Color32 HeaderBeadLocked = new Color32(102, 134, 150, 52);
         const string FullscreenKey = "WaterTurn.Display.Fullscreen";
         const string VSyncKey = "WaterTurn.Display.VSync";
 
-        readonly RectTransform root, main, confirm;
+        readonly MonoBehaviour host;
+        readonly Action onClosed;
+        readonly RectTransform root, main, confirm, beadRow;
         readonly RectTransform audioPage, displayPage, controlsPage;
         readonly Button audioTab, displayTab, controlsTab, screenMode, vsync;
         readonly Image audioTabWaterline, displayTabWaterline, controlsTabWaterline;
-        readonly Text confirmMessage, musicReadout, effectsReadout, headerTag;
+        readonly Button[] beadButtons;
+        readonly Image[] beadSockets, beadCores;
+        readonly Image beadActiveGlow, beadHoverRing;
+        readonly bool[] beadCleared, beadUnlocked;
+        readonly Text confirmMessage, musicReadout, effectsReadout;
         readonly Slider music, effects;
         readonly Sprite buttonArt, tideCrestArt, tideFillArt;
+        int beadCount, beadCurrentStep = -1, hoveredBead = -1;
+        Action<int> onBeadSelect;
+        Coroutine beadAnimRoutine;
         Action confirmed;
 
         public bool IsOpen => root.gameObject.activeSelf;
 
-        public PausePanel(Transform parent, InteractionAudio audio, string leaveLabel = null, Action leave = null)
+        public PausePanel(Transform parent, InteractionAudio audio, string leaveLabel = null, Action leave = null,
+            MonoBehaviour host = null, Action onClosed = null)
         {
+            this.host = host;
+            this.onClosed = onClosed;
             root = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(parent, "ESC Pause"));
             root.gameObject.AddComponent<Image>().color = new Color32(3, 12, 24, 166);
             buttonArt = Resources.Load<Sprite>("Art/Pause/RoundedPauseButton");
@@ -51,7 +67,6 @@ namespace WaterTurn
             var panel = Forge.ForgeUi.Place(Forge.ForgeUi.Node(bezel, "Console"), 8, 8, 504, height - 16);
             Forge.ForgeUi.Box(panel, "Header Edge", ButtonBlue, 20, 50, 464, 1);
             Forge.ForgeUi.Label(panel.transform, "暂停", 24, Paper, TextAnchor.MiddleLeft, 20, 0, 120, 50);
-            headerTag = Forge.ForgeUi.Label(panel.transform, "", 15, Muted, TextAnchor.MiddleLeft, 84, 2, 260, 48, false);
             var back = PixelButton(panel.transform, "返回", 15, ButtonBlue, Paper, 380, 8, 104, 35, Back);
             Forge.ForgeUi.Place(Forge.ForgeUi.TextOf(back).rectTransform, 44, 0, 52, 35);
             var keycap = Forge.ForgeUi.Box(back.transform, "Esc Keycap", Color.white, 6, 6, 36, 24);
@@ -60,6 +75,49 @@ namespace WaterTurn
             Forge.ForgeUi.Label(keycap.transform, "Esc", 13, Paper, TextAnchor.MiddleCenter, 0, 0, 36, 19, false);
 
             main = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(panel.transform, "Actions"));
+            int maxBeads = Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount);
+            beadRow = Forge.ForgeUi.Place(Forge.ForgeUi.Node(main, "Header Chapter Beads"), 84, 0, 290, 50);
+            beadActiveGlow = HubUi.NewImage(beadRow, "ActiveGlow", Vector2.zero, new Vector2(40f, 40f),
+                HubArt.Glow, Color.clear);
+            beadActiveGlow.raycastTarget = false;
+            beadHoverRing = HubUi.NewImage(beadRow, "HoverRing", Vector2.zero, new Vector2(30f, 30f),
+                HubArt.Ring, Color.clear);
+            beadHoverRing.raycastTarget = false;
+            beadButtons = new Button[maxBeads];
+            beadSockets = new Image[maxBeads];
+            beadCores = new Image[maxBeads];
+            beadCleared = new bool[maxBeads];
+            beadUnlocked = new bool[maxBeads];
+            for (int i = 0; i < maxBeads; i++)
+            {
+                int step = i;
+                var socket = HubUi.NewImage(beadRow, $"Bead {i + 1}", Vector2.zero, new Vector2(22f, 22f),
+                    HubArt.Circle, new Color32(6, 18, 26, 175));
+                socket.raycastTarget = true;
+                var btn = socket.gameObject.AddComponent<Button>();
+                btn.targetGraphic = socket;
+                btn.transition = Selectable.Transition.None;
+                btn.navigation = new Navigation { mode = Navigation.Mode.None };
+                btn.onClick.AddListener(() => ClickBead(step));
+                var trigger = socket.gameObject.AddComponent<EventTrigger>();
+                AddBeadPointerEvent(trigger, EventTriggerType.PointerEnter, () =>
+                {
+                    if (step != beadCurrentStep && step < beadCount && beadUnlocked[step])
+                        hoveredBead = step;
+                });
+                AddBeadPointerEvent(trigger, EventTriggerType.PointerExit, () =>
+                {
+                    if (hoveredBead == step) hoveredBead = -1;
+                });
+                var core = HubUi.NewImage(socket.rectTransform, "Core", Vector2.zero, new Vector2(13f, 13f),
+                    HubArt.Circle, HeaderBeadLocked);
+                core.raycastTarget = false;
+                beadButtons[i] = btn;
+                beadSockets[i] = socket;
+                beadCores[i] = core;
+            }
+            beadHoverRing.transform.SetAsLastSibling();
+            beadRow.gameObject.SetActive(false);
             audioTab = PixelButton(main, "音量", 17, ButtonBlue, Paper, 20, 62, 148, 38, () => ShowPage(Page.Audio));
             displayTab = PixelButton(main, "画面", 17, ButtonBlue, Paper, 178, 62, 148, 38, () => ShowPage(Page.Display));
             controlsTab = PixelButton(main, "操作说明", 17, ButtonBlue, Paper, 336, 62, 148, 38, () => ShowPage(Page.Controls));
@@ -87,7 +145,7 @@ namespace WaterTurn
             if (leave != null)
                 PixelButton(main, leaveLabel, 17, ButtonBlue, Aqua, 20, 238, 464, 37, () =>
                 {
-                    Close();
+                    Close(notifyClosed: false);
                     leave();
                 });
 
@@ -102,7 +160,7 @@ namespace WaterTurn
             PixelButton(confirm, "确认", 16, DangerPlate, Danger, 256, footerY, 228, 38, () =>
             {
                 var action = confirmed;
-                Close();
+                Close(notifyClosed: false);
                 action?.Invoke();
             });
             audio?.BindButtons(root);
@@ -237,15 +295,156 @@ namespace WaterTurn
             ShowPage(Page.Display);
         }
 
-        public void SetHeaderTag(string tag)
+        static void AddBeadPointerEvent(EventTrigger trigger, EventTriggerType type, Action handler)
         {
-            if (headerTag != null) headerTag.text = tag ?? "";
+            var entry = new EventTrigger.Entry { eventID = type };
+            entry.callback.AddListener(_ => handler());
+            trigger.triggers.Add(entry);
+        }
+
+        public void ConfigureChapterBeads(int count, int currentStep, Func<int, bool> isCleared,
+            Func<int, bool> isUnlocked, Action<int> onSelect)
+        {
+            beadCount = Mathf.Clamp(count, 0, beadButtons.Length);
+            beadCurrentStep = beadCount > 0 ? Mathf.Clamp(currentStep, 0, beadCount - 1) : -1;
+            hoveredBead = -1;
+            onBeadSelect = onSelect;
+            for (int i = 0; i < beadButtons.Length; i++)
+            {
+                bool used = i < beadCount;
+                beadButtons[i].gameObject.SetActive(used);
+                if (!used)
+                {
+                    beadCleared[i] = false;
+                    beadUnlocked[i] = false;
+                    continue;
+                }
+                beadCleared[i] = isCleared != null && isCleared(i);
+                beadUnlocked[i] = isUnlocked != null && isUnlocked(i);
+                beadButtons[i].interactable = i != beadCurrentStep && beadUnlocked[i];
+            }
+            beadRow.gameObject.SetActive(beadCount > 0);
+        }
+
+        void ClickBead(int step)
+        {
+            if (step < 0 || step >= beadCount || step == beadCurrentStep || !beadUnlocked[step]) return;
+            var select = onBeadSelect;
+            Close(notifyClosed: false);
+            select?.Invoke(step);
+        }
+
+        void StopBeadAnimation()
+        {
+            if (beadAnimRoutine != null && host != null)
+                host.StopCoroutine(beadAnimRoutine);
+            beadAnimRoutine = null;
+        }
+
+        void ApplyHeaderBeadsFrame(float elapsed, float dt, bool instant)
+        {
+            if (beadCount <= 0) return;
+            const float spacing = 32f;
+            float wave = 0.5f + 0.5f * Mathf.Sin(elapsed * 2.6f);
+            Vector2 activePos = Vector2.zero;
+            float activeReveal = 0f;
+            Vector2 hoverPos = Vector2.zero;
+            float hoverReveal = 0f;
+            bool showHover = false;
+
+            for (int i = 0; i < beadCount; i++)
+            {
+                bool isCurrent = i == beadCurrentStep;
+                bool unlocked = beadUnlocked[i];
+                bool cleared = beadCleared[i];
+                bool isHovered = i == hoveredBead && !isCurrent && unlocked;
+
+                float progress = instant ? 1f : Mathf.Clamp01((elapsed - i * .045f) / .26f);
+                float reveal = 1f - Mathf.Pow(1f - progress, 3f);
+
+                var rect = (RectTransform)beadButtons[i].transform;
+                float x = (i - (beadCount - 1) * .5f) * spacing;
+                float restY = isHovered ? 2.5f : (isCurrent ? 1f : 0f);
+                float y = progress < 1f
+                    ? Mathf.Lerp(-6f, restY, reveal)
+                    : instant ? restY : Mathf.Lerp(rect.anchoredPosition.y, restY, 1f - Mathf.Exp(-18f * dt));
+                Vector2 pos = new Vector2(x, y);
+                rect.anchoredPosition = pos;
+                rect.sizeDelta = isCurrent || isHovered ? new Vector2(25f, 25f) : new Vector2(22f, 22f);
+
+                float targetScale = Mathf.Lerp(.74f, isHovered ? 1.12f : 1f, reveal);
+                rect.localScale = instant
+                    ? Vector3.one * targetScale
+                    : Vector3.Lerp(rect.localScale, Vector3.one * targetScale, 1f - Mathf.Exp(-22f * dt));
+
+                beadSockets[i].color = new Color(6f / 255f, 18f / 255f, 26f / 255f,
+                    (isCurrent || unlocked ? .78f : .48f) * reveal);
+
+                var core = beadCores[i];
+                core.rectTransform.sizeDelta = isCurrent || isHovered ? new Vector2(16f, 16f) : new Vector2(13f, 13f);
+                Color coreColor = isCurrent
+                    ? (Color)HeaderBeadCurrent
+                    : cleared
+                        ? (Color)HeaderBeadCleared
+                        : unlocked
+                            ? (Color)HeaderBeadUnlocked
+                            : (Color)HeaderBeadLocked;
+                if (isHovered)
+                    coreColor = Color.Lerp(coreColor, HeaderBeadCurrent, .55f);
+                coreColor.a *= reveal;
+                core.color = coreColor;
+
+                if (isCurrent)
+                {
+                    activePos = pos;
+                    activeReveal = reveal;
+                }
+                if (isHovered)
+                {
+                    hoverPos = pos;
+                    hoverReveal = reveal;
+                    showHover = true;
+                }
+            }
+
+            beadActiveGlow.gameObject.SetActive(beadCurrentStep >= 0);
+            if (beadCurrentStep >= 0)
+            {
+                beadActiveGlow.rectTransform.anchoredPosition = activePos;
+                float glowSize = Mathf.Lerp(36f, 44f, wave);
+                beadActiveGlow.rectTransform.sizeDelta = new Vector2(glowSize, glowSize);
+                beadActiveGlow.color = new Color(Aqua.r, Aqua.g, Aqua.b,
+                    Mathf.Lerp(.18f, .38f, wave) * activeReveal);
+            }
+
+            beadHoverRing.gameObject.SetActive(showHover);
+            if (showHover)
+            {
+                beadHoverRing.rectTransform.anchoredPosition = hoverPos;
+                float ringSize = Mathf.Lerp(30f, 33f, wave);
+                beadHoverRing.rectTransform.sizeDelta = new Vector2(ringSize, ringSize);
+                beadHoverRing.color = new Color(Aqua.r, Aqua.g, Aqua.b, .84f * hoverReveal);
+            }
+        }
+
+        IEnumerator AnimateHeaderBeads()
+        {
+            float elapsed = 0f;
+            while (IsOpen && beadCount > 0)
+            {
+                float dt = Time.unscaledDeltaTime;
+                elapsed += dt;
+                ApplyHeaderBeadsFrame(elapsed, dt, instant: false);
+                yield return null;
+            }
+            beadAnimRoutine = null;
         }
 
         public void Open()
         {
             EventSystem.current?.SetSelectedGameObject(null);
             confirmed = null;
+            hoveredBead = -1;
             confirm.gameObject.SetActive(false);
             main.gameObject.SetActive(true);
             music.SetValueWithoutNotify(AudioMixConfig.MusicVolume);
@@ -255,6 +454,15 @@ namespace WaterTurn
             ShowPage(Page.Audio);
             root.SetAsLastSibling();
             root.gameObject.SetActive(true);
+            StopBeadAnimation();
+            if (beadCount > 0)
+            {
+                for (int i = 0; i < beadCount; i++)
+                    beadButtons[i].transform.localScale = Vector3.one * .74f;
+                ApplyHeaderBeadsFrame(0f, 0f, instant: host == null);
+                if (host != null)
+                    beadAnimRoutine = host.StartCoroutine(AnimateHeaderBeads());
+            }
         }
 
         public void Back()
@@ -266,22 +474,30 @@ namespace WaterTurn
             }
             EventSystem.current?.SetSelectedGameObject(null);
             confirmed = null;
+            hoveredBead = -1;
             confirm.gameObject.SetActive(false);
             main.gameObject.SetActive(true);
         }
 
-        public void Close()
+        public void Close() => Close(notifyClosed: true);
+
+        void Close(bool notifyClosed)
         {
             if (!IsOpen) return;
+            StopBeadAnimation();
+            hoveredBead = -1;
             EventSystem.current?.SetSelectedGameObject(null);
             root.gameObject.SetActive(false);
             confirmed = null;
             PlayerPrefs.Save();
+            if (notifyClosed) onClosed?.Invoke();
         }
 
         void Ask(string message, Action action)
         {
             EventSystem.current?.SetSelectedGameObject(null);
+            hoveredBead = -1;
+            if (beadHoverRing != null) beadHoverRing.gameObject.SetActive(false);
             confirmMessage.text = message;
             confirmed = action;
             main.gameObject.SetActive(false);
@@ -344,6 +560,7 @@ namespace WaterTurn
         readonly Action onRestartClick;
         readonly Action onReturnHubClick;
         readonly Action onExitTutorialClick;
+        readonly Action<int> onSelectChapterStep;
         readonly Action<PointerEventData> onUndoDown;
         readonly Action<PointerEventData> onUndoExit;
         readonly Action<PointerEventData> onUndoUp;
@@ -432,7 +649,8 @@ namespace WaterTurn
             Action<PointerEventData> onUndoUp,
             Action onRestartClick,
             Action onReturnHubClick,
-            Action onExitTutorialClick)
+            Action onExitTutorialClick,
+            Action<int> onSelectChapterStep = null)
         {
             this.host = host;
             this.canvasRoot = canvasRoot;
@@ -451,6 +669,7 @@ namespace WaterTurn
             this.onRestartClick = onRestartClick;
             this.onReturnHubClick = onReturnHubClick;
             this.onExitTutorialClick = onExitTutorialClick;
+            this.onSelectChapterStep = onSelectChapterStep;
 
             BuildControls();
             BuildChapterBeads();
@@ -469,7 +688,6 @@ namespace WaterTurn
             hintBuiltLevelIndex = -1;
             ApplyTutorialHintOpacity();
             RefreshChapterBeads();
-            pausePanel?.SetHeaderTag(FormatPauseLevelNumber());
             if (getLevelIndex() == LevelDefinition.StandaloneIndex) return;
             ShowFirstTimeMechanismToast();
             ShowFirstTimeHintCallout();
@@ -565,7 +783,8 @@ namespace WaterTurn
             if (IsHintOpen) CloseHint();
             DismissMechanismToastImmediately();
             DismissHintCalloutImmediately();
-            pausePanel.SetHeaderTag(FormatPauseLevelNumber());
+            HideChapterBeads();
+            ConfigurePauseBeads();
             pausePanel.Open();
         }
 
@@ -829,19 +1048,37 @@ namespace WaterTurn
             beadPulseRoutine = null;
         }
 
-        string FormatPauseLevelNumber()
+        void HideChapterBeads()
         {
-            int idx = getLevelIndex();
-            if (idx == LevelDefinition.StandaloneIndex) return "";
-            if (getIsTutorial != null && getIsTutorial())
+            if (beadPulseRoutine != null)
             {
-                int tutStep = Mathf.Max(0, getTutorialStep != null ? getTutorialStep() : 0);
-                return $"0-{tutStep + 1}";
+                host.StopCoroutine(beadPulseRoutine);
+                beadPulseRoutine = null;
             }
-            if (idx >= Campaign.VisibleLevels) return "EX";
-            int chapter = idx / Campaign.LevelsPerChapter + 1;
-            int step = idx % Campaign.LevelsPerChapter + 1;
-            return $"{chapter}-{step}";
+            if (beadBar != null) beadBar.gameObject.SetActive(false);
+        }
+
+        void ConfigurePauseBeads()
+        {
+            if (pausePanel == null) return;
+            int idx = getLevelIndex();
+            bool isTutorial = getIsTutorial != null && getIsTutorial();
+            if (idx == LevelDefinition.StandaloneIndex || (!isTutorial && idx >= Campaign.VisibleLevels))
+            {
+                pausePanel.ConfigureChapterBeads(0, -1, null, null, null);
+                return;
+            }
+            int chapter = isTutorial ? -1 : Campaign.Chapter(idx);
+            int count = GameSession.PalaceStepCount(chapter);
+            int currentStep = isTutorial
+                ? Mathf.Clamp(getTutorialStep != null ? getTutorialStep() : 0, 0, count - 1)
+                : idx % Campaign.LevelsPerChapter;
+            pausePanel.ConfigureChapterBeads(
+                count,
+                currentStep,
+                step => GameSession.IsPalaceStepCleared(chapter, step),
+                step => GameSession.IsPalaceStepUnlocked(chapter, step),
+                onSelectChapterStep);
         }
 
         // ----------------------------------------------------------- standalone clear banner
@@ -1448,7 +1685,7 @@ namespace WaterTurn
         void BuildPauseMenu()
         {
             pausePanel = new PausePanel(canvasRoot, audio, getIsTutorial() ? "返回大厅" : "离开宫殿",
-                getIsTutorial() ? onExitTutorialClick : onReturnHubClick);
+                getIsTutorial() ? onExitTutorialClick : onReturnHubClick, host, RefreshChapterBeads);
         }
 
         // ----------------------------------------------------------- layout helpers
