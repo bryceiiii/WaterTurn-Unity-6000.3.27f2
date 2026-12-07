@@ -115,7 +115,7 @@ namespace WaterTurn.EditorTools
                 board.water = waters;
                 board.foam = foams;
 
-                if (index >= 20 && index <= 24) ApplyChapter5Art(index, board);
+                if (index >= 15 && index <= 24) ApplyChapter5Art(index, board);
 
                 var path = "Assets/Scenes/Level_" + (index + 1).ToString("00") + ".unity";
                 EditorSceneManager.SaveScene(scene, path);
@@ -137,7 +137,7 @@ namespace WaterTurn.EditorTools
         {
             foreach (int index in indices)
             {
-                if (index < 20 || index > 24) throw new System.ArgumentOutOfRangeException(nameof(indices));
+                if (index < 15 || index > 24) throw new System.ArgumentOutOfRangeException(nameof(indices));
                 var scene = EditorSceneManager.OpenScene(
                     "Assets/Scenes/Level_" + (index + 1).ToString("00") + ".unity", OpenSceneMode.Additive);
                 try
@@ -197,21 +197,13 @@ namespace WaterTurn.EditorTools
             exit.sprite = ExitWhirlpoolView.FirstFrame;
             PrefabUtility.RecordPrefabInstancePropertyModifications(exit);
 
-            int inverted = level.Tiles.IndexOf('d');
             var gateSprite = sprites.Values.First(sprite => sprite.name == "T17_17");
-            if (inverted >= 0 && board.gate == null)
-                board.gate = View("Gate", inverted, gateSprite, .69f, Color.white);
             Chapter03MechanismSkin.Apply(board, index, gateSprite,
                 sprites.Values.First(sprite => sprite.name == "T19_7"), Ground("sensor_gate_frame"),
                 out _, out _, out _);
-            if (inverted >= 0)
-                board.gateFrame.color = new Color32(96, 214, 208, 235);
             if (level.Latch >= 0)
                 board.timedSensorButton = View("Timed Sensor Button", level.Latch,
                     Ground("timed_sensor_button"), .85f, new Color32(255, 188, 112, 255));
-            if (level.Sensor >= 0)
-                board.sensor = View("Sensor Button", level.Sensor,
-                    Ground("timed_sensor_button"), .85f, new Color32(120, 239, 234, 255));
             EditorUtility.SetDirty(board);
         }
 

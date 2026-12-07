@@ -35,7 +35,7 @@ namespace WaterTurn
     public sealed class Level
     {
         public readonly string Name, Hint;
-        public readonly int Width, Height, Exit, Sensor, Pearl;
+        public readonly int Width, Height, Exit, Pearl;
         public readonly int[] Exits;
         public readonly bool HasPlateGate;
         public readonly string Tiles;
@@ -71,7 +71,6 @@ namespace WaterTurn
 
         /// <summary>
         /// 时效感应格 's'：只要有一格水停在它上面，闸门就开着；水一离开，当回合就关。
-        /// 和固定感应格 'S'（压住即永久开）是同一套判定的两种寿命。
         /// </summary>
         public readonly int Latch;
 
@@ -86,12 +85,6 @@ namespace WaterTurn
         /// 于是它是水面上唯一"不会走的桥"。
         /// </summary>
         public readonly bool HasSpring;
-
-        /// <summary>
-        /// 逆闸 'd'：默认常开，水压住感应格才关上。和 'D'（默认关、压住才开）语义相反，
-        /// 也没有 'D' 的杀伤力：它是一道水口，不是石门。
-        /// </summary>
-        public readonly bool HasInvertedGate;
 
         /// <summary>鱼一次能连穿几格水桥；上限只是防止环状盘面死循环。</summary>
         public readonly int MembraneLimit;
@@ -128,14 +121,12 @@ namespace WaterTurn
             Exit = Tiles.IndexOf('E');
             Exits = Enumerable.Range(0, Tiles.Length).Where(p => Tiles[p] == 'E').ToArray();
             HasPlateGate = Tiles.IndexOf('H') >= 0;
-            Sensor = Tiles.IndexOf('S');
             Latch = Tiles.IndexOf('s');
             Pearl = Tiles.IndexOf('K');
             Reverse = Tiles.IndexOf('r');
             HasMembrane = Tiles.IndexOf('M') >= 0;
             HasSpring = Tiles.IndexOf('o') >= 0;
             SpringCount = Tiles.Count(c => c == 'o');
-            HasInvertedGate = Tiles.IndexOf('d') >= 0;
             MembraneLimit = Width * Height;
 
             // 门按「对」配对：1↔2、3↔4，两扇门无向对称互通。
@@ -168,8 +159,7 @@ namespace WaterTurn
             }
             if (rider < 0 || Exit < 0) throw new ArgumentException(name);
             boxes.Sort();
-            // 逆闸默认常开，所以带 'd' 的关卡一开始门就是通的。
-            Start = new Position(water.ToArray(), rider, boxes.ToArray(), 0, HasInvertedGate, false);
+            Start = new Position(water.ToArray(), rider, boxes.ToArray(), 0, false, false);
         }
     }
 
@@ -248,7 +238,7 @@ namespace WaterTurn
         /// runtime 死亡判定与求解器共用，保证提示不会把鱼送进关着的门。
         /// </summary>
         public static bool OnGate(Level level, Position p) =>
-            p != null && (
+            p != null && p.Fish >= 0 && (
                 (!p.Gate && (p.GateCrossed || level.Tiles[p.Fish] == 'D')) ||
                 (level.HasPlateGate && !p.PlateGate && (p.PlateGateCrossed || level.Tiles[p.Fish] == 'H'))
             );
@@ -327,7 +317,7 @@ namespace WaterTurn
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
             if (tile == '#' || tile == 'G' || tile == 'E' || tile == 'M' || tile == 'A') return false;
-            if ((tile == 'D' || tile == 'd') && !p.Gate) return false;
+            if (tile == 'D' && !p.Gate) return false;
             if (tile == 'H' && !p.PlateGate) return false;
             if (p.HasBox(cell)) return false;
             return true;
@@ -456,8 +446,7 @@ namespace WaterTurn
                     }
                     if (water[i] >= 0) wet.Add(water[i]);
                 }
-                if (gate || level.Sensor < 0 || !wet.Contains(level.Sensor)) break;
-                gate = true;
+                break;
             }
             return new Position(water, p.Rider, p.Boxes, p.Turn, gate, p.Pearl || water[p.Rider] == level.Pearl, false, plateGate);
         }
@@ -465,14 +454,13 @@ namespace WaterTurn
         /// <summary>
         /// 水能不能占这一格。膜、泉眼、海绵都挡水：膜是筛子（只过鱼），泉眼自己已经在冒水，
         /// 海绵则会把水喝掉——所以它也不是落点（喝水在 <see cref="Fall"/> 里单独判，
-        /// 这里只保证「水不会停在海绵上」）。石门 D 只管鱼，不挡水；逆闸 d 是水口，关上时挡水。
+        /// 这里只保证「水不会停在海绵上」）。石门 D 只管鱼，不挡水。
         /// </summary>
         static bool Free(Level level, int cell, bool gate)
         {
             if (cell < 0) return false;
             char tile = level.Tiles[cell];
             if (tile == '#' || tile == 'M' || tile == 'o' || tile == 'A') return false;
-            if (tile == 'd' && !gate) return false;
             return true;
         }
 
@@ -810,21 +798,10 @@ namespace WaterTurn
                             if (finalCell != startCell) anyMoved = true;
                         }
                         if (anyMoved && roundsLeft > 0) continue;
-                        if (!level.HasInvertedGate || gate || wet.Contains(level.Sensor)) break;
-
-                        // The sensor cleared while the gate was closed. Continue from the
-                        // settled water so absorption and already travelled paths are retained.
-                        gate = true;
-                        roundsLeft = maxRounds;
+                        break;
                     }
 
                     pearl = riderPearl || (water[p.Rider] >= 0 && water[p.Rider] == level.Pearl);
-                    if (level.HasInvertedGate)
-                    {
-                        // 关门只挡后续水流，不会收回这次已经通过的水。
-                        gate = level.Sensor < 0 || Array.IndexOf(water, level.Sensor) < 0;
-                        break;
-                    }
                     if (level.Latch >= 0)
                     {
                         bool pressed = wet.Contains(level.Latch);
@@ -839,8 +816,7 @@ namespace WaterTurn
                         gate = pressed;
                         break;
                     }
-                    if (gate || level.Sensor < 0 || !wet.Contains(level.Sensor)) break;
-                    gate = true;
+                    break;
                 }
 
                 // 阀格是通道，不是水库。落定后若某格水停在阀里、而当前朝向并不允许水沿这个

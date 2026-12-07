@@ -158,6 +158,7 @@ namespace WaterTurn.EditorTools
             var issues = new List<string>();
             var lines = new List<string>();
             var level = new Level("潮汐大厅", "校验", HubGame.HubMapRows);
+            var start = Puzzle.Begin(level);
 
             for (int i = 0; i < HubGame.Palaces.Length; i++)
             {
@@ -168,35 +169,31 @@ namespace WaterTurn.EditorTools
                     issues.Add($"第 {i + 1} 章坐标 ({p.X},{p.Y}) 不是 E");
                     continue;
                 }
+                int doorstepCell = HubGame.PalaceDoorstepCell(i);
+                string swim = doorstepCell != exitCell ? HubGame.FindSwimRoute(level, start, doorstepCell) : null;
                 string route = Puzzle.SolveTo(level, exitCell);
-                if (string.IsNullOrEmpty(route))
+                if (string.IsNullOrEmpty(route) && string.IsNullOrEmpty(swim))
                     issues.Add($"第 {i + 1} 章 ({p.ShortName}) 无解");
+                else if (!string.IsNullOrEmpty(swim))
+                    lines.Add($"第 {i + 1} 章 ({p.ShortName}): 静水直达 {swim.Length} 步 (纯WASD) / 机关 {route?.Length ?? 0} 步");
                 else
                     lines.Add($"第 {i + 1} 章 ({p.ShortName}): {route.Length} 步 · {route}");
             }
 
             // 机制承重消融校验
-            string noG = SolveHubAblated(0, rows => ReplaceChar(rows, 'G', '.'));
-            string ch1Full = Puzzle.SolveTo(level, HubGame.Palaces[0].Y * level.Width + HubGame.Palaces[0].X);
-            if (noG != null && ch1Full != null && noG.Length >= ch1Full.Length)
-                issues.Add("消融失败: 去掉尖刺 G 后第 1 章步数未缩短");
+            if (SolveHubAblated(1, rows => ReplaceChar(rows, 's', '.')) != null)
+                issues.Add("消融失败: 去掉时效格 s 后第 2 章仍可解");
 
-            if (SolveHubAblated(1, rows => ReplaceChar(rows, 'R', '#')) != null)
-                issues.Add("消融失败: 去掉传送门后第 2 章仍可解");
+            if (SolveHubAblated(2, rows => ReplaceChar(ReplaceChar(rows, '1', '#'), '2', '#')) != null)
+                issues.Add("消融失败: 去掉传送门后第 3 章仍可解");
 
-            if (SolveHubAblated(1, rows => ReplaceChar(rows, '^', 'v')) != null)
-                issues.Add("消融失败: 翻转第 2 章单向阀 ^->v 后仍可解");
+            if (SolveHubAblated(2, rows => ReplaceChar(rows, '^', 'v')) != null)
+                issues.Add("消融失败: 翻转第 3 章单向阀 ^->v 后仍可解");
 
-            if (SolveHubAblated(2, rows => ReplaceChar(rows, 's', '.')) != null)
-                issues.Add("消融失败: 去掉时效格 s 后第 3 章仍可解");
+            if (SolveHubAblated(4, rows => ReplaceChar(rows, 'X', '.')) != null)
+                issues.Add("消融失败: 去掉重压板 X 后第 5 章仍可解");
 
-            if (SolveHubAblated(3, rows => ReplaceChar(rows, 'X', '.')) != null)
-                issues.Add("消融失败: 去掉重压板 X 后第 4 章仍可解");
-
-            if (SolveHubAblated(3, rows => ReplaceRowChar(rows, 11, 'o', '.')) != null)
-                issues.Add("消融失败: 去掉第 4 章泉眼 o 后第 4 章仍可解");
-
-            if (SolveHubAblated(4, rows => ReplaceRowChar(rows, 4, 'o', '.')) != null)
+            if (SolveHubAblated(4, rows => ReplaceCellChar(rows, 15, 11, '.')) != null)
                 issues.Add("消融失败: 去掉第 5 章泉眼 o 后第 5 章仍可解");
 
             for (int lv = 0; lv < Campaign.Levels.Length; lv++)
@@ -208,7 +205,7 @@ namespace WaterTurn.EditorTools
             if (issues.Count > 0)
                 return "FAIL:\n" + string.Join("\n", issues);
 
-            return "OK · 5 座宫殿全可解 + 7 项机制承重消融通过 + 26 个正式关卡回归通过\n" +
+            return "OK · 21x17 大厅静水改造后 5 座宫殿全可解 + 机制消融通过 + 26 个正式关卡回归通过\n" +
                    string.Join("\n", lines);
         }
 
@@ -226,9 +223,11 @@ namespace WaterTurn.EditorTools
             return rows;
         }
 
-        static string[] ReplaceRowChar(string[] rows, int row, char from, char to)
+        static string[] ReplaceCellChar(string[] rows, int x, int y, char to)
         {
-            rows[row] = rows[row].Replace(from, to);
+            var chars = rows[y].ToCharArray();
+            chars[x] = to;
+            rows[y] = new string(chars);
             return rows;
         }
     }

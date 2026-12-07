@@ -18,9 +18,7 @@ namespace WaterTurn
         Crate = 8,
         PressurePlate = 9,
         Membrane = 10,
-        InvertedGate = 11,
-        FixedSensor = 12,
-        Pearl = 13,
+        Pearl = 11,
     }
 
     internal readonly struct MechanismSpec
@@ -61,7 +59,7 @@ namespace WaterTurn
             "海绵不只危险，也能一口气吸走顺流撞来的多余空水。",
             "空水停在地刺上不会消失，反而能替身后的小鱼刹住车。",
             "先看中间三连地刺与顶棚海绵，思考空水怎样替鱼垫位。",
-            "时效按钮离顶墙差一格，单格水会直接滑过头；留意如何用另一格空水顶墙当垫块，再借按钮右侧的石墙稳住开闸。",
+            "左室墙角的时效按钮控制右室的石闸门。看看哪一格水能停在按钮上。",
             "出口偏在石闸门后右侧，且空水可先穿过关闭的石闸；留意左侧双水卡钮与门后接应位。",
             "左下空水紧贴海绵，右转就会被吸干；留意石柱后的避风位，想清楚哪格水先用来垫位保护。",
             "先数清楚哪几股空水会误压按钮，再看海绵能清理哪几股。",
@@ -71,11 +69,11 @@ namespace WaterTurn
             "同时留意传送门的落点，以及出口上方单向阀的通行朝向。",
             "先看左上角反向按钮与出口阀的朝向，合理分配三格水。",
             "出口被单向阀封住，留意反向按钮位置与两处换乘落脚点。",
+            "左室海绵会吸干流进去的水；先想清楚如何在左室换乘保住载鱼水，再把水送到水桥两侧。",
+            "留意双水桥中间的泉眼，以及紧贴右室桥边的海绵；先看右室哪几格水会先被清掉，再安排过桥接应。",
             "水桥过鱼不过水，观察怎样让水桥两侧同时靠上水。",
             "留意泉眼落脚点，以及出口左上方能卡住水格的凹位。",
             "观察两池活水在不同朝向下的停点，找准两侧同时贴桥的角度。",
-            "逆闸在感应格有水时会合上挡水；留意左室左下角的海绵，它能清掉过桥后不再需要的旧水。",
-            "留意双水桥间的泉眼、海绵，以及逆闸在感应格有水时合上的规则。",
             "泉眼是固定不动的水格，观察它如何把两侧水流接起来。",
             "活水会从箱底流走，泉眼不会。留意木箱换向时能借哪一格泉眼。",
             "观察右侧的两只箱子。每向前推一格，下一次推动需要的站位也会变。",
@@ -91,7 +89,7 @@ namespace WaterTurn
             "先借地刺把下方空水顶上搭桥，游到下侧后再把多余空水送进海绵。",
             "先换位到空水身后，借地刺停在双海绵间，再清掉多余空水去出口。",
             "借三连地刺倒腾空水垫住小鱼，喂海绵清掉顶层多余水后隔刺铺桥。",
-            "先把两格空水调进最左列完成换乘，向上转时一垫一压卡住按钮先开闸，再向右转保持按钮水被墙顶住带鱼过闸。",
+            "先把左室的空水送到墙角，压住时效按钮。右室的小鱼过闸后，沿着折角转向出口。",
             "先放一格空水穿过关闭的石闸埋伏在出口室接应，再用左列双水卡住按钮开闸，穿闸被刹停后换乘出关。",
             "先左游并把上水引下，借左下垫水将其卡在石柱后避开海绵；垫水喂绵后，再用余下三水双水卡钮过闸。",
             "先把会误压按钮的空水送进海绵，只留合适的一股去压按钮开闸。",
@@ -101,13 +99,13 @@ namespace WaterTurn
             "先借传送门把水送进右侧隔间，再将房间转到阀门朝下的角度过关。",
             "先将一格水经传送门送到反向按钮翻转阀门，再带小鱼穿阀到出口。",
             "借助传送门与换乘先把空水压上反向按钮，再送小鱼穿过翻转后的出口阀。",
+            "先在左室两次换乘并舍弃旧水喂给海绵，再把左右两池水贴上水桥完成换乘，最后在右室换水稳落出口。",
+            "先顺势用右室海绵清掉多余空水，在左室换乘后经泉眼连穿双水桥，避开贴桥海绵并在右室换乘抵达出口。",
             "转动房间让水桥两侧都有水，游过水桥换到另一池水中再前往出口。",
             "利用出口左上空位替对岸水刹住车停在水桥边，再从泉眼游过水桥。",
             "先把两池水都送到水桥两侧完成换乘，再借对岸的水抵达出口。",
-            "先在左室换位垫高并穿过水桥，再把留在左室的两格旧水送进海绵吸干，让逆闸常开通往出口。",
-            "先借接应水穿桥换乘，完成任务后把压着感应格的水喂给海绵重开逆闸。",
             "先让水靠上泉眼并游上去站稳，再转动房间等另一侧的水靠过来换乘。",
-            "把木箱横推到泉眼，再绕到上方把木箱推上重压板。",
+            "把木箱横推到泉眼，再绕到上方把它推上重压板。开闸后再向下推一格，让出通往闸门的路。",
             "如果就近推箱会失去下一次的站位，先找一格能从两面接近的泉眼临时停箱。",
             "试着给挡路的木箱找一个临时停位。压板触发后，闸门会保持开启。",
             "先找出上下两层共用的站位。为一只箱子选停位时，也要给下一只箱子留出换向空间。",
@@ -161,40 +159,29 @@ namespace WaterTurn
 
             bool hasGrate = level.Tiles.IndexOf('G') >= 0;
             bool hasGate = level.Tiles.IndexOf('D') >= 0 || level.HasPlateGate;
-            bool hasDryCrate = level.Tiles.IndexOf('C') >= 0;
             bool hasCrate = level.Start != null && level.Start.Boxes.Length > 0;
 
             if (level.HasSponge)
                 list.Add(new MechanismSpec(MechanismKind.Sponge, "海绵",
-                    "吸干流进来的整格水；小鱼骑在上面也会一起被吸走。"));
+                    "吸干流进来的整格水。"));
             if (hasGrate)
                 list.Add(new MechanismSpec(MechanismKind.Spike, "地刺",
-                    "空水可停留挡刺，小鱼碰上会失败。"));
+                    "小鱼碰上地刺会失死亡。"));
             if (level.HasValve)
                 list.Add(new MechanismSpec(MechanismKind.Valve, "单向阀",
-                    hasDryCrate
-                        ? "只放行顺箭头的水与鱼；顺箭头入阀的水会输到下游干箱底。"
-                        : "只放行顺着箭头方向的水与小鱼。"));
+                    "只放行顺着箭头方向的水。"));
             if (level.HasPortal)
                 list.Add(new MechanismSpec(MechanismKind.Portal, "传送门",
-                    "两门对称互通；水流进后从另一门下方流出，被挡先右后左溢出。"));
+                    "两门对称互通；水流进后从另一门下方流出。"));
             if (level.HasReverse)
                 list.Add(new MechanismSpec(MechanismKind.ReverseButton, "反向按钮",
-                    "有水停在上面时，全场单向阀箭头翻转 180°。"));
+                    "让全场单向阀箭头翻转 180°。"));
             if (level.HasLatch)
                 list.Add(new MechanismSpec(MechanismKind.TimedSensor, "时效按钮",
                     "有水压住时开启石闸门，水离开便关闭。"));
-            if (level.Sensor >= 0)
-                list.Add(new MechanismSpec(MechanismKind.FixedSensor, "感应格",
-                    level.HasInvertedGate
-                        ? "有水压住时，逆闸会合上挡住水流。"
-                        : "进水后开启对应闸门。"));
             if (hasGate)
                 list.Add(new MechanismSpec(MechanismKind.Gate, "石闸门",
                     "水可直接流过；闸门关闭时小鱼经过会失败。"));
-            if (level.HasInvertedGate)
-                list.Add(new MechanismSpec(MechanismKind.InvertedGate, "逆闸",
-                    "默认常开；感应格有水时关上挡水。"));
             if (level.HasSpring)
                 list.Add(new MechanismSpec(MechanismKind.Spring, "泉眼",
                     "固定不动的水格，旋转房间也不会滑走。"));
@@ -203,7 +190,7 @@ namespace WaterTurn
                     "不随重力下落；箱底有水时小鱼可推动。"));
             if (level.Plates.Length > 0)
                 list.Add(new MechanismSpec(MechanismKind.PressurePlate, "重压板",
-                    "只认木箱，全部压住后永久开启闸门。"));
+                    "压住后永久开启闸门。"));
             if (level.HasMembrane)
                 list.Add(new MechanismSpec(MechanismKind.Membrane, "水桥",
                     "过鱼不过水，穿过时落点须有水。"));
@@ -362,17 +349,6 @@ namespace WaterTurn
                     }
                     break;
 
-                case MechanismKind.FixedSensor:
-                    if (SensorButtonSprite() != null)
-                        AddSprite(root, SensorButtonSprite(), inner, new Color32(226, 178, 126, 255));
-                    else
-                    {
-                        var dia = HubUi.NewImage(root, "Dia", Vector2.zero, Vector2.one * (inner * .65f),
-                            null, new Color32(226, 178, 126, 255));
-                        dia.rectTransform.localRotation = Quaternion.Euler(0, 0, 45f);
-                    }
-                    break;
-
                 case MechanismKind.Gate:
                     EnsureAtlasSprites();
                     if (GateFrameSprite() != null)
@@ -384,13 +360,6 @@ namespace WaterTurn
                     else
                         HubUi.NewImage(root, "GateBar", Vector2.zero, new Vector2(inner * .72f, inner * .72f),
                             null, new Color32(255, 193, 124, 255));
-                    break;
-
-                case MechanismKind.InvertedGate:
-                    if (GateFrameSprite() != null)
-                        AddSprite(root, GateFrameSprite(), inner, new Color32(96, 214, 208, 245));
-                    HubUi.NewImage(root, "InvSlab", Vector2.zero, Vector2.one * (inner * .56f),
-                        null, new Color32(120, 239, 234, 64));
                     break;
 
                 case MechanismKind.Valve:

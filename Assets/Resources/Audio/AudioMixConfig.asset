@@ -30,7 +30,7 @@ MonoBehaviour:
   death: 0.18
   sensorPress: 0.58
   waterBridge: 0.64
-  heavyPlatePress: 0.65
+  heavyPlatePress: 1.32
   valveReverse: 0.28
   buttonHover: 0.16
   buttonClick: 0.3

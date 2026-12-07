@@ -47,7 +47,8 @@ namespace WaterTurn
         const string LegacyProgressKey = "WaterTurn.ChapterProgress.v1";
         static bool inPalaceRun;
         public static int PalaceLevelsCleared { get; private set; }
-        public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
+        public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v2";
+        const string LegacyHiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
         public const string HiddenClearedKey = "WaterTurn.HiddenCleared.v1";
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
         internal const string HubControlsSeenKey = "WaterTurn.HubControlsSeen.v1";
@@ -146,6 +147,7 @@ namespace WaterTurn
             PlayerPrefs.DeleteKey(KnowledgeKey);
             PlayerPrefs.DeleteKey(ChapterClearedMaskKey);
             PlayerPrefs.DeleteKey(HiddenUnlockedKey);
+            PlayerPrefs.DeleteKey(LegacyHiddenUnlockedKey);
             PlayerPrefs.DeleteKey(HiddenClearedKey);
             PlayerPrefs.DeleteKey(HubPearlKey);
             PlayerPrefs.DeleteKey(HubControlsSeenKey);
@@ -191,8 +193,19 @@ namespace WaterTurn
             PlayerPrefs.Save();
         }
 
+        public static bool AllMainLevelsCleared
+        {
+            get
+            {
+                if (LevelsCleared >= Campaign.VisibleLevels) return true;
+                for (int chapter = 0; chapter < 5; chapter++)
+                    if (!IsChapterCleared(chapter)) return false;
+                return true;
+            }
+        }
+
         public static bool HiddenUnlocked =>
-            PlayerPrefs.GetInt(HiddenUnlockedKey, 0) == 1 || LevelsCleared >= 1;
+            AllMainLevelsCleared || PlayerPrefs.GetInt(HiddenUnlockedKey, 0) == 1;
 
         public static bool HiddenCleared => PlayerPrefs.GetInt(HiddenClearedKey, 0) == 1;
 

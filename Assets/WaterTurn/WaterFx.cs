@@ -24,8 +24,11 @@ namespace WaterTurn
     public sealed class WaterFx : MonoBehaviour
     {
         const int RefWidth = 1280, RefHeight = 800;
-        public const float IrisSeconds = .6f;
+        public const float IrisSeconds = .5f;
         public const float BlackHoldSeconds = .3f;
+        public static readonly Color32 IrisColor = new Color32(7, 25, 42, 255);
+        static readonly Color32 FadeColor = new Color32(5, 8, 10, 255);
+        const float IrisRadiusPadding = 24f;
 
         static WaterFx instance;
 
@@ -75,6 +78,7 @@ namespace WaterTurn
         bool transitioning;
         bool pendingOpen;
         bool pendingFadeOpen;
+        Vector2 activeIrisCenter = Vector2.zero;
         const float PalaceFadeSeconds = .35f;
         bool pendingBubbleOpen;
         AudioSource bubbleSfxSource;
@@ -148,9 +152,10 @@ namespace WaterTurn
             iris = FullGraphic<IrisGraphic>("Iris");
             iris.raycastTarget = false;
             iris.enabled = false;
-            iris.color = new Color32(5, 8, 10, 255);
+            iris.softEdge = true;
+            iris.color = IrisColor;
 
-            blackout = FullImage("Blackout", new Color32(5, 8, 10, 255), false).GetComponent<Image>();
+            blackout = FullImage("Blackout", FadeColor, false).GetComponent<Image>();
             blackout.raycastTarget = false;
             blackout.enabled = false;
 
@@ -331,104 +336,84 @@ namespace WaterTurn
 
         // ----------------------------------------------------------- iris
 
-        Vector2 IrisCenter => new Vector2(0f, canvasRect.rect.height / 6f);
-
-        float IrisMaxRadius =>
-            Mathf.Sqrt(canvasRect.rect.width * canvasRect.rect.width +
-                       canvasRect.rect.height * canvasRect.rect.height) * .5f + 12f;
-
-        IEnumerator IrisCloseRoutine(float seconds)
+        Vector2 ClampIrisCenter(Vector2 center)
         {
-            iris.enabled = true;
-            iris.center = IrisCenter;
-            float max = IrisMaxRadius;
-            for (float t = 0f; t < seconds; t += Dt)
-            {
-                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / seconds));
-                iris.radius = Mathf.Lerp(max, 0f, k);
-                iris.SetVerticesDirty();
-                yield return null;
-            }
-            iris.radius = 0f;
-            iris.SetVerticesDirty();
+            Rect rect = canvasRect.rect;
+            return new Vector2(
+                Mathf.Clamp(center.x, rect.xMin, rect.xMax),
+                Mathf.Clamp(center.y, rect.yMin, rect.yMax));
         }
 
-        IEnumerator IrisOpenRoutine(float seconds, RectTransform focus = null)
+        float IrisMaxRadiusFor(Vector2 center)
         {
+            Rect rect = canvasRect.rect;
+            return new Vector2(
+                rect.width * .5f + Mathf.Abs(center.x),
+                rect.height * .5f + Mathf.Abs(center.y)).magnitude + IrisRadiusPadding;
+        }
+
+        IEnumerator IrisRoutine(Vector2 center, bool opening, float seconds)
+        {
+            center = ClampIrisCenter(center);
+            float max = IrisMaxRadiusFor(center);
+            float duration = Mathf.Max(.01f, seconds);
+
             blackout.enabled = false;
+            iris.center = center;
+            iris.softEdge = true;
+            iris.color = IrisColor;
             iris.enabled = true;
-            iris.center = IrisCenter;
-            float max = IrisMaxRadius;
-            float startRadius = 0f;
-            if (focus != null)
+            iris.radius = opening ? 0f : max;
+            iris.SetVerticesDirty();
+
+            for (float t = 0f; t < duration;)
             {
-                var focusCanvas = focus.GetComponentInParent<Canvas>();
-                var camera = focusCanvas != null && focusCanvas.renderMode != RenderMode.ScreenSpaceOverlay
-                    ? focusCanvas.worldCamera : null;
-                var screen = RectTransformUtility.WorldToScreenPoint(camera, focus.position);
-                RectTransformUtility.ScreenPointToLocalPointInRectangle(canvasRect, screen, null, out var center);
-                iris.center = center;
-                var corner = new Vector2(canvasRect.rect.width * .5f + Mathf.Abs(center.x),
-                    canvasRect.rect.height * .5f + Mathf.Abs(center.y));
-                max = corner.magnitude + 12f;
-                startRadius = Mathf.Min(canvasRect.rect.width, canvasRect.rect.height) * .09f;
-                for (float t = 0f; t < .24f; t += Dt)
-                {
-                    iris.radius = startRadius * Mathf.SmoothStep(0f, 1f, t / .24f);
-                    iris.SetVerticesDirty();
-                    yield return null;
-                }
-                iris.radius = startRadius;
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
+                iris.radius = opening ? Mathf.Lerp(0f, max, k) : Mathf.Lerp(max, 0f, k);
                 iris.SetVerticesDirty();
-                for (float t = 0f; t < .35f; t += Dt) yield return null;
-            }
-            for (float t = 0f; t < seconds; t += Dt)
-            {
-                float k = EaseOutCubic(Mathf.Clamp01(t / seconds));
-                iris.radius = Mathf.Lerp(startRadius, max, k);
-                iris.SetVerticesDirty();
+                float dt = Mathf.Min(Time.unscaledDeltaTime, 1f / 20f) * Mathf.Max(.01f, DebugSpeed);
+                t += dt;
                 yield return null;
             }
-            iris.enabled = false;
+
+            iris.radius = opening ? max : 0f;
+            iris.SetVerticesDirty();
+            if (opening) iris.enabled = false;
+        }
+
+        IEnumerator IrisCloseRoutine(float seconds, Vector2? center = null)
+        {
+            activeIrisCenter = ClampIrisCenter(center ?? Vector2.zero);
+            yield return IrisRoutine(activeIrisCenter, opening: false, seconds);
+        }
+
+        IEnumerator IrisOpenRoutine(float seconds, Vector2? center = null)
+        {
+            Vector2 resolved = ClampIrisCenter(center ?? activeIrisCenter);
+            activeIrisCenter = resolved;
+            yield return IrisRoutine(resolved, opening: true, seconds);
         }
 
         // ------------------------------------------------------ scene routes
 
         internal IEnumerator DeathTide(Vector2 screenPoint, bool opening)
         {
-            Rect rect = canvasRect.rect;
-            Vector2 center = ToCanvas(screenPoint);
-            center.x = Mathf.Clamp(center.x, rect.xMin, rect.xMax);
-            center.y = Mathf.Clamp(center.y, rect.yMin, rect.yMax);
-            float max = new Vector2(rect.width * .5f + Mathf.Abs(center.x),
-                rect.height * .5f + Mathf.Abs(center.y)).magnitude + 24f;
-            iris.center = center;
-            iris.softEdge = true;
-            iris.color = new Color32(7, 25, 42, 255);
-            iris.enabled = true;
-            float duration = opening ? .65f : .48f;
-            for (float t = 0f; t < duration; t += Dt)
-            {
-                float k = Mathf.SmoothStep(0f, 1f, t / duration);
-                iris.radius = max * (opening ? k : 1f - k);
-                iris.SetVerticesDirty();
-                yield return null;
-            }
-            iris.radius = opening ? max : 0f;
-            iris.SetVerticesDirty();
-            if (opening)
-            {
-                iris.enabled = false;
-                iris.softEdge = false;
-                iris.color = new Color32(5, 8, 10, 255);
-            }
+            Vector2 center = ClampIrisCenter(ToCanvas(screenPoint));
+            activeIrisCenter = center;
+            yield return IrisRoutine(center, opening, IrisSeconds);
         }
 
         public static IEnumerator Close(float seconds = IrisSeconds) =>
             Instance.IrisCloseRoutine(seconds);
 
+        public static IEnumerator CloseAt(Vector2 screenPoint, float seconds = IrisSeconds) =>
+            Instance.IrisCloseRoutine(seconds, Instance.ToCanvas(screenPoint));
+
         public static IEnumerator Open(float seconds = IrisSeconds) =>
             Instance.IrisOpenRoutine(seconds);
+
+        public static IEnumerator OpenAt(Vector2 screenPoint, float seconds = IrisSeconds) =>
+            Instance.IrisOpenRoutine(seconds, Instance.ToCanvas(screenPoint));
 
         /// <summary>True when a scene change is currently in flight.</summary>
         public static bool Busy => instance != null && instance.transitioning;
@@ -494,18 +479,26 @@ namespace WaterTurn
             fx.StartCoroutine(fx.UnderBlackRoutine(() => GameSession.EnterLevel(level)));
         }
 
-        IEnumerator GoRoutine(Action load, bool fade = false)
+        IEnumerator GoRoutine(Action load, bool fade = false, Vector2? focusScreenPoint = null)
         {
             transitioning = true;
             FindFirstObjectByType<SceneMusic>()?.FadeOut();
             ResetOverlays();
             if (fade)
+            {
                 yield return FadeToBlack(PalaceFadeSeconds);
+                blackout.enabled = true;
+                blackout.color = FadeColor;
+                iris.enabled = false;
+            }
             else
-                yield return IrisCloseRoutine(IrisSeconds);
-            blackout.enabled = true;
-            blackout.color = new Color32(5, 8, 10, 255);
-            iris.enabled = false;
+            {
+                Vector2? center = focusScreenPoint.HasValue ? ToCanvas(focusScreenPoint.Value) : (Vector2?)null;
+                yield return IrisCloseRoutine(IrisSeconds, center);
+                blackout.enabled = true;
+                blackout.color = IrisColor;
+                iris.enabled = false;
+            }
             yield return new WaitForSecondsRealtime(BlackHoldSeconds);
             pendingOpen = true;
             pendingFadeOpen = fade;
@@ -517,8 +510,11 @@ namespace WaterTurn
             transitioning = true;
             ResetOverlays();
             blackout.enabled = true;
-            blackout.color = new Color32(5, 8, 10, 255);
+            blackout.color = IrisColor;
             iris.enabled = true;
+            iris.softEdge = true;
+            iris.color = IrisColor;
+            iris.center = activeIrisCenter;
             iris.radius = 0f;
             iris.SetVerticesDirty();
             yield return new WaitForSecondsRealtime(BlackHoldSeconds);
@@ -588,12 +584,13 @@ namespace WaterTurn
         {
             blackout.enabled = false;
             iris.enabled = true;
-            iris.center = IrisCenter;
+            iris.softEdge = true;
+            iris.color = IrisColor;
+            iris.center = activeIrisCenter;
             iris.radius = 0f;
             iris.SetVerticesDirty();
             yield return null;
-            var game = FindFirstObjectByType<WaterGame>();
-            yield return IrisOpenRoutine(IrisSeconds, game != null && !game.hubMode ? game.FishTransform : null);
+            yield return IrisOpenRoutine(IrisSeconds, activeIrisCenter);
             transitioning = false;
         }
 
@@ -1131,39 +1128,23 @@ namespace WaterTurn
     {
         public Vector2 center;
         public float radius;
-        internal bool softEdge;
+        internal bool softEdge = true;
 
         protected override void OnPopulateMesh(VertexHelper vh)
         {
             vh.Clear();
             Rect rect = rectTransform.rect;
-            if (softEdge)
-            {
-                DrawDeathTide(vh, rect);
-                return;
-            }
-            float maxRadius = Mathf.Sqrt(rect.width * rect.width + rect.height * rect.height) * .5f + 8f;
-            if (radius >= maxRadius) return;
-
-            const int segments = 160;
-            for (int i = 0; i < segments; i++)
-            {
-                float a0 = i * Mathf.PI * 2f / segments;
-                float a1 = (i + 1) * Mathf.PI * 2f / segments;
-                Vector2 d0 = new Vector2(Mathf.Cos(a0), Mathf.Sin(a0));
-                Vector2 d1 = new Vector2(Mathf.Cos(a1), Mathf.Sin(a1));
-                Vector2 inner0 = center + d0 * radius;
-                Vector2 inner1 = center + d1 * radius;
-                Vector2 outer0 = RayToRect(center, d0, rect);
-                Vector2 outer1 = RayToRect(center, d1, rect);
-                AddQuad(vh, inner0, inner1, outer1, outer0, color);
-            }
+            DrawDeathTide(vh, rect);
         }
 
         void DrawDeathTide(VertexHelper vh, Rect rect)
         {
             const float step = 2f;
             const float feather = 7f;
+            float maxCorner = new Vector2(
+                rect.width * .5f + Mathf.Abs(center.x),
+                rect.height * .5f + Mathf.Abs(center.y)).magnitude;
+            if (radius - feather >= maxCorner) return;
             void Strip(float left, float right, float bottom, float top, Color32 tint)
             {
                 left = Mathf.Max(left, rect.xMin);

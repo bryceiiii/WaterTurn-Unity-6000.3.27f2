@@ -191,7 +191,7 @@ namespace WaterTurn
         string LockedReason(HubDoorSpec door)
         {
             if (door == null) return "这道潮心还没有回应。";
-            if (door.action == HubDoorAction.Hidden) return "隐藏潮心仍在沉睡：先完成第 01 关。";
+            if (door.action == HubDoorAction.Hidden) return "隐藏潮心仍在沉睡：先完成全部二十五关。";
             if (door.chapter <= 0) return "这道潮心还没有回应。";
             return "潮心沉寂：先完成第" + door.chapter + "章的四关。";
         }

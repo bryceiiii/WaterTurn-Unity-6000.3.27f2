@@ -294,16 +294,12 @@ namespace WaterTurn
         /// <summary>吸水演出期间 HUD 的水位要立刻掉一格，而 position 还是旧的——用这个临时值顶替。</summary>
         int waterShownOverride = -1;
         Image timedSensorButton;
-        bool authoredSensorButton;
         Vector2 timedSensorCenter, timedSensorDown;
         float timedSensorTarget, timedSensorDepth, timedSensorVelocity;
         bool sensorSoundPressed;
-        readonly List<Image> sensorImages = new List<Image>();
-        readonly List<int> sensorCells = new List<int>();
-        readonly List<Image> invertedGates = new List<Image>();
         int index, waterFrame = -1, foamFrame = -1;
         float cell;
-        bool busy, won, dying;
+        bool busy, won, dying, respawning;
         Position position;
         bool inputLocked;
         int[] hubDoorCells = Array.Empty<int>();
@@ -967,7 +963,7 @@ namespace WaterTurn
             if (fishImage == null || dying) return;
             // Between moves the fish hovers on its idle set; the swim loop only
             // runs while the room/step animation is actually carrying it.
-            bool idle = !busy;
+            bool idle = !busy || respawning;
             float dt = Time.unscaledDeltaTime;
             if (idle && !fishIdle)
             {
@@ -1271,29 +1267,32 @@ namespace WaterTurn
             if (!hubMode && hudCanvasRect != null && hudCanvasRect.rect.size != lastCanvasSize)
                 ApplyMinimalLevelLayout();
             tutorialSigns?.Update(keyboard, dimmed: overlay != null && overlay.IsAnyOverlayOpen);
-            if (dying || leaving || inputLocked) return;
+            if (dying || respawning || leaving || inputLocked || WaterFx.Busy) return;
 
             if (!hubMode && overlay != null)
             {
                 if (overlay.IsHintOpen)
                 {
-                    CancelUndoHold();
                     if (overlay.IsQuickHintOpen && keyboard != null &&
                         (keyboard.wKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame ||
                          keyboard.sKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame ||
                          keyboard.qKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame ||
                          keyboard.upArrowKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame ||
                          keyboard.leftArrowKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame ||
-                         keyboard.spaceKey.wasPressedThisFrame))
-                        overlay.CloseHint();
-                    else
-                    {
-                    if (keyboard != null &&
-                        (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame))
+                         keyboard.spaceKey.wasPressedThisFrame || keyboard.zKey.wasPressedThisFrame ||
+                         keyboard.rKey.wasPressedThisFrame))
                     {
                         overlay.CloseHint();
                     }
-                    return;
+                    else
+                    {
+                        CancelUndoHold();
+                        if (keyboard != null &&
+                            (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame))
+                        {
+                            overlay.CloseHint();
+                        }
+                        return;
                     }
                 }
                 if (overlay.IsPauseOpen)
@@ -1489,8 +1488,18 @@ namespace WaterTurn
             BuildMechanismViews();
 
             waterFrame = foamFrame = -1;
-            leaving = dying = false;
+            leaving = dying = respawning = false;
+            fishFacing = FishFacing.Right;
+            fishShown = (FishFacing)(-1);
+            fishFrame = -1;
+            fishIdleAnim = 0f;
+            fishOnceActive = false;
             if (fish != null) fish.localScale = Vector3.one;
+            if (fishImage != null)
+            {
+                var idle = FishArt.Idle(fishFacing);
+                if (idle != null && idle.Length > 0) fishImage.sprite = idle[0];
+            }
             Paint(position, position, position.Turn * 90f, 1);
             SetHudStatus(hubMode ? "游到潮心旁，按 E / Enter 共鸣。" : "把鱼送到黑色圆角出口。");
             lastActionTime = Time.unscaledTime;
@@ -1558,12 +1567,8 @@ namespace WaterTurn
             plateTransitionUntil.Clear();
             latchImages.Clear();
             latchCells.Clear();
-            authoredSensorButton = current.Sensor >= 0 && sensor != null && gateFrame != null;
-            timedSensorButton = authoredSensorButton ? sensor : boardView.timedSensorButton;
+            timedSensorButton = boardView.timedSensorButton;
             timedSensorTarget = timedSensorDepth = timedSensorVelocity = 0f;
-            sensorImages.Clear();
-            sensorCells.Clear();
-            invertedGates.Clear();
             spongeImages.Clear();
             spongeScales.Clear();
             spongeCells.Clear();
@@ -1765,42 +1770,6 @@ namespace WaterTurn
                         new Color32(186, 250, 246, 220));
                     eye.anchoredPosition = center;
                     eye.localRotation = Quaternion.Euler(0, 0, 45);
-                }
-                else if (tile == 'd')
-                {
-                    if (gate != null && gateFrame != null) continue;
-                    // 逆闸：常开的水口。外框一直在，闸板开着时几乎透明、关上才实心——
-                    // 玩家因此能随时读出"这道水口现在是通是堵"。
-                    Vector2 center = Point(p);
-                    float edge = Mathf.Max(2f, cell * .07f);
-                    float span = cell * .88f;
-                    var frame = new Color32(96, 214, 208, 235);
-                    for (int side = 0; side < 4; side++)
-                    {
-                        bool horizontal = side < 2;
-                        var bar = Box("Inverted Frame", mechanismLayer,
-                            horizontal ? span : edge, horizontal ? edge : span, frame);
-                        bar.anchoredPosition = center + new Vector2(
-                            horizontal ? 0 : (side == 2 ? -1f : 1f) * span * .5f,
-                            horizontal ? (side == 0 ? 1f : -1f) * span * .5f : 0);
-                    }
-                    var slab = Box("Inverted Gate " + p, mechanismLayer, cell * .74f, cell * .74f,
-                        new Color32(120, 239, 234, 48));
-                    slab.anchoredPosition = center;
-                    invertedGates.Add(slab.GetComponent<Image>());
-                }
-                else if (tile == 'S')
-                {
-                    if (authoredSensorButton && p == current.Sensor) continue;
-                    // 感应格：只有逆闸关卡的场景里是白模（其余关卡场景里摆的是预制体）。
-                    // 它画在水面之上——"水正压着它、门正关着"必须一眼看得见。
-                    var node = Box("Sensor " + p, mechanismLayer, cell * .62f, cell * .62f,
-                        new Color32(44, 68, 82, 255));
-                    node.anchoredPosition = Point(p);
-                    node.localRotation = Quaternion.Euler(0, 0, 45);
-                    Box("Core", node, cell * .28f, cell * .28f, new Color32(120, 239, 234, 150));
-                    sensorCells.Add(p);
-                    sensorImages.Add(node.GetComponent<Image>());
                 }
             }
         }
@@ -2288,8 +2257,11 @@ namespace WaterTurn
             fishFacing = FishFacing.Right;
             fishShown = (FishFacing)(-1);
             Load();
+            respawning = true;
             busy = true;
+            yield return new WaitForSecondsRealtime(WaterFx.BlackHoldSeconds);
             yield return WaterFx.Instance.DeathTide(FishScreenPoint(), opening: true);
+            respawning = false;
             busy = false;
         }
 
@@ -2327,6 +2299,8 @@ namespace WaterTurn
                 yield return exitView.Release();
             else
                 yield return new WaitForSecondsRealtime(.35f);
+            if (!IsTutorial && index >= Campaign.VisibleLevels)
+                yield return ShowHiddenClearPopup();
             if (IsTutorial)
             {
                 int nextStep = TutorialStep + 1;
@@ -2356,6 +2330,68 @@ namespace WaterTurn
                 }
                 WaterFx.GoToHub(index);
             }
+        }
+
+        IEnumerator ShowHiddenClearPopup()
+        {
+            if (hud == null)
+            {
+                yield return new WaitForSecondsRealtime(1.6f);
+                yield break;
+            }
+            var root = new GameObject("HiddenClearPopup", typeof(RectTransform), typeof(CanvasGroup));
+            var rect = (RectTransform)root.transform;
+            rect.SetParent(hud.transform, false);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = Vector2.zero;
+            rect.offsetMax = Vector2.zero;
+            rect.SetAsLastSibling();
+
+            var group = root.GetComponent<CanvasGroup>();
+            group.alpha = 0f;
+            group.blocksRaycasts = true;
+
+            var veil = HubUi.NewImage(rect, "Veil", Vector2.zero, Vector2.zero, null, new Color32(6, 15, 22, 190));
+            veil.rectTransform.anchorMin = Vector2.zero;
+            veil.rectTransform.anchorMax = Vector2.one;
+            veil.rectTransform.offsetMin = Vector2.zero;
+            veil.rectTransform.offsetMax = Vector2.zero;
+
+            var card = HubUi.NewImage(rect, "Card", Vector2.zero, new Vector2(360, 112), roundedSprite,
+                new Color32(14, 30, 42, 240));
+            card.type = Image.Type.Sliced;
+
+            var caption = HubUi.NewText(card.rectTransform, "Caption", "潮回来了。", 34,
+                new Color32(252, 244, 214, 255), TextAnchor.MiddleCenter, Vector2.zero, new Vector2(320, 80));
+            var outline = caption.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(5, 14, 22, 255);
+            outline.effectDistance = new Vector2(2, -2);
+
+            const float fadeIn = .45f;
+            for (float t = 0f; t < fadeIn; t += Time.unscaledDeltaTime)
+            {
+                group.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / fadeIn));
+                yield return null;
+            }
+            group.alpha = 1f;
+
+            const float hold = 1.9f;
+            for (float t = 0f; t < hold; t += Time.unscaledDeltaTime)
+            {
+                if (t >= .45f && (Keyboard.current?.anyKey.wasPressedThisFrame == true ||
+                    Mouse.current?.leftButton.wasPressedThisFrame == true))
+                    break;
+                yield return null;
+            }
+
+            const float fadeOut = .35f;
+            for (float t = 0f; t < fadeOut; t += Time.unscaledDeltaTime)
+            {
+                group.alpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / fadeOut));
+                yield return null;
+            }
+            Destroy(root);
         }
 
         void SetHudStatus(string message)
@@ -2542,16 +2578,15 @@ namespace WaterTurn
                 if (index < Campaign.VisibleLevels && (index + 1) % Campaign.LevelsPerChapter == 0)
                     GameSession.MarkChapterCleared(Campaign.Chapter(index));
                 if (index == 0)
-                {
-                    PlayerPrefs.SetInt(GameSession.HiddenUnlockedKey, 1);
                     PlayerPrefs.SetInt(GameSession.HubPearlKey, 1);
-                }
                 if (index >= Campaign.VisibleLevels)
                     PlayerPrefs.SetInt(GameSession.HiddenClearedKey, 1);
                 GameSession.RecordLevelClear(index);
+                if (GameSession.AllMainLevelsCleared)
+                    PlayerPrefs.SetInt(GameSession.HiddenUnlockedKey, 1);
                 PlayerPrefs.Save();
                 SetHudStatus(index >= Campaign.VisibleLevels
-                    ? "隐藏关完成！回声沉入水底。"
+                    ? "潮回来了。"
                     : index == Campaign.VisibleLevels - 1
                         ? "通关！全部二十五关已完成。"
                         : GameSession.NextLevelAfterClear(index) >= 0 ? "到达出口，即将进入下一关。" : "本章完成，即将返回地图。");
@@ -2572,11 +2607,9 @@ namespace WaterTurn
                 SetHudStatus(
                     AliveWater(result) < AliveWater(source) ? "海绵吸走了一格水 —— 它不会再回来了。" :
                     !source.Pearl && result.Pearl ? "已收集珍珠。现在可以交付了。" :
-                    source.Gate && !result.Gate && current.HasInvertedGate
-                        ? "水压住了感应格，逆闸合上了 —— 先把水挪开。" :
                     !source.Gate && result.Gate ? (current.Plates.Length > 0 && !SameBoxes(source, result)
                         ? "箱子压住重压格，闸门已打开。"
-                        : current.HasInvertedGate ? "感应格让开，逆闸重新放行。" : "感应格进水，闸门已打开。") :
+                        : "时效按钮进水，闸门已打开。") :
                     result.Fish == current.Exit ? "先收集珍珠，出口才会开启。" :
                     boxMotion != null ? "箱子已穿过传送门，留意另一端的水路。" :
                     !SameBoxes(source, result) ? "箱子已移位，留意新的水路。" : "水已落定。");
@@ -2860,7 +2893,7 @@ namespace WaterTurn
         void AnimateTimedSensor()
         {
             if (timedSensorButton == null) return;
-            float response = !authoredSensorButton && timedSensorTarget > timedSensorDepth ? .035f : .085f;
+            float response = timedSensorTarget > timedSensorDepth ? .035f : .085f;
             timedSensorDepth = Mathf.SmoothDamp(timedSensorDepth, timedSensorTarget, ref timedSensorVelocity,
                 response, Mathf.Infinity, Time.unscaledDeltaTime);
             var rect = timedSensorButton.rectTransform;
@@ -2872,7 +2905,7 @@ namespace WaterTurn
 
         bool SensorOccupied(Position state)
         {
-            int button = current.Latch >= 0 ? current.Latch : current.Sensor;
+            int button = current.Latch;
             return button >= 0 && Array.IndexOf(state.Water, button) >= 0;
         }
 
@@ -2906,7 +2939,7 @@ namespace WaterTurn
             if (geometry != null) geometry.localRotation = Quaternion.Euler(0, 0, -angle);
             portalFlashes.Clear();
             Vector2 exitCenter = current.Exit >= 0 ? Point(current.Exit) : Vector2.zero;
-            int buttonCell = authoredSensorButton ? current.Sensor : current.Latch;
+            int buttonCell = current.Latch;
             bool animateSensorPass = !hubMode && index >= 10 && index < 15 && current.HasLatch;
             bool paintTimedSensor = buttonCell >= 0 && (timedSensorButton != null || animateSensorPass);
             if (paintTimedSensor)
@@ -2977,7 +3010,7 @@ namespace WaterTurn
                     undoFade = emerge;
                 }
                 // A timed button also reacts to water that slides across the cell without stopping.
-                if (paintTimedSensor && (!authoredSensorButton || source.Water[i] == buttonCell || target.Water[i] == buttonCell))
+                if (paintTimedSensor)
                 {
                     float distance = Vector2.Distance(waterLocation, timedSensorCenter);
                     float contact = 1f - Mathf.SmoothStep(0f, 1f, distance / (cell * .65f));
@@ -3058,14 +3091,6 @@ namespace WaterTurn
                 latchImages[i].color = System.Array.IndexOf(target.Water, latchCells[i]) >= 0
                     ? new Color32(120, 239, 234, 255)
                     : new Color32(255, 188, 112, 255);
-            for (int i = 0; i < sensorImages.Count; i++)
-                sensorImages[i].color = System.Array.IndexOf(target.Water, sensorCells[i]) >= 0
-                    ? new Color32(120, 239, 234, 255)
-                    : new Color32(44, 68, 82, 255);
-            for (int i = 0; i < invertedGates.Count; i++)
-                invertedGates[i].color = target.Gate
-                    ? new Color32(120, 239, 234, 48)
-                    : new Color32(120, 239, 234, 232);
             // 反向按钮：水位就是开关。任意一格水停在 r 上，全场箭头整排转 180°；
             // 水一离开就转回去。状态直接用 target.Water 推导，不另存 bool，
             // 所以撤销、重放、提示都自动一致。
@@ -3135,7 +3160,7 @@ namespace WaterTurn
                 gate.color = target.Gate ? new Color32(255, 193, 124, 53) : Amber;
             UpdateSensorSound(paintTimedSensor ? timedSensorTarget >= (sensorSoundPressed ? .12f : .20f)
                 : SensorOccupied(progress >= 1f ? target : source), playSensorAudio);
-            if (sensor != null && !authoredSensorButton)
+            if (sensor != null)
                 sensor.color = target.Gate ? Teal : new Color32(55, 120, 124, 255);
             if (pearl != null) pearl.enabled = !target.Pearl;
         }
@@ -3330,7 +3355,7 @@ namespace WaterTurn
 
         void Restart()
         {
-            if (dying || leaving) return;
+            if (dying || respawning || leaving || WaterFx.Busy) return;
             ClearRestartTutorial();
             overlay?.CloseHint();
             overlay?.ClosePause();
@@ -3350,7 +3375,7 @@ namespace WaterTurn
 
         void ReturnToHub()
         {
-            if (dying || leaving) return;
+            if (dying || respawning || leaving || WaterFx.Busy) return;
             if (hubMode)
             {
                 HubExitRequested?.Invoke();
@@ -3370,7 +3395,7 @@ namespace WaterTurn
 
         void JumpToChapterStep(int step)
         {
-            if (dying || leaving || WaterFx.Busy) return;
+            if (dying || respawning || leaving || WaterFx.Busy) return;
             if (IsTutorial)
             {
                 if (step == TutorialStep || !GameSession.IsPalaceStepUnlocked(-1, step)) return;

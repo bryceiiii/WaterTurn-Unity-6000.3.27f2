@@ -143,7 +143,6 @@ namespace WaterTurn.EditorTools
             if (name.StartsWith("Floor")) return '.';
             if (name.StartsWith("Membrane")) return 'M';
             if (name.StartsWith("Gate")) return 'D';
-            if (name.StartsWith("Sensor")) return 'S';
             if (name.StartsWith("Pearl")) return 'K';
             if (name.StartsWith("Exit")) return 'E';
             if (name.StartsWith("Grate")) return 'G';

@@ -215,8 +215,7 @@ namespace WaterTurn
 
         public void PlayGateChanges(Level level, Position before, Position after)
         {
-            bool mainChanged = before.Gate != after.Gate &&
-                (level.Tiles.IndexOf('D') >= 0 || level.HasInvertedGate);
+            bool mainChanged = before.Gate != after.Gate && level.Tiles.IndexOf('D') >= 0;
             bool plateChanged = level.HasPlateGate && before.PlateGate != after.PlateGate;
             if ((mainChanged && after.Gate) || (plateChanged && after.PlateGate))
                 PlaySteadyOneShot(gateOpen, MixOr(m => m.gateOpen, 1f));

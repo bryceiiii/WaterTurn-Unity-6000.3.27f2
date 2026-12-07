@@ -98,9 +98,10 @@ namespace WaterTurn
         IEnumerator EnterRoomRoutine(HubRoomView target, int spawn)
         {
             transitioning = true;
-            yield return WaterFx.Close(.26f);
+            yield return WaterFx.Close();
             ActivateRoomImmediate(target, spawn);
-            yield return WaterFx.Open(.26f);
+            yield return new WaitForSecondsRealtime(WaterFx.BlackHoldSeconds);
+            yield return WaterFx.Open();
             transitioning = false;
         }
 
