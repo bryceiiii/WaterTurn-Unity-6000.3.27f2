@@ -235,13 +235,11 @@ namespace WaterTurn
         RectTransform palaceEnterPrompt, palaceLevelPicker;
         RawImage palaceEnterKey;
         readonly Button[] palaceLevelButtons = new Button[Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount)];
-        readonly Text[] palaceLevelNumbers = new Text[Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount)];
-        static readonly string[] PalaceStepNumerals = { "I", "II", "III", "IV", "V" };
-        Sprite palaceArch, palaceArchSelected, palaceArchCleared, palaceArchLocked;
+        readonly Image[] palaceBeadCores = new Image[Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount)];
+        Image palaceBeadActiveGlow, palaceBeadActiveRing;
         Image palacePickerRipple;
         float palacePickerOpenedAt;
         float palaceStepTurnedAt = float.NegativeInfinity;
-        int palaceStepTurnDirection;
         const int TutorialPalace = -1;
         const int NoPalace = -2;
         int entryPalace = NoPalace;
@@ -269,11 +267,13 @@ namespace WaterTurn
         Vector2 cameraVelocity;
         static bool startMenuAccepted;
         static bool tutorialArrival;
-        bool startMenuOpen, openingCueActive;
+        bool startMenuOpen, startMenuDismissing, startMenuOverview, openingCueActive;
         int startMenuClosedFrame = -1;
         Transform hudCanvas;
         CanvasGroup startMenu;
-        Text titlePrompt;
+        Text titleSubtitle, titlePrompt;
+        Image startWaterBaseImage;
+        StartTitleWaterView startTitleWater;
         SceneMusic titleMusic;
         PausePanel pausePanel;
 
@@ -353,7 +353,7 @@ namespace WaterTurn
                     DrawState(Room, Room.State);
                 }
             }
-            waterSurface = new WaterSurface(Room.Level, 1f, "Art/Water/WaterSprite");
+            waterSurface = new WaterSurface(Room.Level, 1f, "Art/Water/WaterSprite", Room.Level.SpringCount > 8);
             waterSurface.UpdateTransform(Room.Root);
             foreach (var drop in Room.Water) drop.sharedMaterial = waterSurface.Material;
             BuildHud();
@@ -1732,8 +1732,8 @@ namespace WaterTurn
             Color fishColor = room.Fish.color;
             sceneTitle.enabled = true;
             sceneTitle.text = tutorial
-                ? $"00 教程 · {Campaign.Tutorials[level].Name}"
-                : $"第 {palace + 1} 章 · {Campaign.Levels[level].Name}";
+                ? "基础教程"
+                : ChapterThemeTitle(level >= Campaign.VisibleLevels ? Campaign.Chapter(level) : palace);
             var seal = tutorial ? tutorialSeal : palaceSeals[palace];
             var frames = tutorial ? tutorialPortalIdle : PortalFramesFor(palace, GameSession.IsChapterCleared(palace));
             const float entrySeconds = .96f;
@@ -1959,6 +1959,15 @@ namespace WaterTurn
             RefreshGuideBeacon();
         }
 
+        static string ChapterThemeTitle(int chapter)
+        {
+            if (chapter < 0 || chapter >= Campaign.Chapters.Length) return "";
+            string raw = Campaign.Chapters[chapter];
+            int slash = raw.IndexOf('/');
+            string theme = slash >= 0 ? raw.Substring(slash + 1).Trim() : raw;
+            return chapter < 5 ? $"第 {chapter + 1} 章 · {theme}" : $"EX · {theme}";
+        }
+
         void PlayHubMusic()
         {
             var mix = AudioMixConfig.Current;
@@ -1969,6 +1978,7 @@ namespace WaterTurn
         void BuildStartMenu()
         {
             startMenuOpen = true;
+            startMenuDismissing = false;
             titleMusic = gameObject.AddComponent<SceneMusic>();
             var mix = AudioMixConfig.Current;
             titleMusic.Play("Audio/Aquaria", .7f * (mix != null ? mix.hubMusic : AudioMixConfig.DefaultHubMusicVolume));
@@ -1980,34 +1990,39 @@ namespace WaterTurn
 
             var root = ForgeUi.Fill(ForgeUi.Node(hudCanvas, "TideTurn Start Menu"));
             startMenu = root.gameObject.AddComponent<CanvasGroup>();
-            root.gameObject.AddComponent<Image>().color = Color.black;
+            root.gameObject.AddComponent<Image>().color = new Color32(2, 6, 14, 255);
+
+            var waterFill = ForgeUi.Node(root, "Water Base");
+            waterFill.anchorMin = Vector2.zero;
+            waterFill.anchorMax = new Vector2(1f, 0.2f);
+            waterFill.offsetMin = waterFill.offsetMax = Vector2.zero;
+            var waterFillImage = waterFill.gameObject.AddComponent<Image>();
+            waterFillImage.color = new Color32(3, 13, 25, 255);
+            waterFillImage.raycastTarget = false;
+            startWaterBaseImage = waterFillImage;
 
             var frame = ForgeUi.Node(root, "Menu Layout");
             frame.anchorMin = frame.anchorMax = frame.pivot = Vector2.one * .5f;
             frame.sizeDelta = new Vector2(1280, 720);
             var title = ForgeUi.Fill(ForgeUi.Node(frame, "Title Screen"));
-            var titleColor = new Color32(18, 112, 119, 255);
-            ForgeUi.Label(title, "转潮", 108, titleColor, TextAnchor.MiddleCenter, 240, 196, 800, 126)
-                .fontStyle = FontStyle.Bold;
-            ForgeUi.Label(title, "TIDE TURN", 66, titleColor, TextAnchor.MiddleCenter, 240, 305, 800, 90)
-                .fontStyle = FontStyle.Bold;
+            var titleColor = new Color32(18, 112, 119, 210);
+            titleSubtitle = ForgeUi.Label(title, "TIDE TURN", 52, titleColor, TextAnchor.MiddleCenter, 240, 305, 800, 72);
+            titleSubtitle.fontStyle = FontStyle.Bold;
+            var waterTitle = ForgeUi.Fill(ForgeUi.Node(title, "Title Water View"));
+            waterTitle.gameObject.AddComponent<RawImage>();
+            startTitleWater = waterTitle.gameObject.AddComponent<StartTitleWaterView>();
             titlePrompt = ForgeUi.Label(title, "按任意键继续", 22, Color.white,
-                TextAnchor.MiddleCenter, 320, 474, 640, 42);
+                TextAnchor.MiddleCenter, 320, 650, 640, 42);
         }
 
         void EnterFromStartMenu()
         {
-            if (!startMenuOpen || !startMenu.interactable || WaterFx.Busy) return;
+            if (!startMenuOpen || startMenuDismissing || !startMenu.interactable || WaterFx.Busy) return;
             titleMusic.FadeOut();
-            startMenuOpen = false;
+            startMenuDismissing = true;
             startMenuAccepted = true;
-            startMenuClosedFrame = Time.frameCount;
             startMenu.interactable = startMenu.blocksRaycasts = false;
             EventSystem.current?.SetSelectedGameObject(null);
-            hudGroup.gameObject.SetActive(true);
-            if (GameSession.LevelsCleared <= 0 && !GameSession.NeedsTutorial)
-                StartCoroutine(PlayOpeningCue(.42f + 2.6f));
-            RefreshGuideBeacon();
             StartCoroutine(FadeStartMenu());
         }
 
@@ -2026,21 +2041,81 @@ namespace WaterTurn
 
         IEnumerator FadeStartMenu()
         {
-            const float fadeSeconds = .42f;
+            const float waterFadeOutSeconds = .35f;
+            const float sceneFadeInSeconds = .55f;
+            const float panoramaHoldSeconds = .85f;
             CanvasGroup menu = startMenu;
-            for (float t = 0f; t < fadeSeconds; t += Time.unscaledDeltaTime)
+            RawImage waterRaw = startTitleWater != null ? startTitleWater.GetComponent<RawImage>() : null;
+            if (startTitleWater != null) startTitleWater.TriggerFlowDown();
+            Color subStart = titleSubtitle != null ? titleSubtitle.color : Color.clear;
+            Color promptStart = titlePrompt != null ? titlePrompt.color : Color.clear;
+
+            // 1. Wait until all title water droplets have completely fallen into the water.
+            for (float t = 0f; t < 1.8f; t += Time.unscaledDeltaTime)
             {
-                menu.alpha = 1f - Mathf.SmoothStep(0f, 1f, t / fadeSeconds);
+                float textFade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 0.28f));
+                if (titleSubtitle != null)
+                    titleSubtitle.color = new Color(subStart.r, subStart.g, subStart.b, subStart.a * textFade);
+                if (titlePrompt != null)
+                    titlePrompt.color = new Color(promptStart.r, promptStart.g, promptStart.b, promptStart.a * textFade);
+                if (t >= 0.55f && (startTitleWater == null || startTitleWater.IsFlowComplete))
+                    break;
+                yield return null;
+            }
+            if (titleSubtitle != null) titleSubtitle.color = new Color(subStart.r, subStart.g, subStart.b, 0f);
+            if (titlePrompt != null) titlePrompt.color = new Color(promptStart.r, promptStart.g, promptStart.b, 0f);
+            yield return new WaitForSecondsRealtime(0.15f);
+
+            // 2. Fade out the water surface to pure dark before revealing the hub scene.
+            Color baseColor = startWaterBaseImage != null ? startWaterBaseImage.color : Color.clear;
+            for (float t = 0f; t < waterFadeOutSeconds; t += Time.unscaledDeltaTime)
+            {
+                float a = 1f - Mathf.SmoothStep(0f, 1f, t / waterFadeOutSeconds);
+                if (waterRaw != null) waterRaw.color = new Color(1f, 1f, 1f, a);
+                if (startWaterBaseImage != null)
+                    startWaterBaseImage.color = new Color(baseColor.r, baseColor.g, baseColor.b, baseColor.a * a);
+                yield return null;
+            }
+
+            // 3. Fade in the hub scene in panoramic overview.
+            startMenuOverview = true;
+            startMenuOpen = false;
+            startMenuDismissing = false;
+            startMenuClosedFrame = Time.frameCount;
+            FocusCamera(world.position);
+            view.orthographicSize = Mathf.Max(10.5f, 13.5f / view.aspect);
+            PlayHubMusic();
+
+            for (float t = 0f; t < sceneFadeInSeconds; t += Time.unscaledDeltaTime)
+            {
+                menu.alpha = 1f - Mathf.SmoothStep(0f, 1f, t / sceneFadeInSeconds);
                 yield return null;
             }
             Destroy(menu.gameObject);
-            PlayHubMusic();
+
+            // 4. Hold panoramic view briefly, then return to the fish perspective.
+            yield return new WaitForSecondsRealtime(panoramaHoldSeconds);
+            startMenuOverview = false;
+
+            hudGroup.gameObject.SetActive(true);
+            hudGroup.alpha = 0f;
+            if (GameSession.LevelsCleared <= 0 && !GameSession.NeedsTutorial)
+                StartCoroutine(PlayOpeningCue(2.6f));
+            RefreshGuideBeacon();
+
+            const float hudFadeSeconds = .35f;
+            for (float t = 0f; t < hudFadeSeconds; t += Time.unscaledDeltaTime)
+            {
+                hudGroup.alpha = Mathf.SmoothStep(0f, 1f, t / hudFadeSeconds);
+                yield return null;
+            }
+            hudGroup.alpha = 1f;
         }
 
         void UpdateTutorialMoveKey()
         {
             if (tutorialMoveKey == null) return;
-            bool show = GameSession.NeedsTutorial && !startMenuOpen && !introActive && !overview &&
+            bool show = GameSession.NeedsTutorial && !startMenuOpen && !startMenuOverview && !introActive && !overview &&
                 !dying && !WaterFx.Busy && pausePanel?.IsOpen != true && Room.State.Fish != TutorialWaterCell;
             tutorialMoveKey.gameObject.SetActive(show);
             if (!show) return;
@@ -2071,48 +2146,48 @@ namespace WaterTurn
             else
                 HubUi.NewText(palaceEnterPrompt, "F", "F", 18, Paper,
                     TextAnchor.MiddleCenter, new Vector2(-18, 0), Vector2.one * 30);
-            var caption = HubUi.NewText(palaceEnterPrompt, "Enter", "进入", 14, Paper,
-                TextAnchor.MiddleLeft, new Vector2(20, 0), new Vector2(40, 24));
+            var caption = HubUi.NewText(palaceEnterPrompt, "Enter", "进入", 18, new Color32(250, 253, 255, 255),
+                TextAnchor.MiddleLeft, new Vector2(24, 0), new Vector2(56, 30));
             var outline = caption.gameObject.AddComponent<Outline>();
             outline.effectColor = Ink;
             outline.effectDistance = new Vector2(1, -1);
 
-            palaceLevelPicker = HubUi.NewRect(hud, "Palace Quick Select", Vector2.zero, new Vector2(144, 28));
+            palaceLevelPicker = HubUi.NewRect(hud, "Palace Quick Select", Vector2.zero, new Vector2(180, 36));
             var ripple = Resources.Load<Sprite>("Art/Hub/Fx/Ripple/ripple_3");
             if (ripple != null)
                 palacePickerRipple = HubUi.NewImage(palaceLevelPicker, "Tide Ripple", new Vector2(0, -6),
-                    new Vector2(92, 20), ripple, Color.clear);
-            palaceArch = Resources.Load<Sprite>("Art/Tutorial/PalaceLevelArch");
-            palaceArchSelected = Resources.Load<Sprite>("Art/Tutorial/PalaceLevelArchSelected") ?? palaceArch;
-            palaceArchCleared = Resources.Load<Sprite>("Art/Tutorial/PalaceLevelArchCleared") ?? palaceArch;
-            palaceArchLocked = Resources.Load<Sprite>("Art/Tutorial/PalaceLevelArchLocked") ?? palaceArch;
+                    new Vector2(124, 24), ripple, Color.clear);
+            palaceBeadActiveGlow = HubUi.NewImage(palaceLevelPicker, "ActiveGlow", Vector2.zero,
+                new Vector2(48, 48), HubArt.Glow, Color.clear);
+            palaceBeadActiveGlow.raycastTarget = false;
+            palaceBeadActiveRing = HubUi.NewImage(palaceLevelPicker, "ActiveRing", Vector2.zero,
+                new Vector2(34, 34), HubArt.Ring, Color.clear);
+            palaceBeadActiveRing.raycastTarget = false;
             for (int i = 0; i < palaceLevelButtons.Length; i++)
             {
                 int step = i;
-                var chip = HubUi.NewImage(palaceLevelPicker, $"Level {i + 1}", Vector2.zero,
-                    new Vector2(24, 27), palaceArch, Color.white);
-                chip.raycastTarget = true;
-                var button = chip.gameObject.AddComponent<Button>();
-                button.targetGraphic = chip;
+                var socket = HubUi.NewImage(palaceLevelPicker, $"Bead {i + 1}", Vector2.zero,
+                    new Vector2(24, 24), HubArt.Circle, new Color32(6, 18, 26, 175));
+                socket.raycastTarget = true;
+                var button = socket.gameObject.AddComponent<Button>();
+                button.targetGraphic = socket;
                 button.transition = Selectable.Transition.None;
                 button.navigation = new Navigation { mode = Navigation.Mode.None };
                 button.onClick.AddListener(() => SelectPalaceStep(step));
-                string numeral = i < PalaceStepNumerals.Length ? PalaceStepNumerals[i] : $"{i + 1}";
-                var label = HubUi.NewText(chip.transform, "Roman Numeral", numeral, 15, Paper,
-                    TextAnchor.MiddleCenter, Vector2.zero, new Vector2(27, 24));
-                var numberOutline = label.gameObject.AddComponent<Outline>();
-                numberOutline.effectColor = Ink;
-                numberOutline.effectDistance = new Vector2(.8f, -.8f);
-                palaceLevelNumbers[i] = label;
+                var core = HubUi.NewImage(socket.rectTransform, "Core", Vector2.zero,
+                    new Vector2(14, 14), HubArt.Circle, new Color32(142, 188, 198, 145));
+                core.raycastTarget = false;
+                palaceBeadCores[i] = core;
                 palaceLevelButtons[i] = button;
             }
+            palaceBeadActiveRing.transform.SetAsLastSibling();
             palaceEnterPrompt.gameObject.SetActive(false);
             palaceLevelPicker.gameObject.SetActive(false);
         }
 
         int AvailablePalace()
         {
-            if (Room == null || startMenuOpen || overview || introActive || busy || dying ||
+            if (Room == null || startMenuOpen || startMenuOverview || overview || introActive || busy || dying ||
                 Room.Dead || WaterFx.Busy || pausePanel?.IsOpen == true) return NoPalace;
             if (Room.State.Fish == TutorialWaterCell) return TutorialPalace;
             int chapter = PalaceAt(Room.State.Fish);
@@ -2141,7 +2216,6 @@ namespace WaterTurn
         void SetSelectedPalaceStep(int step)
         {
             if (step == selectedPalaceStep) return;
-            palaceStepTurnDirection = step > selectedPalaceStep ? 1 : -1;
             selectedPalaceStep = step;
             palaceStepTurnedAt = Time.unscaledTime;
         }
@@ -2221,6 +2295,9 @@ namespace WaterTurn
                 palacePickerRipple.color = new Color(palaceAccent.r, palaceAccent.g, palaceAccent.b,
                     .32f * Mathf.Sin(Mathf.PI * spread));
             }
+            Vector2 selectedPos = Vector2.zero;
+            float selectedReveal = 0f;
+            float beadWave = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 2.8f);
             for (int i = 0; i < palaceLevelButtons.Length; i++)
             {
                 var button = palaceLevelButtons[i];
@@ -2233,28 +2310,55 @@ namespace WaterTurn
                 float reveal = 1f - Mathf.Pow(1f - progress, 3f);
                 button.interactable = unlocked && progress >= .3f;
                 var rect = (RectTransform)button.transform;
-                float restY = selected ? 2.5f : 0f;
+                float restY = selected ? 3f : 0f;
                 float y = Mathf.Lerp(-8f, restY, reveal);
                 if (progress >= 1f)
                     y = Mathf.Lerp(rect.anchoredPosition.y, restY, 1f - Mathf.Exp(-18f * Time.unscaledDeltaTime));
-                rect.anchoredPosition = new Vector2((i - (count - 1) * .5f) * 27f, y);
-                float scale = Mathf.Lerp(.78f, selected ? 1.08f : 1f, reveal);
+                Vector2 beadPos = new Vector2((i - (count - 1) * .5f) * 34f, y);
+                rect.anchoredPosition = beadPos;
+                rect.sizeDelta = selected ? new Vector2(28f, 28f) : new Vector2(24f, 24f);
+                float pop = selected ? Mathf.Sin(Mathf.Clamp01((Time.unscaledTime - palaceStepTurnedAt) / .22f) * Mathf.PI) * .16f : 0f;
+                float scale = Mathf.Lerp(.74f, (selected ? 1.08f : 1f) + pop, reveal);
                 rect.localScale = Vector3.Lerp(rect.localScale, Vector3.one * scale,
                     1f - Mathf.Exp(-24f * Time.unscaledDeltaTime));
-                float turn = Mathf.Clamp01((Time.unscaledTime - palaceStepTurnedAt) / .32f);
-                float turnAngle = selected ? palaceStepTurnDirection * 76f * Mathf.Pow(1f - turn, 2f) : 0f;
-                rect.localRotation = Quaternion.Euler(0f, turnAngle, 0f);
-                var badge = (Image)button.targetGraphic;
-                badge.sprite = selected ? palaceArchSelected : cleared ? palaceArchCleared : unlocked ? palaceArch : palaceArchLocked;
-                Color badgeColor = !cleared && unlocked ? Color.Lerp(Color.white, palaceAccent, selected ? .65f : .28f)
-                    : Color.white;
-                badgeColor.a = (selected ? 1f : unlocked ? .86f : .66f) * reveal;
-                badge.color = badgeColor;
-                Color numberColor = selected ? palaceAccent
-                    : cleared ? (Color)new Color32(244, 211, 147, 255)
-                    : unlocked ? Paper : (Color)new Color32(126, 153, 172, 255);
-                numberColor.a *= reveal;
-                palaceLevelNumbers[i].color = numberColor;
+                rect.localRotation = Quaternion.identity;
+
+                var socket = (Image)button.targetGraphic;
+                socket.color = new Color(6f / 255f, 18f / 255f, 26f / 255f, (unlocked ? .74f : .54f) * reveal);
+
+                var core = palaceBeadCores[i];
+                core.rectTransform.sizeDelta = selected ? new Vector2(18f, 18f) : new Vector2(14f, 14f);
+                Color coreColor = selected
+                    ? (Color)new Color32(236, 252, 250, 255)
+                    : cleared
+                        ? (Color)new Color32(138, 228, 220, 215)
+                        : unlocked
+                            ? (Color)new Color32(142, 188, 198, 145)
+                            : (Color)new Color32(102, 134, 150, 52);
+                coreColor.a *= reveal;
+                core.color = coreColor;
+
+                if (selected)
+                {
+                    selectedPos = beadPos;
+                    selectedReveal = reveal;
+                }
+            }
+            if (palaceBeadActiveGlow != null)
+            {
+                palaceBeadActiveGlow.rectTransform.anchoredPosition = selectedPos;
+                float glowSize = Mathf.Lerp(44f, 54f, beadWave);
+                palaceBeadActiveGlow.rectTransform.sizeDelta = new Vector2(glowSize, glowSize);
+                palaceBeadActiveGlow.color = new Color(palaceAccent.r, palaceAccent.g, palaceAccent.b,
+                    Mathf.Lerp(.22f, .46f, beadWave) * selectedReveal);
+            }
+            if (palaceBeadActiveRing != null)
+            {
+                palaceBeadActiveRing.rectTransform.anchoredPosition = selectedPos;
+                float ringSize = Mathf.Lerp(33f, 36f, beadWave);
+                palaceBeadActiveRing.rectTransform.sizeDelta = new Vector2(ringSize, ringSize);
+                palaceBeadActiveRing.color = new Color(palaceAccent.r, palaceAccent.g, palaceAccent.b,
+                    .78f * selectedReveal);
             }
         }
 
@@ -2506,7 +2610,7 @@ namespace WaterTurn
 
         void OpenPause()
         {
-            if (startMenuOpen || Room == null || busy || dying || introActive || WaterFx.Busy) return;
+            if (startMenuOpen || startMenuOverview || Room == null || busy || dying || introActive || WaterFx.Busy) return;
             CancelUndoHold();
             pausePanel ??= new PausePanel(hudCanvas, interactionAudio);
             pausePanel.Open();
@@ -2534,16 +2638,19 @@ namespace WaterTurn
             AnimateHubSpikes();
             if (startMenuOpen)
             {
-                float value = .47f + .15f * Mathf.Sin(Time.unscaledTime * 2.8f);
-                titlePrompt.color = new Color(value, value, value);
-                var keyboard = Keyboard.current;
-                if (keyboard?.spaceKey.isPressed == true ||
-                    keyboard?.anyKey.wasPressedThisFrame == true ||
-                    (Mouse.current?.leftButton.wasPressedThisFrame ?? false))
-                    EnterFromStartMenu();
+                if (!startMenuDismissing)
+                {
+                    float value = .47f + .15f * Mathf.Sin(Time.unscaledTime * 2.8f);
+                    titlePrompt.color = new Color(value, value, value);
+                    var keyboard = Keyboard.current;
+                    if (keyboard?.spaceKey.isPressed == true ||
+                        keyboard?.anyKey.wasPressedThisFrame == true ||
+                        (Mouse.current?.leftButton.wasPressedThisFrame ?? false))
+                        EnterFromStartMenu();
+                }
                 return;
             }
-            if (startMenuClosedFrame == Time.frameCount) return;
+            if (startMenuClosedFrame == Time.frameCount || startMenuOverview) return;
             if (Room == null || dying || introActive || WaterFx.Busy) return;
             var keys = Keyboard.current;
             if (pausePanel?.IsOpen == true)
@@ -2636,7 +2743,7 @@ namespace WaterTurn
             UpdateSpatialGuidance();
             if (!introActive && passageFocus == null)
             {
-                bool wideView = overview || startMenuOpen;
+                bool wideView = overview || startMenuOpen || startMenuOverview;
                 Vector2 target = wideView ? (Vector2)world.position : CameraTarget();
                 float smooth = wideView ? OverviewSmoothTime : CameraSmoothTime;
                 FocusCamera(Vector2.SmoothDamp(view.transform.position, target, ref cameraVelocity,

@@ -169,16 +169,22 @@ namespace WaterTurn
         public TutorialPracticeSigns(RectTransform boardFrame, Sprite rounded, string instruction)
         {
             var card = HubUi.NewImage(boardFrame, "Practice Instruction", new Vector2(0f, 56f),
-                new Vector2(620f, 52f), rounded, new Color32(14, 33, 44, 230));
+                new Vector2(680f, 62f), rounded, new Color32(9, 22, 32, 242));
             var rect = card.rectTransform;
             rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0f);
             rect.anchoredPosition = new Vector2(0f, 56f);
             card.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
+            var border = card.gameObject.AddComponent<Outline>();
+            border.effectColor = new Color32(126, 220, 226, 175);
+            border.effectDistance = new Vector2(1.5f, 1.5f);
             group = card.gameObject.AddComponent<CanvasGroup>();
             group.interactable = group.blocksRaycasts = false;
-            var text = HubUi.NewText(rect, "Instruction", instruction, 18, new Color32(235, 247, 249, 255),
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(580f, 44f));
+            var text = HubUi.NewText(rect, "Instruction", instruction, 21, new Color32(252, 254, 255, 255),
+                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(640f, 52f));
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            var shadow = text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color32(3, 10, 16, 225);
+            shadow.effectDistance = new Vector2(1f, -1f);
         }
 
         public void SetHorizontalOffset(float offsetX) { }
@@ -208,6 +214,23 @@ namespace WaterTurn
             var image = rect.gameObject.AddComponent<RawImage>();
             image.texture = texture;
             image.uvRect = Frame(index, false);
+            image.raycastTarget = false;
+            return image;
+        }
+
+        // Four arrow keys (Up, Right, Down, Left), each with Normal (left) and Pressed (right) 16x16 frames.
+        public static Texture2D ArrowTexture => Resources.Load<Texture2D>("Art/Tutorial/ArrowKeys");
+
+        public static Rect ArrowFrame(int index, bool pressed) => new Rect(
+            pressed ? .5f : 0f, .75f - (index % 4) * .25f, .5f, .25f);
+
+        public static RawImage CreateArrow(RectTransform parent, string name, Vector2 position, float size,
+            int index, Texture2D texture)
+        {
+            var rect = HubUi.NewRect(parent, name, position, Vector2.one * size);
+            var image = rect.gameObject.AddComponent<RawImage>();
+            image.texture = texture;
+            image.uvRect = ArrowFrame(index, false);
             image.raycastTarget = false;
             return image;
         }

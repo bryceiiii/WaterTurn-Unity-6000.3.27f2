@@ -1075,7 +1075,7 @@ namespace WaterTurn
                     else
                     {
                     if (keyboard != null &&
-                        (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame || keyboard.gKey.wasPressedThisFrame))
+                        (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame))
                     {
                         overlay.CloseHint();
                     }
@@ -1107,20 +1107,14 @@ namespace WaterTurn
             if (keyboard?.rKey.wasPressedThisFrame == true) { Restart(); return; }
             UpdateUndoHold(keyboard);
             if (keyboard == null || keyboard.zKey.isPressed || keyboard.zKey.wasPressedThisFrame) return;
-            if (!hubMode && !busy && !won && keyboard.gKey.wasPressedThisFrame)
-            {
-                CancelUndoHold();
-                overlay?.OpenQuickHint();
-                return;
-            }
             if (keyboard.hKey.wasPressedThisFrame)
             {
                 if (hubMode) Hint();
-                else
+                else if (!busy && !won)
                 {
                     CancelUndoHold();
                     lastActionTime = Time.unscaledTime;
-                    overlay?.ToggleHint();
+                    overlay?.OpenQuickHint();
                 }
                 return;
             }
@@ -1212,7 +1206,7 @@ namespace WaterTurn
             geometry = boardView.room;
             cell = boardView.cell;
             waterSurface?.Destroy();
-            waterSurface = new WaterSurface(current, cell, "Art/Water/WaterUI");
+            waterSurface = new WaterSurface(current, cell, "Art/Water/WaterUI", StillWaterRoom);
             waterSurface.UpdateTransform(geometry);
             waters = boardView.water ?? new RectTransform[0];
             foams = boardView.foam ?? new RectTransform[0];
@@ -1390,7 +1384,7 @@ namespace WaterTurn
             if (waterGlowLayer != null) Destroy(waterGlowLayer.gameObject);
             CreateWaterGlowLayer();
             foreach (var water in waters) water.SetAsLastSibling();
-            bool denseSprings = current.SpringCount > 8;
+            bool denseSprings = StillWaterRoom;
             bool showSprings = current.HasSpring && !(hubMode && denseSprings);
             // 传送门与出口漩涡画在水面之上、会动的物件之下。
             foreach (var portal in portalImages.Values) portal.rectTransform.SetAsLastSibling();

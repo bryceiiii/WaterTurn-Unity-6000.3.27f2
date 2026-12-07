@@ -12,7 +12,7 @@ namespace WaterTurn
         readonly Matrix4x4 roomToMask;
         public Material Material { get; }
 
-        public WaterSurface(Level level, float cellSize, string shaderPath)
+        public WaterSurface(Level level, float cellSize, string shaderPath, bool denseSprings)
         {
             int width = level.Width * SamplesPerCell;
             int height = level.Height * SamplesPerCell;
@@ -39,7 +39,7 @@ namespace WaterTurn
                         for (int cx = Mathf.Max(0, col - 1); cx <= Mathf.Min(level.Width - 1, col + 1); cx++)
                         {
                             char tile = level.Tiles[cy * level.Width + cx];
-                            if (MechanismTiles.IndexOf(tile) < 0 || (tile == 'o' && level.SpringCount > 8)) continue;
+                            if (MechanismTiles.IndexOf(tile) < 0 || (tile == 'o' && denseSprings)) continue;
                             distance = Mathf.Min(distance, Mathf.Max(Mathf.Abs(gridX - cx), Mathf.Abs(gridY - cy)));
                         }
                     }

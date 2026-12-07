@@ -26,7 +26,7 @@ namespace WaterTurn
         readonly RectTransform audioPage, displayPage, controlsPage;
         readonly Button audioTab, displayTab, controlsTab, screenMode, vsync;
         readonly Image audioTabWaterline, displayTabWaterline, controlsTabWaterline;
-        readonly Text confirmMessage, musicReadout, effectsReadout;
+        readonly Text confirmMessage, musicReadout, effectsReadout, headerTag;
         readonly Slider music, effects;
         readonly Sprite buttonArt, tideCrestArt, tideFillArt;
         Action confirmed;
@@ -50,7 +50,8 @@ namespace WaterTurn
             frame.pixelsPerUnitMultiplier = 4f;
             var panel = Forge.ForgeUi.Place(Forge.ForgeUi.Node(bezel, "Console"), 8, 8, 504, height - 16);
             Forge.ForgeUi.Box(panel, "Header Edge", ButtonBlue, 20, 50, 464, 1);
-            Forge.ForgeUi.Label(panel.transform, "暂停", 24, Paper, TextAnchor.MiddleLeft, 20, 0, 220, 50);
+            Forge.ForgeUi.Label(panel.transform, "暂停", 24, Paper, TextAnchor.MiddleLeft, 20, 0, 120, 50);
+            headerTag = Forge.ForgeUi.Label(panel.transform, "", 15, Muted, TextAnchor.MiddleLeft, 84, 2, 260, 48, false);
             var back = PixelButton(panel.transform, "返回", 15, ButtonBlue, Paper, 380, 8, 104, 35, Back);
             Forge.ForgeUi.Place(Forge.ForgeUi.TextOf(back).rectTransform, 44, 0, 52, 35);
             var keycap = Forge.ForgeUi.Box(back.transform, "Esc Keycap", Color.white, 6, 6, 36, 24);
@@ -236,6 +237,11 @@ namespace WaterTurn
             ShowPage(Page.Display);
         }
 
+        public void SetHeaderTag(string tag)
+        {
+            if (headerTag != null) headerTag.text = tag ?? "";
+        }
+
         public void Open()
         {
             EventSystem.current?.SetSelectedGameObject(null);
@@ -312,20 +318,21 @@ namespace WaterTurn
     internal sealed class LevelOverlayUi
     {
         static readonly Color32 GlassBg = new Color32(12, 29, 39, 178);
-        static readonly Color32 GlassSolid = new Color32(11, 27, 37, 240);
-        static readonly Color32 CardInset = new Color32(18, 42, 54, 212);
-        static readonly Color32 BorderTint = new Color32(94, 168, 178, 130);
-        static readonly Color32 AccentCyan = new Color32(126, 238, 232, 255);
-        static readonly Color32 AccentAmber = new Color32(255, 206, 134, 255);
-        static readonly Color32 PaperText = new Color32(236, 247, 248, 255);
-        static readonly Color32 MutedText = new Color32(174, 204, 211, 255);
+        static readonly Color32 GlassSolid = new Color32(10, 24, 34, 245);
+        static readonly Color32 CardInset = new Color32(10, 23, 33, 240);
+        static readonly Color32 BorderTint = new Color32(94, 168, 178, 150);
+        static readonly Color32 AccentCyan = new Color32(142, 252, 244, 255);
+        static readonly Color32 AccentGold = new Color32(255, 226, 138, 255);
+        static readonly Color32 AccentAmber = new Color32(255, 214, 122, 255);
+        static readonly Color32 PaperText = new Color32(250, 253, 255, 255);
+        static readonly Color32 MutedText = new Color32(214, 234, 242, 255);
         static readonly Color32 BtnIdle = new Color32(22, 52, 65, 224);
         static readonly Color32 BtnPrimary = new Color32(34, 96, 106, 245);
         static readonly Color32 BtnDanger = new Color32(72, 42, 46, 235);
 
-        const float HintWidth = 360f;
-        const float SolverTimeoutSeconds = 0.65f;
-        const int SolverMaxNodes = 25000;
+        const float HintWidth = 410f;
+        const float SolverTimeoutSeconds = 30f;
+        const int SolverMaxNodes = 100000;
 
         readonly MonoBehaviour host;
         readonly Transform canvasRoot;
@@ -360,7 +367,14 @@ namespace WaterTurn
         Coroutine hintGlowRoutine;
         bool hintGlowConsumed;
 
-        // Transient level entry banner
+        // Diegetic chapter progress beads (top-center, outside rotating board)
+        RectTransform beadBar;
+        Image[] beadSockets;
+        Image[] beadCores;
+        Image beadActiveGlow;
+        Coroutine beadPulseRoutine;
+
+        // Transient standalone clear banner (created lazily only for standalone levels)
         RectTransform entryBanner;
         CanvasGroup entryGroup;
         Text entryTitle;
@@ -439,7 +453,7 @@ namespace WaterTurn
             this.onExitTutorialClick = onExitTutorialClick;
 
             BuildControls();
-            BuildEntryBanner();
+            BuildChapterBeads();
             BuildHintDropdown();
             BuildPauseMenu();
             audio?.BindButtons(controls);
@@ -454,7 +468,8 @@ namespace WaterTurn
             hintContentBuiltForLevel = false;
             hintBuiltLevelIndex = -1;
             ApplyTutorialHintOpacity();
-            ShowEntryBanner();
+            RefreshChapterBeads();
+            pausePanel?.SetHeaderTag(FormatPauseLevelNumber());
             if (getLevelIndex() == LevelDefinition.StandaloneIndex) return;
             ShowFirstTimeMechanismToast();
             ShowFirstTimeHintCallout();
@@ -523,6 +538,14 @@ namespace WaterTurn
             ApplyHintButtonVisual(active: false);
         }
 
+        public void ToggleQuickHint()
+        {
+            ClearSelection();
+            if (IsPauseOpen) return;
+            if (IsHintOpen) CloseHint();
+            else OpenQuickHint();
+        }
+
         public void OpenQuickHint()
         {
             OpenHint();
@@ -542,6 +565,7 @@ namespace WaterTurn
             if (IsHintOpen) CloseHint();
             DismissMechanismToastImmediately();
             DismissHintCalloutImmediately();
+            pausePanel.SetHeaderTag(FormatPauseLevelNumber());
             pausePanel.Open();
         }
 
@@ -574,6 +598,10 @@ namespace WaterTurn
                     onRestartClick?.Invoke();
                 });
 
+            BuildActionButton(controls, "Btn_HintKey", "H", -1, "提示",
+                new Vector2(268f, 24f), new Vector2(112f, 48f), ToggleQuickHint,
+                Resources.Load<Texture2D>("Art/Tutorial/HintKey"));
+
             // Question-mark icon button (?)
             var qRect = NewAnchoredRect(controls, "Btn_Hint",
                 Vector2.one, Vector2.one, Vector2.one,
@@ -600,7 +628,7 @@ namespace WaterTurn
         }
 
         Button BuildActionButton(RectTransform parent, string name, string keyLabel, int keyIndex, string actionLabel,
-            Vector2 offset, Vector2 size, Action onClick)
+            Vector2 offset, Vector2 size, Action onClick, Texture2D keyTexture = null)
         {
             var rect = NewAnchoredRect(parent, name,
                 Vector2.zero, Vector2.zero, Vector2.zero, offset, size);
@@ -613,14 +641,21 @@ namespace WaterTurn
             if (onClick != null) btn.onClick.AddListener(() => onClick());
 
             var keyPosition = new Vector2(-size.x * .5f + 24f, 0f);
-            if (TutorialKeycaps.Texture is Texture2D texture)
+            if (keyTexture != null)
+            {
+                var keyRect = HubUi.NewRect(rect, keyLabel, keyPosition, Vector2.one * 38f);
+                var keyImage = keyRect.gameObject.AddComponent<RawImage>();
+                keyImage.texture = keyTexture;
+                keyImage.raycastTarget = false;
+            }
+            else if (keyIndex >= 0 && TutorialKeycaps.Texture is Texture2D texture)
                 TutorialKeycaps.Create(rect, keyLabel, keyPosition, 38f, keyIndex, texture);
             else
                 HubUi.NewText(rect, "Key", keyLabel, 20, PaperText, TextAnchor.MiddleCenter,
                     keyPosition, new Vector2(38f, 38f));
 
-            var cap = HubUi.NewText(rect, "Label", actionLabel, 18, PaperText,
-                TextAnchor.MiddleCenter, new Vector2(19f, 0f), new Vector2(54f, 34f));
+            var cap = HubUi.NewText(rect, "Label", actionLabel, 19, PaperText,
+                TextAnchor.MiddleCenter, new Vector2(19f, 0f), new Vector2(56f, 34f));
             AddShadowOutline(cap);
             return btn;
         }
@@ -674,13 +709,149 @@ namespace WaterTurn
             ApplyHintButtonVisual(IsHintOpen);
         }
 
-        // ----------------------------------------------------------- entry banner
+        // ----------------------------------------------------------- diegetic chapter beads
 
-        void BuildEntryBanner()
+        static readonly Color32 BeadSocketColor = new Color32(6, 18, 26, 145);
+        static readonly Color32 BeadUnreachedColor = new Color32(142, 188, 198, 56);
+        static readonly Color32 BeadClearedColor = new Color32(138, 228, 220, 188);
+        static readonly Color32 BeadCurrentColor = new Color32(236, 252, 250, 245);
+        static readonly Color32 BeadExColor = new Color32(255, 224, 152, 245);
+        static readonly Color32 BeadExGlowColor = new Color32(255, 206, 112, 255);
+
+        void BuildChapterBeads()
         {
-            entryBanner = NewAnchoredRect(canvasRoot, "LevelEntryBanner",
+            const int maxBeads = Campaign.LevelsPerChapter;
+            beadBar = NewAnchoredRect(canvasRoot, "ChapterProgressBeads",
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -18f), new Vector2(280f, 44f));
+                new Vector2(0f, -24f), new Vector2(140f, 24f));
+
+            var cg = beadBar.gameObject.AddComponent<CanvasGroup>();
+            cg.interactable = false;
+            cg.blocksRaycasts = false;
+
+            beadActiveGlow = HubUi.NewImage(beadBar, "ActiveGlow", Vector2.zero, new Vector2(28f, 28f),
+                HubArt.Glow, new Color(AccentCyan.r / 255f, AccentCyan.g / 255f, AccentCyan.b / 255f, 0.28f));
+            beadActiveGlow.raycastTarget = false;
+            beadActiveGlow.gameObject.SetActive(false);
+
+            beadSockets = new Image[maxBeads];
+            beadCores = new Image[maxBeads];
+            for (int i = 0; i < maxBeads; i++)
+            {
+                var socket = HubUi.NewImage(beadBar, "Socket " + i, Vector2.zero, new Vector2(12f, 12f),
+                    HubArt.Circle, BeadSocketColor);
+                socket.raycastTarget = false;
+                beadSockets[i] = socket;
+
+                var core = HubUi.NewImage(socket.rectTransform, "Core", Vector2.zero, new Vector2(7f, 7f),
+                    HubArt.Circle, BeadUnreachedColor);
+                core.raycastTarget = false;
+                beadCores[i] = core;
+            }
+
+            beadBar.gameObject.SetActive(false);
+        }
+
+        void RefreshChapterBeads()
+        {
+            if (beadPulseRoutine != null)
+            {
+                host.StopCoroutine(beadPulseRoutine);
+                beadPulseRoutine = null;
+            }
+            if (beadBar == null) return;
+
+            int idx = getLevelIndex();
+            bool standalone = idx == LevelDefinition.StandaloneIndex;
+            if (standalone)
+            {
+                beadBar.gameObject.SetActive(false);
+                return;
+            }
+
+            bool isTutorial = getIsTutorial != null && getIsTutorial();
+            bool isEx = !isTutorial && idx >= Campaign.VisibleLevels;
+            int count = isEx ? 1 : (isTutorial ? Mathf.Min(GameSession.TutorialCount, beadSockets.Length) : Campaign.LevelsPerChapter);
+            int currentStep = isEx
+                ? 0
+                : isTutorial
+                    ? Mathf.Clamp(getTutorialStep != null ? getTutorialStep() : 0, 0, count - 1)
+                    : idx % Campaign.LevelsPerChapter;
+            int chapter = isTutorial ? -1 : Campaign.Chapter(idx);
+
+            const float spacing = 22f;
+            float startX = -(count - 1) * 0.5f * spacing;
+            Vector2 activePos = Vector2.zero;
+
+            for (int i = 0; i < beadSockets.Length; i++)
+            {
+                bool used = i < count;
+                beadSockets[i].gameObject.SetActive(used);
+                if (!used) continue;
+
+                Vector2 pos = new Vector2(startX + i * spacing, 0f);
+                beadSockets[i].rectTransform.anchoredPosition = pos;
+                bool isCurrent = i == currentStep;
+                bool isCleared = isEx
+                    ? PlayerPrefs.GetInt(GameSession.HiddenClearedKey, 0) != 0
+                    : GameSession.IsPalaceStepCleared(chapter, i);
+
+                beadSockets[i].rectTransform.sizeDelta = isCurrent ? new Vector2(14f, 14f) : new Vector2(12f, 12f);
+                beadCores[i].rectTransform.sizeDelta = isCurrent ? new Vector2(9f, 9f) : new Vector2(7f, 7f);
+                beadCores[i].color = isCurrent
+                    ? (isEx ? BeadExColor : BeadCurrentColor)
+                    : isCleared
+                        ? BeadClearedColor
+                        : BeadUnreachedColor;
+
+                if (isCurrent) activePos = pos;
+            }
+
+            beadBar.gameObject.SetActive(true);
+            beadActiveGlow.rectTransform.anchoredPosition = activePos;
+            beadActiveGlow.gameObject.SetActive(true);
+            beadPulseRoutine = host.StartCoroutine(PulseActiveBead(isEx ? BeadExGlowColor : AccentCyan));
+        }
+
+        IEnumerator PulseActiveBead(Color32 glowTint)
+        {
+            float t = 0f;
+            while (beadActiveGlow != null && beadBar != null && beadBar.gameObject.activeSelf)
+            {
+                t += Time.unscaledDeltaTime;
+                float wave = 0.5f + 0.5f * Mathf.Sin(t * 2.4f);
+                float alpha = Mathf.Lerp(0.16f, 0.40f, wave);
+                float size = Mathf.Lerp(24f, 30f, wave);
+                beadActiveGlow.color = new Color(glowTint.r / 255f, glowTint.g / 255f, glowTint.b / 255f, alpha);
+                beadActiveGlow.rectTransform.sizeDelta = new Vector2(size, size);
+                yield return null;
+            }
+            beadPulseRoutine = null;
+        }
+
+        string FormatPauseLevelNumber()
+        {
+            int idx = getLevelIndex();
+            if (idx == LevelDefinition.StandaloneIndex) return "";
+            if (getIsTutorial != null && getIsTutorial())
+            {
+                int tutStep = Mathf.Max(0, getTutorialStep != null ? getTutorialStep() : 0);
+                return $"0-{tutStep + 1}";
+            }
+            if (idx >= Campaign.VisibleLevels) return "EX";
+            int chapter = idx / Campaign.LevelsPerChapter + 1;
+            int step = idx % Campaign.LevelsPerChapter + 1;
+            return $"{chapter}-{step}";
+        }
+
+        // ----------------------------------------------------------- standalone clear banner
+
+        void EnsureStandaloneBanner()
+        {
+            if (entryBanner != null) return;
+            entryBanner = NewAnchoredRect(canvasRoot, "StandaloneClearBanner",
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, -18f), new Vector2(300f, 52f));
             entryGroup = entryBanner.gameObject.AddComponent<CanvasGroup>();
             entryGroup.interactable = false;
             entryGroup.blocksRaycasts = false;
@@ -688,43 +859,26 @@ namespace WaterTurn
             var bg = entryBanner.gameObject.AddComponent<Image>();
             bg.sprite = rounded;
             bg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            bg.color = new Color32(10, 26, 35, 196);
+            bg.color = new Color32(10, 26, 35, 220);
             bg.raycastTarget = false;
 
             var outline = entryBanner.gameObject.AddComponent<Outline>();
             outline.effectColor = BorderTint;
             outline.effectDistance = new Vector2(1f, 1f);
 
-            entryTitle = HubUi.NewText(entryBanner, "Title", "", 18, PaperText,
-                TextAnchor.MiddleCenter, new Vector2(0f, 5f), new Vector2(260f, 24f));
+            entryTitle = HubUi.NewText(entryBanner, "Title", "", 20, PaperText,
+                TextAnchor.MiddleCenter, new Vector2(0f, 7f), new Vector2(280f, 26f));
             AddShadowOutline(entryTitle);
 
-            entryChapter = HubUi.NewText(entryBanner, "Chapter", "", 11, AccentCyan,
-                TextAnchor.MiddleCenter, new Vector2(0f, -12f), new Vector2(260f, 16f));
+            entryChapter = HubUi.NewText(entryBanner, "Chapter", "", 15, AccentGold,
+                TextAnchor.MiddleCenter, new Vector2(0f, -14f), new Vector2(280f, 20f));
+            AddTextShadow(entryChapter);
             entryBanner.gameObject.SetActive(false);
-        }
-
-        void ShowEntryBanner()
-        {
-            if (entryRoutine != null) host.StopCoroutine(entryRoutine);
-            var level = getCurrentLevel();
-            if (level == null || entryBanner == null) return;
-            int idx = getLevelIndex();
-            bool standalone = idx == LevelDefinition.StandaloneIndex;
-            int tutStep = Mathf.Max(0, getTutorialStep != null ? getTutorialStep() : 0);
-            entryTitle.text = standalone ? level.Name : getIsTutorial()
-                ? $"{tutStep + 1:00} / {GameSession.TutorialCount}  {level.Name}"
-                : idx >= Campaign.VisibleLevels
-                    ? "EX  " + level.Name
-                    : (idx + 1).ToString("00") + "  " + level.Name;
-            entryChapter.text = standalone ? "备选关卡" : getIsTutorial()
-                ? $"00 基础教程 · {tutStep + 1} / {GameSession.TutorialCount}"
-                : Campaign.Chapters[Campaign.Chapter(idx)];
-            entryRoutine = host.StartCoroutine(AnimateTransientBanner(entryBanner, entryGroup, 0.25f, 1.85f, 0.55f));
         }
 
         public void ShowStandaloneClear(int steps)
         {
+            EnsureStandaloneBanner();
             if (entryRoutine != null) host.StopCoroutine(entryRoutine);
             entryTitle.text = "备选关卡完成";
             entryChapter.text = $"步数 {steps}";
@@ -749,10 +903,10 @@ namespace WaterTurn
 
             // Show at most 2 new mechanisms per toast to stay unobtrusive below the board.
             int count = Mathf.Min(unseen.Count, 2);
-            float rowH = 38f;
-            float pad = 12f;
-            float totalH = pad * 2f + count * rowH + (count > 1 ? 6f : 0f);
-            float width = 430f;
+            float rowH = 54f;
+            float pad = 14f;
+            float totalH = pad * 2f + count * rowH + (count > 1 ? 8f : 0f);
+            float width = 520f;
 
             mechanismToast = NewAnchoredRect(canvasRoot, "NewMechanismToast",
                 new Vector2(0.5f, 0f), new Vector2(0.5f, 0f), new Vector2(0.5f, 0f),
@@ -764,11 +918,10 @@ namespace WaterTurn
             var bg = mechanismToast.gameObject.AddComponent<Image>();
             bg.sprite = rounded;
             bg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            bg.color = new Color32(10, 26, 36, 224);
+            PausePanel.ApplySkin(bg, hintFrame);
+            bg.pixelsPerUnitMultiplier = 4f;
+            bg.color = hintFrame != null ? new Color32(165, 190, 220, 255) : GlassSolid;
             bg.raycastTarget = false;
-            var border = mechanismToast.gameObject.AddComponent<Outline>();
-            border.effectColor = new Color32(114, 218, 214, 155);
-            border.effectDistance = new Vector2(1.2f, 1.2f);
 
             var board = getBoardView();
             float y = totalH * .5f - pad - rowH * .5f;
@@ -776,16 +929,18 @@ namespace WaterTurn
             {
                 var spec = unseen[i];
                 var row = HubUi.NewRect(mechanismToast, "Row_" + i, new Vector2(0f, y),
-                    new Vector2(width - 20f, rowH));
-                var icon = LevelHints.CreateMechanismIcon(row, spec.Kind, 32f, board, rounded);
-                icon.anchoredPosition = new Vector2(-(width - 20f) * .5f + 18f, 0f);
+                    new Vector2(width - 24f, rowH));
+                var icon = LevelHints.CreateMechanismIcon(row, spec.Kind, 36f, board, rounded);
+                icon.anchoredPosition = new Vector2(-(width - 24f) * .5f + 20f, 0f);
 
-                var label = HubUi.NewText(row, "Desc", spec.Name + "：" + spec.Description, 13, PaperText,
-                    TextAnchor.MiddleLeft, new Vector2(20f, 0f), new Vector2(width - 68f, rowH));
+                string richDesc = $"<color=#FFE28A>{spec.Name}：</color>{spec.Description}";
+                var label = HubUi.NewText(row, "Desc", richDesc, 18, PaperText,
+                    TextAnchor.MiddleLeft, new Vector2(24f, 0f), new Vector2(width - 78f, rowH));
                 label.horizontalOverflow = HorizontalWrapMode.Wrap;
                 label.verticalOverflow = VerticalWrapMode.Overflow;
-                label.lineSpacing = 1.1f;
-                y -= rowH + 6f;
+                label.lineSpacing = 1.18f;
+                AddTextShadow(label);
+                y -= rowH + 8f;
             }
 
             mechanismToastRoutine = host.StartCoroutine(
@@ -825,7 +980,7 @@ namespace WaterTurn
 
             hintCallout = NewAnchoredRect(canvasRoot, "HintKeyCallout",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-20f, -62f), new Vector2(138f, 30f));
+                new Vector2(-20f, -68f), new Vector2(176f, 38f));
             hintCalloutGroup = hintCallout.gameObject.AddComponent<CanvasGroup>();
             hintCalloutGroup.interactable = false;
             hintCalloutGroup.blocksRaycasts = false;
@@ -833,14 +988,14 @@ namespace WaterTurn
             var bg = hintCallout.gameObject.AddComponent<Image>();
             bg.sprite = rounded;
             bg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            bg.color = new Color32(10, 26, 36, 220);
+            bg.color = new Color32(10, 24, 34, 240);
             bg.raycastTarget = false;
             var border = hintCallout.gameObject.AddComponent<Outline>();
-            border.effectColor = new Color32(114, 218, 214, 155);
+            border.effectColor = new Color32(138, 232, 226, 185);
             border.effectDistance = new Vector2(1f, 1f);
 
-            var txt = HubUi.NewText(hintCallout, "Caption", "按 H 打开提示", 12, AccentCyan,
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(126f, 26f));
+            var txt = HubUi.NewText(hintCallout, "Caption", "按 H 打开提示", 16, AccentGold,
+                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(164f, 32f));
             AddShadowOutline(txt);
 
             hintCalloutRoutine = host.StartCoroutine(
@@ -949,22 +1104,22 @@ namespace WaterTurn
             fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
 
             // Header row
-            var header = CreateLayoutRow(hintPanel, "Header", 28f, 8f);
-            var badge = HubUi.NewImage(header, "Badge", Vector2.zero, new Vector2(22f, 22f),
+            var header = CreateLayoutRow(hintPanel, "Header", 34f, 8f);
+            var badge = HubUi.NewImage(header, "Badge", Vector2.zero, new Vector2(26f, 26f),
                 rounded, BtnPrimary);
             badge.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            AddLayoutSize(badge.gameObject, 22f, 22f, flexibleWidth: 0f);
-            var q = HubUi.NewText(badge.rectTransform, "Q", "?", 14, AccentCyan,
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(22f, 22f));
+            AddLayoutSize(badge.gameObject, 26f, 26f, flexibleWidth: 0f);
+            var q = HubUi.NewText(badge.rectTransform, "Q", "?", 17, AccentCyan,
+                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(26f, 26f));
             q.fontStyle = FontStyle.Bold;
 
-            hintHeaderText = CreateFlowText(header, "Title", "提示 · 1 / 3", 18, PaperText,
+            hintHeaderText = CreateFlowText(header, "Title", "提示 · 1 / 3", 22, PaperText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(hintHeaderText.gameObject, 120f, 28f, flexibleWidth: 1f);
+            AddLayoutSize(hintHeaderText.gameObject, 140f, 32f, flexibleWidth: 1f);
 
-            var closeBtn = CreateInlineButton(header, "Close", "×", 16, new Color32(28, 56, 68, 220),
-                PaperText, 28f, 26f, CloseHint);
-            AddLayoutSize(closeBtn.gameObject, 28f, 26f, flexibleWidth: 0f);
+            var closeBtn = CreateInlineButton(header, "Close", "×", 20, new Color32(28, 56, 68, 220),
+                PaperText, 32f, 30f, CloseHint);
+            AddLayoutSize(closeBtn.gameObject, 32f, 30f, flexibleWidth: 0f);
 
             // Dynamic content container
             var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup));
@@ -979,14 +1134,14 @@ namespace WaterTurn
             contentLayout.childForceExpandHeight = false;
 
             // Footer advance button
-            hintAdvanceButton = CreateInlineButton(hintPanel, "AdvanceHint", "展开中间目标 (2/3)", 16,
-                BtnPrimary, PaperText, HintWidth - 28f, 35f, AdvanceHintStage);
-            AddLayoutSize(hintAdvanceButton.gameObject, HintWidth - 28f, 35f, flexibleWidth: 1f);
+            hintAdvanceButton = CreateInlineButton(hintPanel, "AdvanceHint", "展开中间目标 (2/3)", 18,
+                BtnPrimary, PaperText, HintWidth - 28f, 40f, AdvanceHintStage);
+            AddLayoutSize(hintAdvanceButton.gameObject, HintWidth - 28f, 40f, flexibleWidth: 1f);
             hintAdvanceLabel = hintAdvanceButton.GetComponentInChildren<Text>(true);
 
-            var footerHint = CreateFlowText(hintPanel, "KeyCue", "按 G / H / Esc 收起提示", 13, MutedText,
+            var footerHint = CreateFlowText(hintPanel, "KeyCue", "按 H / Esc 收起提示", 15, MutedText,
                 TextAnchor.MiddleCenter, FontStyle.Normal);
-            AddLayoutSize(footerHint.gameObject, HintWidth - 28f, 20f, flexibleWidth: 1f);
+            AddLayoutSize(footerHint.gameObject, HintWidth - 28f, 24f, flexibleWidth: 1f);
 
             audio?.BindButtons(hintPanel);
             hintPanel.gameObject.SetActive(false);
@@ -1002,47 +1157,49 @@ namespace WaterTurn
             stage1Section = stage1;
 
             // Visual Goal strip: [Fish] → ([Pearl] →) [Exit]  目标文字
-            var goalRow = CreateLayoutRow(stage1, "GoalRow", 34f, 6f);
-            AddIconBox(goalRow, LevelHints.FishSprite(), 26f);
+            var goalRow = CreateLayoutRow(stage1, "GoalRow", 38f, 6f);
+            AddIconBox(goalRow, LevelHints.FishSprite(), 28f);
             AddMiniArrow(goalRow, "→");
             if (level.Pearl >= 0)
             {
-                var pIcon = LevelHints.CreateMechanismIcon(goalRow, MechanismKind.Pearl, 26f, board, rounded);
-                AddLayoutSize(pIcon.gameObject, 26f, 26f, flexibleWidth: 0f);
+                var pIcon = LevelHints.CreateMechanismIcon(goalRow, MechanismKind.Pearl, 28f, board, rounded);
+                AddLayoutSize(pIcon.gameObject, 28f, 28f, flexibleWidth: 0f);
                 AddMiniArrow(goalRow, "→");
             }
-            AddIconBox(goalRow, LevelHints.ExitSprite(), 26f);
+            AddIconBox(goalRow, LevelHints.ExitSprite(), 28f);
             var goalText = CreateFlowText(goalRow, "GoalText",
                 level.Pearl >= 0 ? "先取珍珠，再送小鱼进出口" : "送小鱼到达出口",
-                15, PaperText, TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(goalText.gameObject, 120f, 32f, flexibleWidth: 1f);
+                18, PaperText, TextAnchor.MiddleLeft, FontStyle.Normal);
+            AddLayoutSize(goalText.gameObject, 140f, 36f, flexibleWidth: 1f);
 
             // Mechanism rows: [Mechanism Sprite Icon] + concise rule text
             var mechanisms = LevelHints.CollectMechanisms(level);
             for (int i = 0; i < mechanisms.Count; i++)
             {
                 var spec = mechanisms[i];
-                string fullDesc = spec.Name + "：" + spec.Description;
-                float rowH = fullDesc.Length > 32 ? 56f : 40f;
+                string plainDesc = spec.Name + "：" + spec.Description;
+                string richDesc = $"<color=#FFE28A>{spec.Name}：</color>{spec.Description}";
+                int estLines = Mathf.Max(1, Mathf.CeilToInt(plainDesc.Length / 17f));
+                float rowH = Mathf.Max(44f, estLines * 24f + 8f);
                 var mRow = CreateLayoutRow(stage1, "Mech_" + spec.Kind, rowH, 8f);
-                var icon = LevelHints.CreateMechanismIcon(mRow, spec.Kind, 30f, board, rounded);
-                AddLayoutSize(icon.gameObject, 30f, 30f, flexibleWidth: 0f);
-                var desc = CreateFlowText(mRow, "Desc", fullDesc,
-                    14, MutedText, TextAnchor.MiddleLeft, FontStyle.Normal);
-                desc.lineSpacing = 1.12f;
-                AddLayoutSize(desc.gameObject, 180f, rowH, flexibleWidth: 1f);
+                var icon = LevelHints.CreateMechanismIcon(mRow, spec.Kind, 32f, board, rounded);
+                AddLayoutSize(icon.gameObject, 32f, 32f, flexibleWidth: 0f);
+                var desc = CreateFlowText(mRow, "Desc", richDesc,
+                    17, PaperText, TextAnchor.MiddleLeft, FontStyle.Normal);
+                desc.lineSpacing = 1.18f;
+                AddLayoutSize(desc.gameObject, 200f, rowH, flexibleWidth: 1f);
             }
 
             // Stage 1 observation cue
             var focus = CreateFlowText(stage1, "Focus", LevelHints.GetStage1Focus(levelIndex, level),
-                15, PaperText, TextAnchor.UpperLeft, FontStyle.Normal);
-            focus.lineSpacing = 1.2f;
+                18, PaperText, TextAnchor.UpperLeft, FontStyle.Normal);
+            focus.lineSpacing = 1.24f;
 
             // ----- Stage 2: Intermediate Objective -----
             stage2Section = CreateSectionCard(hintContentRoot, "Stage2", "② 中间目标");
             var goal2 = CreateFlowText(stage2Section, "Goal2", LevelHints.GetStage2Goal(levelIndex, level),
-                15, PaperText, TextAnchor.UpperLeft, FontStyle.Normal);
-            goal2.lineSpacing = 1.22f;
+                18, PaperText, TextAnchor.UpperLeft, FontStyle.Normal);
+            goal2.lineSpacing = 1.24f;
 
             // ----- Stage 3: Live Solver Next Move -----
             stage3Section = CreateSectionCard(hintContentRoot, "Stage3", "③ 当前局面下一步");
@@ -1106,16 +1263,16 @@ namespace WaterTurn
 
             if (Puzzle.Won(level, snapshot))
             {
-                var done = CreateFlowText(stage3Body, "Done", "小鱼已经到达出口。", 15, AccentCyan,
+                var done = CreateFlowText(stage3Body, "Done", "小鱼已经到达出口。", 18, AccentCyan,
                     TextAnchor.MiddleLeft, FontStyle.Bold);
-                AddLayoutSize(done.gameObject, 240f, 22f, flexibleWidth: 1f);
+                AddLayoutSize(done.gameObject, 240f, 26f, flexibleWidth: 1f);
                 ForceHintLayoutRebuild();
                 return;
             }
 
-            var searching = CreateFlowText(stage3Body, "Searching", "正在推演当前局面…", 15, MutedText,
+            var searching = CreateFlowText(stage3Body, "Searching", "正在推演当前局面…", 17, MutedText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(searching.gameObject, 240f, 22f, flexibleWidth: 1f);
+            AddLayoutSize(searching.gameObject, 240f, 26f, flexibleWidth: 1f);
             ForceHintLayoutRebuild();
 
             solverRoutine = host.StartCoroutine(SolveCurrentPositionRoutine(level, snapshot));
@@ -1159,9 +1316,9 @@ namespace WaterTurn
             }
             else if (foundRoute != null)
             {
-                var done = CreateFlowText(stage3Body, "Done", "小鱼已经到达出口。", 15, AccentCyan,
+                var done = CreateFlowText(stage3Body, "Done", "小鱼已经到达出口。", 18, AccentCyan,
                     TextAnchor.MiddleLeft, FontStyle.Bold);
-                AddLayoutSize(done.gameObject, 240f, 22f, flexibleWidth: 1f);
+                AddLayoutSize(done.gameObject, 240f, 26f, flexibleWidth: 1f);
             }
             else if (timedOut)
             {
@@ -1177,7 +1334,7 @@ namespace WaterTurn
 
         void RenderStage3NextMove(Move nextMove)
         {
-            var row = CreateLayoutRow(stage3Body, "MoveRow", 34f, 8f);
+            var row = CreateLayoutRow(stage3Body, "MoveRow", 38f, 8f);
 
             int keycapIndex = nextMove == Move.TurnLeft ? 0
                 : nextMove == Move.Turn ? 1
@@ -1195,41 +1352,52 @@ namespace WaterTurn
             }
 
             string symbol, label;
+            int arrowIndex = -1;
             switch (nextMove)
             {
-                case Move.Up: symbol = "↑"; label = "向上游一格 (W / ↑)"; break;
-                case Move.Right: symbol = "→"; label = "向右游一格 (D / →)"; break;
-                case Move.Down: symbol = "↓"; label = "向下游一格 (S / ↓)"; break;
-                case Move.Left: symbol = "←"; label = "向左游一格 (A / ←)"; break;
+                case Move.Up: symbol = "↑"; arrowIndex = 0; label = "向上游一格 (W / ↑)"; break;
+                case Move.Right: symbol = "→"; arrowIndex = 1; label = "向右游一格 (D / →)"; break;
+                case Move.Down: symbol = "↓"; arrowIndex = 2; label = "向下游一格 (S / ↓)"; break;
+                case Move.Left: symbol = "←"; arrowIndex = 3; label = "向左游一格 (A / ←)"; break;
                 case Move.Turn: symbol = "↻"; label = "顺时针旋转房间 (E / 空格)"; break;
                 default: symbol = "↺"; label = tex != null ? "逆时针旋转房间" : "逆时针旋转房间 (Q)"; break;
             }
 
-            var symBadge = HubUi.NewImage(row, "DirBadge", Vector2.zero, Vector2.one * 25f,
-                rounded, HintButtonTone(BtnPrimary));
-            symBadge.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            PausePanel.ApplySkin(symBadge, hintButtonArt);
-            AddLayoutSize(symBadge.gameObject, 25f, 25f, flexibleWidth: 0f);
-            var symTxt = HubUi.NewText(symBadge.rectTransform, "Symbol", symbol, 16, AccentCyan,
-                TextAnchor.MiddleCenter, Vector2.zero, Vector2.one * 25f);
-            if (!symTxt.font.HasCharacter(symbol[0]))
-                symTxt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            var arrowTex = arrowIndex >= 0 ? TutorialKeycaps.ArrowTexture : null;
+            if (arrowTex != null)
+            {
+                var arrowHolder = HubUi.NewRect(row, "ArrowKeycap", Vector2.zero, Vector2.one * 32f);
+                AddLayoutSize(arrowHolder.gameObject, 32f, 32f, flexibleWidth: 0f);
+                TutorialKeycaps.CreateArrow(arrowHolder, "ArrowCap", Vector2.zero, 32f, arrowIndex, arrowTex);
+            }
+            else
+            {
+                var symBadge = HubUi.NewImage(row, "DirBadge", Vector2.zero, Vector2.one * 25f,
+                    rounded, HintButtonTone(BtnPrimary));
+                symBadge.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
+                PausePanel.ApplySkin(symBadge, hintButtonArt);
+                AddLayoutSize(symBadge.gameObject, 25f, 25f, flexibleWidth: 0f);
+                var symTxt = HubUi.NewText(symBadge.rectTransform, "Symbol", symbol, 16, AccentCyan,
+                    TextAnchor.MiddleCenter, Vector2.zero, Vector2.one * 25f);
+                if (!symTxt.font.HasCharacter(symbol[0]))
+                    symTxt.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            }
 
-            var moveTxt = CreateFlowText(row, "MoveLabel", label, 16, PaperText,
+            var moveTxt = CreateFlowText(row, "MoveLabel", label, 19, PaperText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(moveTxt.gameObject, 140f, 32f, flexibleWidth: 1f);
+            AddLayoutSize(moveTxt.gameObject, 160f, 36f, flexibleWidth: 1f);
         }
 
         void RenderStage3DeadEnd(string message)
         {
-            var warn = CreateFlowText(stage3Body, "DeadEnd", message, 15, AccentAmber,
+            var warn = CreateFlowText(stage3Body, "DeadEnd", message, 18, AccentAmber,
                 TextAnchor.UpperLeft, FontStyle.Normal);
-            warn.lineSpacing = 1.2f;
+            warn.lineSpacing = 1.24f;
 
-            var actions = CreateLayoutRow(stage3Body, "DeadEndActions", 30f, 8f);
+            var actions = CreateLayoutRow(stage3Body, "DeadEndActions", 36f, 8f);
             bool canUndoNow = undoButton != null && undoButton.interactable;
-            var undoBtn = CreateInlineButton(actions, "UndoNow", "撤销一步 (Z)", 12, BtnIdle, PaperText,
-                130f, 30f, () =>
+            var undoBtn = CreateInlineButton(actions, "UndoNow", "撤销一步 (Z)", 16, BtnIdle, PaperText,
+                140f, 36f, () =>
                 {
                     CloseHint();
                     onUndoClick?.Invoke();
@@ -1240,15 +1408,15 @@ namespace WaterTurn
                 var cg = undoBtn.gameObject.AddComponent<CanvasGroup>();
                 cg.alpha = 0.45f;
             }
-            AddLayoutSize(undoBtn.gameObject, 120f, 30f, flexibleWidth: 1f);
+            AddLayoutSize(undoBtn.gameObject, 140f, 36f, flexibleWidth: 1f);
 
-            var restartBtn = CreateInlineButton(actions, "RestartNow", "重开本关 (R)", 12, BtnDanger, PaperText,
-                130f, 30f, () =>
+            var restartBtn = CreateInlineButton(actions, "RestartNow", "重开本关 (R)", 16, BtnDanger, PaperText,
+                140f, 36f, () =>
                 {
                     CloseHint();
                     onRestartClick?.Invoke();
                 });
-            AddLayoutSize(restartBtn.gameObject, 120f, 30f, flexibleWidth: 1f);
+            AddLayoutSize(restartBtn.gameObject, 140f, 36f, flexibleWidth: 1f);
 
             audio?.BindButtons(actions);
         }
@@ -1307,9 +1475,9 @@ namespace WaterTurn
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
 
-            var titleText = CreateFlowText(rt, "SectionTitle", title, 15, AccentCyan,
+            var titleText = CreateFlowText(rt, "SectionTitle", title, 18, AccentGold,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(titleText.gameObject, 240f, 22f, flexibleWidth: 1f);
+            AddLayoutSize(titleText.gameObject, 260f, 26f, flexibleWidth: 1f);
             return rt;
         }
 
@@ -1365,6 +1533,7 @@ namespace WaterTurn
             text.raycastTarget = false;
             text.horizontalOverflow = HorizontalWrapMode.Wrap;
             text.verticalOverflow = VerticalWrapMode.Overflow;
+            AddTextShadow(text);
             return text;
         }
 
@@ -1442,6 +1611,13 @@ namespace WaterTurn
             var outline = text.gameObject.AddComponent<Outline>();
             outline.effectColor = new Color32(4, 14, 20, 220);
             outline.effectDistance = new Vector2(1.2f, -1.2f);
+        }
+
+        static void AddTextShadow(Text text)
+        {
+            var shadow = text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color32(3, 10, 16, 225);
+            shadow.effectDistance = new Vector2(1f, -1f);
         }
 
         static void AddPointerEvent(EventTrigger trigger, EventTriggerType type, Action<PointerEventData> handler)
