@@ -58,10 +58,10 @@ namespace WaterTurn
             "##########o#######E##", // 5  第 4 章桥前静水 | 东侧第 3 章宫门 (18,5)
             "######o###o#######^##", // 6  00 教程门 o(6,6) | 北侧静水道 o(10,6) | 单向阀 ^(18,6)
             "##E.G.Poooo...##2..##", // 7  第 1 章 E(2,7) + 尖刺 G(4,7) + 起点 P(6,7) + 大厅静水道 | 传送门 2(16,7)
-            "##ooooo.~o....1######", // 8  第 1 章静水直通下道 o(2..6,8) + 第 2 章落水 + 中轴静水 | 传送门 1(14,8)
+            "##ooooo..o....1######", // 8  第 1 章静水直通下道 o(2..6,8) + 中轴静水 | 传送门 1(14,8)
             "#######.~o....#######", // 9  第 2 章落水 + 大厅中轴静水 o(9,9) | 隐藏海草位 (10,9)
-            "#######.~o~..~#######", // 10 第 2 章落水 + 中轴静水 + 活水（向左转一次压住 s 开闸）
-            "#######s.o....OoX####", // 11 时效格 s(7,11) + 静水 o(9,11) | 推箱轨 O(14,11) -> o(15,11) -> X(16,11)
+            "#######~~o~~.~#######", // 10 第 2 章左侧活水 + 落水 + 中轴静水 + 右侧活水
+            "#######~so~~..OoX####", // 11 左侧活水 (7,11) + 时效格 s(8,11) + 静水 o(9,11) | 推箱轨 O(14,11) -> o(15,11) -> X(16,11)
             "########.###.########", // 12
             "########D###H########", // 13 第 2 章石闸 D(8,13) | 第 5 章独立重压石闸 H(12,13)
             "########o###.########", // 14 第 2 章门前静水停靠格 o(8,14)
@@ -71,7 +71,7 @@ namespace WaterTurn
 
         const int TutorialX = 6, TutorialDoorY = 6;
         const int HiddenX = 10, HiddenY = 9;
-        const int HubLayoutRevision = 12;
+        const int HubLayoutRevision = 15;
         static int TutorialWaterCell => TutorialDoorY * HubMapRows[0].Length + TutorialX;
         static int HiddenCell => HiddenY * HubMapRows[0].Length + HiddenX;
 
@@ -108,7 +108,7 @@ namespace WaterTurn
         public static readonly PalaceSpec[] Palaces =
         {
             new PalaceSpec(0, 2, 7, 2, 8, "一·引水", "可沿下侧静水道直接游到门前进入 01；也可旋转绕过尖刺 G 进入。"),
-            new PalaceSpec(1, 8, 15, 8, 14, "二·开关", "沿大厅静水游进西南竖井，按 Q 逆时针转一次让水压住时效格 s 开闸 D，再游到门前静水格进入 02。"),
+            new PalaceSpec(1, 8, 15, 8, 14, "二·开关", "沿大厅静水游进西南竖井，按 E 顺时针转一次让左侧的水压住时效格 s 开闸 D，再游到门前静水格进入 02。"),
             new PalaceSpec(2, 18, 5, 18, 5, "三·通行", "沿大厅静水游至东侧：经传送门 1→2 穿门后向上顺单向阀 ↑ 进入 03。"),
             new PalaceSpec(3, 9, 0, 9, 0, "四·换乘", "沿北侧静水直抵水桥 M：穿过 M 站上泉眼 o，转室召来内室水换乘进 04。"),
             new PalaceSpec(4, 12, 15, 12, 15, "五·沉箱", "沿大厅静水游至东南侧：把湿箱 B 推过泉眼 o 压上重压板 X，永久开闸 H 进 05。"),
@@ -271,6 +271,7 @@ namespace WaterTurn
         SpriteRenderer guideRing;
         RawImage tutorialMoveKey;
         RawImage hubRotateKey;
+        RawImage hubCratePushKey;
         Coroutine rotatePromptRoutine;
         int hubRotateKeyIndex = -1;
         Key hubRotateKeyCode = Key.None;
@@ -909,8 +910,8 @@ namespace WaterTurn
                     case 'H':
                         Color frameTint = type == 'H' ? Bronze : new Color(1f, .757f, .486f, 1f);
                         mechanisms[i] = SpriteAt(mechRoot, "Gate " + type, gateDoor != null ? gateDoor : gate,
-                            at, .70f, Paper, 5);
-                        gateFrames[i] = SpriteAt(mechRoot, "GateFrame " + type, gate, at, .94f, frameTint, 6);
+                            at, .82f, Paper, WaterSortingOrder + 1);
+                        gateFrames[i] = SpriteAt(mechRoot, "GateFrame " + type, gate, at, .98f, frameTint, WaterSortingOrder + 2);
                         break;
                     case 's':
                         mechanisms[i] = SpriteAt(mechRoot, "TimedSensor", sensor, at, .76f, Warning, 2);
@@ -1304,6 +1305,10 @@ namespace WaterTurn
                 hubRotateKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Hub Rotate Key",
                     Vector2.zero, 42, 0, keyTexture);
                 hubRotateKey.gameObject.SetActive(false);
+
+                hubCratePushKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Hub Push Crate Key",
+                    Vector2.zero, 42, 6, keyTexture);
+                hubCratePushKey.gameObject.SetActive(false);
             }
             if (EventSystem.current == null)
                 new GameObject("Map Input", typeof(EventSystem), typeof(InputSystemUIInputModule))
@@ -2044,14 +2049,22 @@ namespace WaterTurn
                 switch (room.Level.Tiles[i])
                 {
                     case 'D':
+                        token.sortingOrder = WaterSortingOrder + 1;
                         token.color = state.Gate ? new Color32(140, 210, 200, 60) : Paper;
                         if (room.GateFrames[i] != null)
+                        {
+                            room.GateFrames[i].sortingOrder = WaterSortingOrder + 2;
                             room.GateFrames[i].color = state.Gate ? Aqua : new Color(1f, .757f, .486f, 1f);
+                        }
                         break;
                     case 'H':
+                        token.sortingOrder = WaterSortingOrder + 1;
                         token.color = state.PlateGate ? new Color32(140, 210, 200, 60) : Paper;
                         if (room.GateFrames[i] != null)
+                        {
+                            room.GateFrames[i].sortingOrder = WaterSortingOrder + 2;
                             room.GateFrames[i].color = state.PlateGate ? Aqua : Bronze;
+                        }
                         break;
                     case 's':
                         token.color = Array.IndexOf(state.Water, i) >= 0 ? Aqua : Warning;
@@ -2333,6 +2346,72 @@ namespace WaterTurn
                 Size(seal, PalaceSealSize);
                 seal.color = sealBaseColor;
             }
+            int nextGuide = FirstUnclearedChapter();
+            if (nextGuide >= 0)
+            {
+                spatialGuideActive = true;
+                SelectTarget(nextGuide, userInitiated: false);
+            }
+            else if (GameSession.HiddenUnlocked && !GameSession.HiddenCleared)
+            {
+                nextGuide = HiddenPalace;
+            }
+
+            // Beat 5: Smoothly pan camera to the next chapter's puzzle landmark so the player sees the mechanism & synced guide subtitle.
+            bool guideStarted = false;
+            if (nextGuide >= 0 && Room != null && Room.Root != null)
+            {
+                Vector2 landmarkPos = ChapterLandmarkWorldPos(nextGuide);
+                float tourZoom = playZoom * 1.08f;
+                bool panSkipped = false;
+
+                if (Vector2.Distance(fishPos, landmarkPos) > 1.2f)
+                {
+                    const float panOutSeconds = 0.9f;
+                    for (float t = 0f; t < panOutSeconds; t += Time.unscaledDeltaTime)
+                    {
+                        if (t > 0.15f && SkipPressed()) { panSkipped = true; break; }
+                        float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / panOutSeconds));
+                        FocusCamera(Vector2.Lerp(fishPos, landmarkPos, k));
+                        view.orthographicSize = Mathf.Lerp(playZoom, tourZoom, k);
+                        yield return null;
+                    }
+
+                    if (!panSkipped)
+                    {
+                        FocusCamera(landmarkPos);
+                        view.orthographicSize = tourZoom;
+                        guideStarted = true;
+                        StartRippleRouteCue(nextGuide);
+                        StartCoroutine(ShowChapterClearGuideSubtitle(chapter, nextGuide));
+
+                        const float landmarkHoldSeconds = 3.0f;
+                        bool secondPulseSent = false;
+                        for (float t = 0f; t < landmarkHoldSeconds; t += Time.unscaledDeltaTime)
+                        {
+                            if (SkipPressed()) { panSkipped = true; break; }
+                            if (!secondPulseSent && t >= 1.5f)
+                            {
+                                secondPulseSent = true;
+                                StartCoroutine(PlaySoftRipple(landmarkPos, 2.25f, 1.05f));
+                            }
+                            yield return null;
+                        }
+                    }
+
+                    Vector2 returnFrom = view.transform.position;
+                    float returnZoom = view.orthographicSize;
+                    float panBackSeconds = panSkipped ? 0.35f : 0.85f;
+                    for (float t = 0f; t < panBackSeconds; t += Time.unscaledDeltaTime)
+                    {
+                        float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / panBackSeconds));
+                        FocusCamera(Vector2.Lerp(returnFrom, fishPos, k));
+                        view.orthographicSize = Mathf.Lerp(returnZoom, playZoom, k);
+                        yield return null;
+                    }
+                }
+            }
+
             FocusCamera(fishPos);
             view.orthographicSize = playZoom;
             cameraVelocity = Vector2.zero;
@@ -2347,23 +2426,30 @@ namespace WaterTurn
                     ? "大厅中央的金色海草苏醒了。"
                     : $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。";
             introActive = false;
-            int nextGuide = FirstUnclearedChapter();
-            if (nextGuide >= 0)
-            {
-                spatialGuideActive = true;
-                SelectTarget(nextGuide, userInitiated: false);
-            }
-            else if (GameSession.HiddenUnlocked && !GameSession.HiddenCleared)
-            {
-                nextGuide = HiddenPalace;
-            }
             RefreshGuideBeacon();
             ScheduleHubRotatePrompt();
-            if (nextGuide >= 0)
+            if (nextGuide >= 0 && !guideStarted)
             {
                 StartRippleRouteCue(nextGuide);
                 StartCoroutine(ShowChapterClearGuideSubtitle(chapter, nextGuide));
             }
+        }
+
+        Vector2 ChapterLandmarkWorldPos(int target)
+        {
+            if (Room == null || Room.Root == null) return Vector2.zero;
+            int gx, gy;
+            switch (target)
+            {
+                case 0: gx = 4; gy = 8; break;
+                case 1: gx = 8; gy = 12; break;  // Shows sensor s(7,11), south shaft, gate D(8,13), and Ch02 door E(8,15)
+                case 2: gx = 16; gy = 7; break;  // Shows Portal 1(14,8), Portal 2(16,7), valve ^(18,6), and Ch03 door E(18,5)
+                case 3: gx = 10; gy = 3; break;  // Shows water bridge M(10,4), spring o(10,3), inner water, and Ch04 door E(9,0)
+                case 4: gx = 14; gy = 12; break; // Shows wet crate O(14,11), plate X(16,11), gate H(12,13), and Ch05 door
+                case HiddenPalace: gx = HiddenX; gy = HiddenY; break;
+                default: gx = 6; gy = 7; break;
+            }
+            return Room.Root.TransformPoint(Room.Cell(gy * Room.Level.Width + gx));
         }
 
         static string ChapterThemeTitle(int chapter)
@@ -2736,22 +2822,22 @@ namespace WaterTurn
                         keycapIndex: 0,
                         keycapKey: Key.Q,
                         suffix: "转室让水压住感应格开闸进第02章",
-                        holdSeconds: 5.0f, textColor: guideText, accentColor: guideAccent);
+                        holdSeconds: 6.2f, textColor: guideText, accentColor: guideAccent);
                 case 2:
                     return new StorySubtitleOverlay.Line(
                         prefix: "按",
                         keycapIndex: 1,
                         keycapKey: Key.E,
                         suffix: "借水穿过东侧传送门，顺单向阀向上进第03章",
-                        holdSeconds: 5.0f, textColor: guideText, accentColor: guideAccent);
+                        holdSeconds: 6.0f, textColor: guideText, accentColor: guideAccent);
                 case 3:
                     return new StorySubtitleOverlay.Line(
                         "沿北侧静水穿过水桥站上泉眼，转室召来内室水进第04章",
-                        holdSeconds: 5.2f, textColor: guideText, accentColor: guideAccent);
+                        holdSeconds: 6.0f, textColor: guideText, accentColor: guideAccent);
                 case 4:
                     return new StorySubtitleOverlay.Line(
                         "把东南侧湿箱推过泉眼压上重压板，开闸进第05章",
-                        holdSeconds: 5.2f, textColor: guideText, accentColor: guideAccent);
+                        holdSeconds: 6.0f, textColor: guideText, accentColor: guideAccent);
                 case HiddenPalace:
                     return new StorySubtitleOverlay.Line(
                         "大厅中央的金色海草亮了，游过去看看吧",
@@ -2929,91 +3015,156 @@ namespace WaterTurn
             if (target < 1 || target >= Palaces.Length) return;
             if (PalaceAt(Room.State.Fish) == target || AvailablePalace() != NoPalace) return;
             if (!IsInChapterRotationZone(target, Room.State)) return;
+            if (TryFindHubPushCratePrompt(out _, out _, out _)) return;
 
             int targetExit = PalaceDoorstepCell(target);
             if (!string.IsNullOrEmpty(FindSwimRoute(Room.Level, Room.State, targetExit))) return;
 
-            rotatePromptRoutine = StartCoroutine(ResolveHubRotatePromptRoutine(target, targetExit, Room.State));
+            if (!TryResolveDirectHubRotation(target, Room.State, out int keyIndex, out Key keyCode))
+                return;
+
+            rotatePromptRoutine = StartCoroutine(DelayHubRotatePromptRoutine(target, Room.State, keyIndex, keyCode));
         }
 
-        IEnumerator ResolveHubRotatePromptRoutine(int target, int targetExit, Position snapshot)
+        bool TryRotateTowardTurn(Position state, int desiredTurn, out int keyIndex, out Key keyCode)
         {
-            float waited = 0f;
-            string solvedRoute = null;
-            const int stepsPerFrame = 40;
-            const int maxNodes = 2600;
-            int visited = 0;
+            keyIndex = -1;
+            keyCode = Key.None;
+            if (Room == null || state == null) return false;
+            int cwDelta = (desiredTurn - state.Turn + 4) % 4;
+            if (cwDelta == 0) return false;
 
-            using (var enumerator = Puzzle.SearchRoutes(Room.Level, targetExit, snapshot, stopAtOtherExits: true).GetEnumerator())
-            {
-                while (visited < maxNodes)
-                {
-                    if (Room == null || Room.State != snapshot || busy || dying || overview || introActive)
-                    {
-                        rotatePromptRoutine = null;
-                        yield break;
-                    }
+            Move primary = cwDelta == 3 ? Move.TurnLeft : Move.Turn;
+            Move secondary = primary == Move.TurnLeft ? Move.Turn : Move.TurnLeft;
 
-                    bool done = false;
-                    for (int s = 0; s < stepsPerFrame && visited < maxNodes; s++)
-                    {
-                        if (!enumerator.MoveNext())
-                        {
-                            done = true;
-                            break;
-                        }
-                        visited++;
-                        if (enumerator.Current != null)
-                        {
-                            solvedRoute = enumerator.Current;
-                            done = true;
-                            break;
-                        }
-                    }
-                    if (done) break;
-                    waited += Time.unscaledDeltaTime;
-                    yield return null;
-                }
-            }
+            if (IsSafeTurnMove(state, primary))
+                return MapTurnMove(primary, out keyIndex, out keyCode);
+            if (cwDelta == 2 && IsSafeTurnMove(state, secondary))
+                return MapTurnMove(secondary, out keyIndex, out keyCode);
+            return false;
+        }
 
-            if (string.IsNullOrEmpty(solvedRoute))
-            {
-                rotatePromptRoutine = null;
-                yield break;
-            }
+        bool IsSafeTurnMove(Position state, Move move)
+        {
+            var next = Puzzle.Apply(Room.Level, state, move, out _);
+            return next != null && !Puzzle.OnGate(Room.Level, next);
+        }
 
-            int nextMove = solvedRoute[0] - '0';
-            int keyIndex;
-            Key keyCode;
-            if (nextMove == (int)Move.TurnLeft)
+        static bool MapTurnMove(Move move, out int keyIndex, out Key keyCode)
+        {
+            if (move == Move.TurnLeft)
             {
                 keyIndex = 0; // Q
                 keyCode = Key.Q;
+                return true;
             }
-            else if (nextMove == (int)Move.Turn)
+            if (move == Move.Turn)
             {
                 keyIndex = 1; // E
                 keyCode = Key.E;
+                return true;
             }
-            else
-            {
-                rotatePromptRoutine = null;
-                yield break;
-            }
+            keyIndex = -1;
+            keyCode = Key.None;
+            return false;
+        }
 
-            while (waited < RotatePromptDelaySeconds)
+        bool TryResolveDirectHubRotation(int target, Position state, out int keyIndex, out Key keyCode)
+        {
+            keyIndex = -1;
+            keyCode = Key.None;
+            if (Room == null || state == null) return false;
+            int w = Room.Level.Width;
+            int fx = state.Fish % w;
+            int fy = state.Fish / w;
+
+            switch (target)
+            {
+                case 1:
+                {
+                    // Chapter 02: turn gravity Left (Turn=3) so shaft water presses sensor s(7,11) to open gate D(8,13);
+                    // once Gate is open, turn gravity back Down (Turn=0) to drop through D(8,13) onto doorstep o(8,14).
+                    if (!state.Gate)
+                    {
+                        var leftPos = Puzzle.Apply(Room.Level, state, Move.TurnLeft, out _);
+                        if (leftPos != null && !Puzzle.OnGate(Room.Level, leftPos) && leftPos.Gate)
+                            return MapTurnMove(Move.TurnLeft, out keyIndex, out keyCode);
+                        var rightPos = Puzzle.Apply(Room.Level, state, Move.Turn, out _);
+                        if (rightPos != null && !Puzzle.OnGate(Room.Level, rightPos) && rightPos.Gate)
+                            return MapTurnMove(Move.Turn, out keyIndex, out keyCode);
+                        return TryRotateTowardTurn(state, 3, out keyIndex, out keyCode);
+                    }
+                    return TryRotateTowardTurn(state, 0, out keyIndex, out keyCode);
+                }
+
+                case 2:
+                {
+                    // Chapter 03: before Portal 1(14,8), gravity Right (Turn=1) flows into Portal 1 -> 2(16,7);
+                    // after Portal 2, gravity Right (Turn=1) reaches (18,7), then gravity Up (Turn=2) climbs valve ^(18,6) into E(18,5).
+                    if (fx < 16)
+                        return TryRotateTowardTurn(state, 1, out keyIndex, out keyCode);
+                    if (fx < 18)
+                        return TryRotateTowardTurn(state, 1, out keyIndex, out keyCode);
+                    return TryRotateTowardTurn(state, 2, out keyIndex, out keyCode);
+                }
+
+                case 3:
+                {
+                    // Chapter 04: past water bridge M(10,4):
+                    // on spring o(10,3) while (10,2) is dry -> gravity Down (Turn=0) summons inner water;
+                    // at (10,2) -> gravity Up (Turn=2) lifts to (10,1);
+                    // at (10,1) -> gravity Left (Turn=3) slides to (9,1);
+                    // at (9,1) -> gravity Up (Turn=2) lifts into E(9,0).
+                    int cell10_2 = 2 * w + 10;
+                    if (fx == 10 && fy == 3)
+                        return Array.IndexOf(state.Water, cell10_2) < 0
+                            ? TryRotateTowardTurn(state, 0, out keyIndex, out keyCode)
+                            : false;
+                    if (fx == 10 && fy == 2)
+                        return TryRotateTowardTurn(state, 2, out keyIndex, out keyCode);
+                    if (fx == 10 && fy == 1)
+                        return TryRotateTowardTurn(state, 3, out keyIndex, out keyCode);
+                    if (fx == 9 && fy == 1)
+                        return TryRotateTowardTurn(state, 2, out keyIndex, out keyCode);
+                    return false;
+                }
+
+                case 4:
+                {
+                    // Chapter 05: after heavy plate X opens gate H(12,13), bring water back to x=12 (Turn=3) then Down (Turn=0) into E(12,15).
+                    if (state.PlateGate)
+                    {
+                        if (fx > 12 && fy <= 11 && Array.IndexOf(state.Water, 11 * w + 12) < 0)
+                            return TryRotateTowardTurn(state, 3, out keyIndex, out keyCode);
+                        return TryRotateTowardTurn(state, 0, out keyIndex, out keyCode);
+                    }
+                    // Before opening H: if fish is near SE crate area but water isn't reaching the crate track at y=11, bring gravity Right/Down.
+                    int crateLeft = 11 * w + 13;
+                    if (Array.IndexOf(state.Water, crateLeft) < 0)
+                        return TryRotateTowardTurn(state, state.Turn == 0 ? 1 : 0, out keyIndex, out keyCode);
+                    return false;
+                }
+
+                default:
+                    return false;
+            }
+        }
+
+        IEnumerator DelayHubRotatePromptRoutine(int target, Position snapshot, int keyIndex, Key keyCode)
+        {
+            for (float waited = 0f; waited < RotatePromptDelaySeconds; waited += Time.unscaledDeltaTime)
             {
                 if (Room == null || Room.State != snapshot || busy || dying || overview || introActive)
                 {
                     rotatePromptRoutine = null;
                     yield break;
                 }
-                waited += Time.unscaledDeltaTime;
                 yield return null;
             }
 
             if (Room == null || Room.State != snapshot || busy || dying || overview || introActive ||
-                ResolveGuideTarget() != target || AvailablePalace() != NoPalace)
+                ResolveGuideTarget() != target || AvailablePalace() != NoPalace ||
+                TryFindHubPushCratePrompt(out _, out _, out _))
             {
                 rotatePromptRoutine = null;
                 yield break;
@@ -3031,7 +3182,8 @@ namespace WaterTurn
             bool show = hubRotateKeyIndex >= 0 &&
                 !GameSession.NeedsTutorial && !startMenuOpen && !startMenuOverview && !introActive && !overview &&
                 !busy && !dying && !respawning && !WaterFx.Busy && pausePanel?.IsOpen != true &&
-                Room != null && Room.Fish != null && AvailablePalace() == NoPalace;
+                Room != null && Room.Fish != null && AvailablePalace() == NoPalace &&
+                !TryFindHubPushCratePrompt(out _, out _, out _);
             hubRotateKey.gameObject.SetActive(show);
             if (!show) return;
 
@@ -3051,6 +3203,92 @@ namespace WaterTurn
             hubRotateKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
             float alpha = (pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse)) * fade;
             hubRotateKey.color = new Color(1f, 1f, 1f, alpha);
+        }
+
+        bool TryFindHubPushCratePrompt(out int crateCell, out int keyIndex, out Key keyCode)
+        {
+            crateCell = -1;
+            keyIndex = -1;
+            keyCode = Key.None;
+            if (Room == null || Room.State == null || Room.Dead) return false;
+            if (GameSession.NeedsTutorial || GameSession.IsChapterCleared(4) || Room.State.PlateGate) return false;
+
+            int w = Room.Level.Width;
+            int h = Room.Level.Height;
+            int fishCell = Room.State.Fish;
+            int fx = fishCell % w;
+            int fy = fishCell / w;
+            const int plateX = 16, plateY = 11;
+
+            int bestScore = int.MinValue;
+            Move[] moves = { Move.Up, Move.Right, Move.Down, Move.Left };
+            int[] dx = { 0, 1, 0, -1 };
+            int[] dy = { -1, 0, 1, 0 };
+
+            for (int i = 0; i < moves.Length; i++)
+            {
+                Move m = moves[i];
+                int dir = ((int)m - Room.State.Turn + 4) % 4;
+                int nx = fx + dx[dir];
+                int ny = fy + dy[dir];
+                if (nx < 0 || nx >= w || ny < 0 || ny >= h) continue;
+                int step = ny * w + nx;
+                if (!Room.State.HasBox(step) || Array.IndexOf(Room.State.Water, step) < 0) continue;
+
+                var pushed = Puzzle.Apply(Room.Level, Room.State, m, out _);
+                if (pushed == null || Puzzle.OnGate(Room.Level, pushed)) continue;
+
+                // Score pushes that open PlateGate or move the crate closer to heavy plate X(16,11) highest.
+                int beforeDist = Mathf.Abs(nx - plateX) + Mathf.Abs(ny - plateY);
+                int afterDist = beforeDist;
+                for (int b = 0; b < pushed.Boxes.Length; b++)
+                {
+                    int bx = pushed.Boxes[b] % w;
+                    int by = pushed.Boxes[b] / w;
+                    int d = Mathf.Abs(bx - plateX) + Mathf.Abs(by - plateY);
+                    if (d < afterDist) afterDist = d;
+                }
+                int score = (pushed.PlateGate ? 100 : 0) + (beforeDist - afterDist) * 10;
+                if (score <= bestScore) continue;
+
+                bestScore = score;
+                crateCell = step;
+                switch (m)
+                {
+                    case Move.Up:    keyIndex = 3; keyCode = Key.W; break;
+                    case Move.Left:  keyIndex = 4; keyCode = Key.A; break;
+                    case Move.Down:  keyIndex = 5; keyCode = Key.S; break;
+                    case Move.Right: keyIndex = 6; keyCode = Key.D; break;
+                }
+            }
+            return crateCell >= 0 && keyIndex >= 0;
+        }
+
+        void UpdateHubCratePushKey()
+        {
+            if (hubCratePushKey == null) return;
+            bool eligible = !startMenuOpen && !startMenuOverview && !introActive && !overview &&
+                !busy && !dying && !respawning && !WaterFx.Busy && pausePanel?.IsOpen != true &&
+                Room != null && Room.Fish != null && AvailablePalace() == NoPalace;
+            int crateCell = -1;
+            int keyIndex = -1;
+            Key keyCode = Key.None;
+            bool show = eligible && TryFindHubPushCratePrompt(out crateCell, out keyIndex, out keyCode);
+            hubCratePushKey.gameObject.SetActive(show);
+            if (!show) return;
+
+            var canvas = (RectTransform)hudCanvas;
+            Vector3 hintPosition = Room.Fish.transform.position + new Vector3(.92f, -.12f, 0f);
+            Vector2 screen = view.WorldToScreenPoint(hintPosition);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out var anchor);
+            hubCratePushKey.rectTransform.anchoredPosition = anchor;
+
+            bool pressed = keyCode != Key.None &&
+                Keyboard.current != null && Keyboard.current[keyCode].isPressed;
+            float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
+            hubCratePushKey.uvRect = TutorialKeycaps.Frame(keyIndex, pressed);
+            hubCratePushKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
+            hubCratePushKey.color = new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.78f, 1f, pulse));
         }
 
         void BuildPalaceEntryUi(RectTransform hud)
@@ -3833,6 +4071,7 @@ namespace WaterTurn
             }
             UpdateTutorialMoveKey();
             UpdateHubRotateKey();
+            UpdateHubCratePushKey();
             UpdatePalaceEntryUi();
             if (passageFocus == null)
             {

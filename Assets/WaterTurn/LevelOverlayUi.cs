@@ -621,12 +621,11 @@ namespace WaterTurn
         Text hintHeaderText;
         RectTransform hintContentRoot;
         RectTransform stage1Section;
-        RectTransform stage2Section;
         RectTransform stage3Section;
         RectTransform stage3Body;
         Button hintAdvanceButton;
         Text hintAdvanceLabel;
-        int hintStage; // 0 = closed, 1..3 = open stage
+        int hintStage; // 0 = closed, 1..2 = open stage
         Coroutine solverRoutine;
         bool hintContentBuiltForLevel;
         int hintBuiltLevelIndex = -1;
@@ -778,10 +777,9 @@ namespace WaterTurn
             OpenHint();
             if (!IsHintOpen) return;
             IsQuickHintOpen = true;
-            hintStage = 3;
+            hintStage = 2;
             ApplyHintStageVisibility();
             stage1Section.gameObject.SetActive(false);
-            stage2Section.gameObject.SetActive(false);
             hintHeaderText.text = "下一步提示";
             StartLiveSolverForStage3();
         }
@@ -1430,7 +1428,7 @@ namespace WaterTurn
                 TextAnchor.MiddleCenter, Vector2.zero, new Vector2(26f, 26f));
             q.fontStyle = FontStyle.Bold;
 
-            hintHeaderText = CreateFlowText(header, "Title", "提示 · 1 / 3", 22, PaperText,
+            hintHeaderText = CreateFlowText(header, "Title", "提示 · 1 / 2", 22, PaperText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
             AddLayoutSize(hintHeaderText.gameObject, 140f, 32f, flexibleWidth: 1f);
 
@@ -1451,7 +1449,7 @@ namespace WaterTurn
             contentLayout.childForceExpandHeight = false;
 
             // Footer advance button
-            hintAdvanceButton = CreateInlineButton(hintPanel, "AdvanceHint", "展开中间目标 (2/3)", 18,
+            hintAdvanceButton = CreateInlineButton(hintPanel, "AdvanceHint", "推演当前下一步 (2/2)", 18,
                 BtnPrimary, PaperText, HintWidth - 28f, 40f, AdvanceHintStage);
             AddLayoutSize(hintAdvanceButton.gameObject, HintWidth - 28f, 40f, flexibleWidth: 1f);
             hintAdvanceLabel = hintAdvanceButton.GetComponentInChildren<Text>(true);
@@ -1512,14 +1510,8 @@ namespace WaterTurn
                 18, PaperText, TextAnchor.UpperLeft, FontStyle.Normal);
             focus.lineSpacing = 1.24f;
 
-            // ----- Stage 2: Intermediate Objective -----
-            stage2Section = CreateSectionCard(hintContentRoot, "Stage2", "② 中间目标");
-            var goal2 = CreateFlowText(stage2Section, "Goal2", LevelHints.GetStage2Goal(levelIndex, level),
-                18, PaperText, TextAnchor.UpperLeft, FontStyle.Normal);
-            goal2.lineSpacing = 1.24f;
-
-            // ----- Stage 3: Live Solver Next Move -----
-            stage3Section = CreateSectionCard(hintContentRoot, "Stage3", "③ 当前局面下一步");
+            // ----- Stage 2: Live Solver Next Move -----
+            stage3Section = CreateSectionCard(hintContentRoot, "Stage3", "② 当前局面下一步");
             var bodyGo = new GameObject("SolverBody", typeof(RectTransform), typeof(VerticalLayoutGroup));
             stage3Body = (RectTransform)bodyGo.transform;
             stage3Body.SetParent(stage3Section, false);
@@ -1538,30 +1530,28 @@ namespace WaterTurn
         void AdvanceHintStage()
         {
             ClearSelection();
-            if (!IsHintOpen || hintStage >= 3) return;
+            if (!IsHintOpen || hintStage >= 2) return;
             hintStage++;
             ApplyHintStageVisibility();
-            if (hintStage == 3) StartLiveSolverForStage3();
+            if (hintStage == 2) StartLiveSolverForStage3();
         }
 
         void ApplyHintStageVisibility()
         {
             if (hintHeaderText != null)
-                hintHeaderText.text = $"提示 · {hintStage} / 3";
-            if (stage2Section != null)
-                stage2Section.gameObject.SetActive(hintStage >= 2);
+                hintHeaderText.text = $"提示 · {hintStage} / 2";
             if (stage3Section != null)
-                stage3Section.gameObject.SetActive(hintStage >= 3);
+                stage3Section.gameObject.SetActive(hintStage >= 2);
 
             if (hintAdvanceButton != null)
             {
-                bool canAdvance = hintStage < 3;
+                bool canAdvance = hintStage < 2;
                 hintAdvanceButton.gameObject.SetActive(canAdvance);
                 if (canAdvance && hintAdvanceLabel != null)
-                    hintAdvanceLabel.text = hintStage == 1 ? "展开中间目标 (2/3)" : "推演当前下一步 (3/3)";
+                    hintAdvanceLabel.text = "推演当前下一步 (2/2)";
             }
 
-            if (hintStage < 3) StopSolver();
+            if (hintStage < 2) StopSolver();
             ForceHintLayoutRebuild();
         }
 

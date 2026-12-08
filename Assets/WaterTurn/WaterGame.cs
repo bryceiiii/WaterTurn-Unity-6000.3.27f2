@@ -1535,12 +1535,10 @@ namespace WaterTurn
             }
             else
             {
-                if (IsTutorial)
+                if (IsTutorial && TutorialStep == 0)
                 {
                     if (tutorialSigns == null)
-                        tutorialSigns = TutorialStep == 0
-                            ? (ITutorialSigns)new LevelOneSigns(boardFrame, roundedSprite)
-                            : new TutorialPracticeSigns(boardFrame, roundedSprite, current.Hint);
+                        tutorialSigns = new LevelOneSigns(boardFrame, roundedSprite);
                     else tutorialSigns.Reset();
                 }
                 ApplyMinimalLevelLayout();
