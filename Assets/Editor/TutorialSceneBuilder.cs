@@ -11,8 +11,8 @@ using WaterTurn;
 namespace WaterTurn.EditorTools
 {
     /// <summary>
-    /// 按 <see cref="Campaign.Tutorials"/> 生成并校验开局机制教程场景（Tutorial_02..05）。
-    /// 第 1 关 <c>Tutorial.unity</c> 保持手工配置不动，仅在 <see cref="VerifyAll"/> 中一起校验。
+    /// 按 <see cref="Campaign.Tutorials"/> 生成/原地重建并校验开局教程场景（Tutorial / Tutorial_02..04）。
+    /// 已存在的场景采用原地打开更新，保留场景 GUID、摄像机与 HUD 配置。
     /// </summary>
     public static class TutorialSceneBuilder
     {
@@ -22,7 +22,7 @@ namespace WaterTurn.EditorTools
         const long PortalSpriteId = 2886974934954737696L;
         const float PortalScale = .86f;
 
-        [MenuItem("WaterTurn/Build Tutorial Scenes (2-5)", false, 2)]
+        [MenuItem("WaterTurn/Build Tutorial Scenes (1-4)", false, 2)]
         public static void BuildAndVerifyAll()
         {
             var camera = Load("Assets/Prefabs/Level/Camera_Level.prefab");
@@ -48,7 +48,7 @@ namespace WaterTurn.EditorTools
             Sprite exitSprite = Resources.Load<Sprite>("Art/Exit/exit_1");
 
             var generatedPaths = new List<string>();
-            for (int step = 1; step < Campaign.Tutorials.Length; step++)
+            for (int step = 0; step < Campaign.Tutorials.Length; step++)
             {
                 Level level = Campaign.Tutorials[step];
                 Position begin = Puzzle.Begin(level);
@@ -62,30 +62,67 @@ namespace WaterTurn.EditorTools
                     (p % level.Width - (level.Width - 1) * .5f) * cell,
                     ((level.Height - 1) * .5f - p / level.Width) * cell);
 
-                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                UnityEngine.Object.Instantiate(camera);
-                UnityEngine.Object.Instantiate(events);
+                string scenePath = "Assets/Scenes/" + GameSession.TutorialSceneName(step) + ".unity";
+                UnityEngine.SceneManagement.Scene scene;
+                LevelDefinition definition;
+                LevelManager manager;
+                LevelBoard board;
+                RectTransform room;
 
-                var root = new GameObject("GameRoot");
-                var definition = root.AddComponent<LevelDefinition>();
+                if (File.Exists(scenePath))
+                {
+                    scene = EditorSceneManager.OpenScene(scenePath, OpenSceneMode.Single);
+                    definition = UnityEngine.Object.FindFirstObjectByType<LevelDefinition>();
+                    manager = UnityEngine.Object.FindFirstObjectByType<LevelManager>();
+                    var hudView = UnityEngine.Object.FindFirstObjectByType<GameHud>();
+                    board = UnityEngine.Object.FindFirstObjectByType<LevelBoard>();
+                    if (definition == null || manager == null || hudView == null || board == null)
+                        throw new InvalidOperationException($"场景 {scenePath} 缺少必需组件，无法原地重建。");
+
+                    room = board.room != null ? board.room : (RectTransform)board.transform;
+                    for (int i = room.childCount - 1; i >= 0; i--)
+                        UnityEngine.Object.DestroyImmediate(room.GetChild(i).gameObject);
+
+                    board.player = null;
+                    board.crate = null;
+                    board.crates = Array.Empty<RectTransform>();
+                    board.gate = null;
+                    board.gateFrame = null;
+                    board.sensor = null;
+                    board.timedSensorButton = null;
+                    board.pearl = null;
+                    board.portals = Array.Empty<Image>();
+                    board.membranes = Array.Empty<Image>();
+                    board.water = Array.Empty<RectTransform>();
+                    board.foam = Array.Empty<RectTransform>();
+                }
+                else
+                {
+                    scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+                    UnityEngine.Object.Instantiate(camera);
+                    UnityEngine.Object.Instantiate(events);
+
+                    var root = new GameObject("GameRoot");
+                    definition = root.AddComponent<LevelDefinition>();
+                    manager = root.AddComponent<LevelManager>();
+                    manager.game = root.AddComponent<WaterGame>();
+
+                    var hudGo = (GameObject)PrefabUtility.InstantiatePrefab(hud, root.transform);
+                    hudGo.name = "GameCanvas";
+                    var hudView = hudGo.GetComponent<GameHud>();
+
+                    room = NewUI("Room", hudView.boardArea);
+                    room.anchoredPosition = Vector2.zero;
+                    room.sizeDelta = Vector2.zero;
+                    board = room.gameObject.AddComponent<LevelBoard>();
+                }
+
                 definition.levelIndex = levelIndex;
                 definition.levelName = level.Name;
                 definition.hint = level.Hint;
                 definition.rows = Enumerable.Range(0, level.Height)
                     .Select(y => level.Tiles.Substring(y * level.Width, level.Width)).ToArray();
-
-                var manager = root.AddComponent<LevelManager>();
                 manager.levelIndex = levelIndex;
-                manager.game = root.AddComponent<WaterGame>();
-
-                var hudGo = (GameObject)PrefabUtility.InstantiatePrefab(hud, root.transform);
-                hudGo.name = "GameCanvas";
-                var hudView = hudGo.GetComponent<GameHud>();
-
-                var room = NewUI("Room", hudView.boardArea);
-                room.anchoredPosition = Vector2.zero;
-                room.sizeDelta = Vector2.zero;
-                var board = room.gameObject.AddComponent<LevelBoard>();
                 board.room = room;
                 board.cell = cell;
 
@@ -177,14 +214,14 @@ namespace WaterTurn.EditorTools
                 EditorUtility.SetDirty(board);
                 EditorUtility.SetDirty(manager);
 
-                string scenePath = "Assets/Scenes/" + GameSession.TutorialSceneName(step) + ".unity";
                 EditorSceneManager.SaveScene(scene, scenePath);
                 generatedPaths.Add(scenePath);
-                Debug.Log($"WaterTurn: 生成教程场景 {scenePath}  「{level.Name}」  {level.Width}×{level.Height}  " +
+                Debug.Log($"WaterTurn: 重建教程场景 {scenePath}  「{level.Name}」  {level.Width}×{level.Height}  " +
                           $"水 {begin.Water.Length}  箱 {begin.Boxes.Length}  cell {cell:0.#}");
             }
 
             RegisterBuildSettings(generatedPaths);
+            DeleteStaleTutorialScenes(generatedPaths);
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
@@ -219,7 +256,12 @@ namespace WaterTurn.EditorTools
 
         static void RegisterBuildSettings(IEnumerable<string> tutorialPaths)
         {
+            var activeTutorials = new HashSet<string>(tutorialPaths);
             var scenes = new List<EditorBuildSettingsScene>(EditorBuildSettings.scenes);
+            scenes.RemoveAll(s =>
+                s.path.StartsWith("Assets/Scenes/Tutorial_", StringComparison.Ordinal) &&
+                s.path.EndsWith(".unity", StringComparison.Ordinal) &&
+                !activeTutorials.Contains(s.path));
             foreach (string path in tutorialPaths)
             {
                 int idx = scenes.FindIndex(s => s.path == path);
@@ -229,6 +271,19 @@ namespace WaterTurn.EditorTools
                     scenes.Add(new EditorBuildSettingsScene(path, true));
             }
             EditorBuildSettings.scenes = scenes.ToArray();
+        }
+
+        static void DeleteStaleTutorialScenes(IEnumerable<string> activePaths)
+        {
+            var active = new HashSet<string>(activePaths);
+            if (!Directory.Exists("Assets/Scenes")) return;
+            foreach (string full in Directory.GetFiles("Assets/Scenes", "Tutorial_*.unity"))
+            {
+                string assetPath = full.Replace('\\', '/');
+                if (active.Contains(assetPath)) continue;
+                if (AssetDatabase.DeleteAsset(assetPath))
+                    Debug.Log($"WaterTurn: 已清理多余教程场景 {assetPath}");
+            }
         }
 
         static GameObject Load(string path)

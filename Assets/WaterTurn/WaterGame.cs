@@ -2644,7 +2644,7 @@ namespace WaterTurn
         void QueueRestartTutorial()
         {
             if (hubMode || IsStandalone || won || current.Exit < 0 ||
-                PlayerPrefs.GetInt(GameSession.RestartTutorialSeenKey) != 0)
+                (!IsTutorial && PlayerPrefs.GetInt(GameSession.RestartTutorialSeenKey) != 0))
                 return;
             if (restartTutorialSearch != null) StopCoroutine(restartTutorialSearch);
             restartTutorialSearch = StartCoroutine(CheckRestartTutorial(position));
@@ -2664,23 +2664,44 @@ namespace WaterTurn
                 if (++expanded % 24 == 0) yield return null;
             }
             restartTutorialSearch = null;
-            if (position != snapshot || busy || dying || leaving || won) yield break;
+            if (position != snapshot || busy || dying || leaving || won || restartTutorial != null) yield break;
 
             var plaque = HubUi.NewImage(hud.transform, "Restart Teaching Sign", Vector2.zero,
-                new Vector2(292, 64), roundedSprite, new Color32(14, 33, 44, 240));
+                new Vector2(456, 70), roundedSprite, new Color32(14, 33, 44, 240));
             plaque.type = Image.Type.Sliced;
+            var border = plaque.gameObject.AddComponent<Outline>();
+            border.effectColor = new Color32(126, 220, 226, 175);
+            border.effectDistance = new Vector2(1.5f, 1.5f);
             restartTutorial = plaque.rectTransform;
             restartTutorial.anchorMin = restartTutorial.anchorMax = new Vector2(.5f, 1f);
             restartTutorial.pivot = new Vector2(.5f, 1f);
             restartTutorial.anchoredPosition = new Vector2(0, -18f);
-            TutorialKeycaps.Create(restartTutorial, "R", new Vector2(-104, 0), 60, 7, TutorialKeycaps.Texture);
-            var caption = HubUi.NewText(restartTutorial, "Caption", "当前局面无解\n重开本关", 23,
-                Color.white, TextAnchor.MiddleCenter, new Vector2(26, 0), new Vector2(210, 66));
-            var outline = caption.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color32(3, 12, 18, 255);
-            outline.effectDistance = new Vector2(2, -2);
-            PlayerPrefs.SetInt(GameSession.RestartTutorialSeenKey, 1);
-            PlayerPrefs.Save();
+
+            var title = HubUi.NewText(restartTutorial, "Title", "当前局面无解", 22,
+                new Color32(252, 226, 156, 255), TextAnchor.MiddleCenter, new Vector2(-128, 0), new Vector2(144, 56));
+            var titleOutline = title.gameObject.AddComponent<Outline>();
+            titleOutline.effectColor = new Color32(3, 12, 18, 255);
+            titleOutline.effectDistance = new Vector2(2, -2);
+
+            TutorialKeycaps.Create(restartTutorial, "Z", new Vector2(-20, 0), 50, 2, TutorialKeycaps.Texture);
+            var undoCaption = HubUi.NewText(restartTutorial, "Undo Caption", "撤回", 22,
+                Color.white, TextAnchor.MiddleCenter, new Vector2(38, 0), new Vector2(56, 56));
+            var undoOutline = undoCaption.gameObject.AddComponent<Outline>();
+            undoOutline.effectColor = new Color32(3, 12, 18, 255);
+            undoOutline.effectDistance = new Vector2(2, -2);
+
+            TutorialKeycaps.Create(restartTutorial, "R", new Vector2(114, 0), 50, 7, TutorialKeycaps.Texture);
+            var restartCaption = HubUi.NewText(restartTutorial, "Restart Caption", "重开", 22,
+                Color.white, TextAnchor.MiddleCenter, new Vector2(172, 0), new Vector2(56, 56));
+            var restartOutline = restartCaption.gameObject.AddComponent<Outline>();
+            restartOutline.effectColor = new Color32(3, 12, 18, 255);
+            restartOutline.effectDistance = new Vector2(2, -2);
+
+            if (!IsTutorial)
+            {
+                PlayerPrefs.SetInt(GameSession.RestartTutorialSeenKey, 1);
+                PlayerPrefs.Save();
+            }
         }
 
         void ClearRestartTutorial()

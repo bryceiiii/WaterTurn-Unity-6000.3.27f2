@@ -270,6 +270,13 @@ namespace WaterTurn
         Text title, goal, status, sceneTitle;
         SpriteRenderer guideRing;
         RawImage tutorialMoveKey;
+        RawImage hubRotateKey;
+        Coroutine rotatePromptRoutine;
+        int hubRotateKeyIndex = -1;
+        Key hubRotateKeyCode = Key.None;
+        float hubRotateKeyFade;
+        const float RotatePromptDelaySeconds = 0.8f;
+        const float RotatePromptFadeSeconds = 0.25f;
         RectTransform palaceEnterPrompt, palaceLevelPicker;
         RawImage palaceEnterKey;
         readonly Button[] palaceLevelButtons = new Button[Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount)];
@@ -415,7 +422,10 @@ namespace WaterTurn
                 if (ch >= 0 && ch < Palaces.Length)
                 {
                     var start = Room.State;
-                    int rider = Array.IndexOf(start.Water, PalaceDoorstepCell(ch));
+                    // 第 2 章门前停靠格 (8,14) 位于时效石闸 D(8,13) 内侧；从第 2 章返回时
+                    // 放到闸门外侧相邻的主静水格 (9,11)，避免去其他章节途中被石闸阻挡或杀死。
+                    int spawnCell = ch == 1 ? 11 * Room.Level.Width + 9 : PalaceDoorstepCell(ch);
+                    int rider = Array.IndexOf(start.Water, spawnCell);
                     if (rider >= 0)
                     {
                         Room.State = new Position(start.Water, rider, start.Boxes, start.Turn,
@@ -1290,6 +1300,10 @@ namespace WaterTurn
                 tutorialMoveKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Tutorial W",
                     Vector2.zero, 42, 3, keyTexture);
                 tutorialMoveKey.gameObject.SetActive(false);
+
+                hubRotateKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Hub Rotate Key",
+                    Vector2.zero, 42, 0, keyTexture);
+                hubRotateKey.gameObject.SetActive(false);
             }
             if (EventSystem.current == null)
                 new GameObject("Map Input", typeof(EventSystem), typeof(InputSystemUIInputModule))
@@ -1683,6 +1697,7 @@ namespace WaterTurn
         {
             if (busy || dying || overview || introActive || WaterFx.Busy) return;
             if (Room.Dead) return;
+            ClearHubRotatePrompt();
             if (GameSession.NeedsTutorial && (move == Move.TurnLeft || move == Move.Turn))
             {
                 status.text = "完成 00 教程后解锁大厅旋转。";
@@ -1870,6 +1885,7 @@ namespace WaterTurn
             DrawState(room, next);
             RefreshGuideBeacon();
             busy = false;
+            ScheduleHubRotatePrompt();
             moveRoutine = null;
             if (room.Dead)
             {
@@ -2342,6 +2358,7 @@ namespace WaterTurn
                 nextGuide = HiddenPalace;
             }
             RefreshGuideBeacon();
+            ScheduleHubRotatePrompt();
             if (nextGuide >= 0)
             {
                 StartRippleRouteCue(nextGuide);
@@ -2862,6 +2879,178 @@ namespace WaterTurn
             tutorialMoveKey.uvRect = TutorialKeycaps.Frame(3, pressed);
             tutorialMoveKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
             tutorialMoveKey.color = new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse));
+        }
+
+        void ClearHubRotatePrompt()
+        {
+            if (rotatePromptRoutine != null)
+            {
+                StopCoroutine(rotatePromptRoutine);
+                rotatePromptRoutine = null;
+            }
+            hubRotateKeyIndex = -1;
+            hubRotateKeyCode = Key.None;
+            hubRotateKeyFade = 0f;
+            if (hubRotateKey != null) hubRotateKey.gameObject.SetActive(false);
+        }
+
+        bool IsInChapterRotationZone(int target, Position state)
+        {
+            if (Room == null || state == null) return false;
+            int fx = state.Fish % Room.Level.Width;
+            int fy = state.Fish / Room.Level.Width;
+            switch (target)
+            {
+                case 1:
+                    // Chapter 02: south shaft by timed sensor s(7,11) & gate D(8,13).
+                    return fx >= 7 && fx <= 10 && fy >= 9 && fy <= 13;
+                case 2:
+                    // Chapter 03: east portal 1(14,8) approach and post-portal 2(16,7) valve corridor.
+                    return (fx >= 9 && fx <= 15 && fy >= 7 && fy <= 11) ||
+                           (fx >= 16 && fx <= 19 && fy >= 6 && fy <= 8);
+                case 3:
+                    // Chapter 04: past water bridge M(10,4) on spring o(10,3) & inner chamber.
+                    return fx >= 8 && fx <= 11 && fy >= 0 && fy <= 4;
+                case 4:
+                    // Chapter 05: southeast wet-crate track & heavy gate H(12,13) corridor.
+                    return fx >= 9 && fx <= 17 && fy >= 9 && fy <= 14;
+                default:
+                    return false;
+            }
+        }
+
+        void ScheduleHubRotatePrompt()
+        {
+            ClearHubRotatePrompt();
+            if (hubRotateKey == null || Room == null || Room.State == null || Room.Dead) return;
+            if (GameSession.NeedsTutorial || startMenuOpen || startMenuOverview || introActive || overview || dying) return;
+
+            int target = ResolveGuideTarget();
+            if (target < 1 || target >= Palaces.Length) return;
+            if (PalaceAt(Room.State.Fish) == target || AvailablePalace() != NoPalace) return;
+            if (!IsInChapterRotationZone(target, Room.State)) return;
+
+            int targetExit = PalaceDoorstepCell(target);
+            if (!string.IsNullOrEmpty(FindSwimRoute(Room.Level, Room.State, targetExit))) return;
+
+            rotatePromptRoutine = StartCoroutine(ResolveHubRotatePromptRoutine(target, targetExit, Room.State));
+        }
+
+        IEnumerator ResolveHubRotatePromptRoutine(int target, int targetExit, Position snapshot)
+        {
+            float waited = 0f;
+            string solvedRoute = null;
+            const int stepsPerFrame = 40;
+            const int maxNodes = 2600;
+            int visited = 0;
+
+            using (var enumerator = Puzzle.SearchRoutes(Room.Level, targetExit, snapshot, stopAtOtherExits: true).GetEnumerator())
+            {
+                while (visited < maxNodes)
+                {
+                    if (Room == null || Room.State != snapshot || busy || dying || overview || introActive)
+                    {
+                        rotatePromptRoutine = null;
+                        yield break;
+                    }
+
+                    bool done = false;
+                    for (int s = 0; s < stepsPerFrame && visited < maxNodes; s++)
+                    {
+                        if (!enumerator.MoveNext())
+                        {
+                            done = true;
+                            break;
+                        }
+                        visited++;
+                        if (enumerator.Current != null)
+                        {
+                            solvedRoute = enumerator.Current;
+                            done = true;
+                            break;
+                        }
+                    }
+                    if (done) break;
+                    waited += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+            }
+
+            if (string.IsNullOrEmpty(solvedRoute))
+            {
+                rotatePromptRoutine = null;
+                yield break;
+            }
+
+            int nextMove = solvedRoute[0] - '0';
+            int keyIndex;
+            Key keyCode;
+            if (nextMove == (int)Move.TurnLeft)
+            {
+                keyIndex = 0; // Q
+                keyCode = Key.Q;
+            }
+            else if (nextMove == (int)Move.Turn)
+            {
+                keyIndex = 1; // E
+                keyCode = Key.E;
+            }
+            else
+            {
+                rotatePromptRoutine = null;
+                yield break;
+            }
+
+            while (waited < RotatePromptDelaySeconds)
+            {
+                if (Room == null || Room.State != snapshot || busy || dying || overview || introActive)
+                {
+                    rotatePromptRoutine = null;
+                    yield break;
+                }
+                waited += Time.unscaledDeltaTime;
+                yield return null;
+            }
+
+            if (Room == null || Room.State != snapshot || busy || dying || overview || introActive ||
+                ResolveGuideTarget() != target || AvailablePalace() != NoPalace)
+            {
+                rotatePromptRoutine = null;
+                yield break;
+            }
+
+            hubRotateKeyIndex = keyIndex;
+            hubRotateKeyCode = keyCode;
+            hubRotateKeyFade = 0f;
+            rotatePromptRoutine = null;
+        }
+
+        void UpdateHubRotateKey()
+        {
+            if (hubRotateKey == null) return;
+            bool show = hubRotateKeyIndex >= 0 &&
+                !GameSession.NeedsTutorial && !startMenuOpen && !startMenuOverview && !introActive && !overview &&
+                !busy && !dying && !respawning && !WaterFx.Busy && pausePanel?.IsOpen != true &&
+                Room != null && Room.Fish != null && AvailablePalace() == NoPalace;
+            hubRotateKey.gameObject.SetActive(show);
+            if (!show) return;
+
+            hubRotateKeyFade = Mathf.MoveTowards(hubRotateKeyFade, 1f, Time.unscaledDeltaTime / RotatePromptFadeSeconds);
+            float fade = Mathf.SmoothStep(0f, 1f, hubRotateKeyFade);
+
+            var canvas = (RectTransform)hudCanvas;
+            Vector3 hintPosition = Room.Fish.transform.position + new Vector3(.92f, -.12f, 0f);
+            Vector2 screen = view.WorldToScreenPoint(hintPosition);
+            RectTransformUtility.ScreenPointToLocalPointInRectangle(canvas, screen, null, out var anchor);
+            hubRotateKey.rectTransform.anchoredPosition = anchor;
+
+            bool pressed = hubRotateKeyCode != Key.None &&
+                Keyboard.current != null && Keyboard.current[hubRotateKeyCode].isPressed;
+            float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
+            hubRotateKey.uvRect = TutorialKeycaps.Frame(hubRotateKeyIndex, pressed);
+            hubRotateKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
+            float alpha = (pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse)) * fade;
+            hubRotateKey.color = new Color(1f, 1f, 1f, alpha);
         }
 
         void BuildPalaceEntryUi(RectTransform hud)
@@ -3643,6 +3832,7 @@ namespace WaterTurn
                 view.orthographicSize = Mathf.Lerp(view.orthographicSize, zoom, 1 - Mathf.Exp(-12 * Time.unscaledDeltaTime));
             }
             UpdateTutorialMoveKey();
+            UpdateHubRotateKey();
             UpdatePalaceEntryUi();
             if (passageFocus == null)
             {
@@ -3894,6 +4084,7 @@ namespace WaterTurn
             RefreshGuideBeacon();
             busy = false;
             moveRoutine = null;
+            ScheduleHubRotatePrompt();
             status.text = "已恢复到上一步。";
         }
 
@@ -3922,6 +4113,7 @@ namespace WaterTurn
             DrawState(Room, Room.State);
             RefreshGuidance();
             RefreshGuideBeacon();
+            ScheduleHubRotatePrompt();
         }
 
         void ResetRoom()
