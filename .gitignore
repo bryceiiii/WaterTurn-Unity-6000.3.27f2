@@ -166,3 +166,6 @@ Scenes_backup_*/
 # 瓦片包：只保留切好的 Sliced
 /Assets/Resources/Art/Hub/Tiles/Water Temple Free sample_nnekart/
 /Assets/Resources/Art/Hub/Tiles/Water Temple Free sample_nnekart.meta
+
+# AI 生成的海报/概念图草稿（不入库，本地保留）
+/generated-images/

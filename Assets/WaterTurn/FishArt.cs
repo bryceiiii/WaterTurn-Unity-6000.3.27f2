@@ -151,6 +151,44 @@ namespace WaterTurn
             return bounce;
         }
 
+        /// <summary>Ten frames (~1.69 s): belly-up unconscious, struggle roll, snap upright, settle into idle_right_0.</summary>
+        static Sprite[] wakeUp;
+        static bool wakeUpReady;
+
+        public const int WakeUpFrameCount = 10;
+        public const int WakeUpFlipFrame = 5;
+        public static readonly float[] WakeUpSeconds =
+            { .24f, .24f, .22f, .15f, .12f, .11f, .12f, .14f, .17f, .18f };
+
+        public static float WakeUpTotalSeconds
+        {
+            get
+            {
+                float total = 0f;
+                foreach (float seconds in WakeUpSeconds) total += seconds;
+                return total;
+            }
+        }
+
+        public static Sprite[] WakeUp()
+        {
+            if (!wakeUpReady)
+            {
+                var frames = new Sprite[WakeUpFrameCount];
+                bool complete = true;
+                for (int i = 0; i < WakeUpFrameCount; i++)
+                {
+                    frames[i] = Resources.Load<Sprite>("Art/Fish/WakeUp/wakeup_right_" + i);
+                    if (frames[i] == null) complete = false;
+                }
+                wakeUp = frames;
+                wakeUpReady = complete;
+                if (!complete)
+                    Debug.LogWarning("WaterTurn: 小鱼醒来动画缺失（Art/Fish/WakeUp/wakeup_right_0..9）。");
+            }
+            return wakeUp;
+        }
+
         /// <summary>Current animation frame for a running clock, in seconds.</summary>
         public static int FrameAt(float seconds) =>
             Mathf.FloorToInt(seconds / FrameSeconds) % FrameCount;

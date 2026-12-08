@@ -61,6 +61,7 @@ namespace WaterTurn
         const string TutorialStepsKey = "WaterTurn.TutorialSteps.v1";
         const string TutorialVisitedKey = "WaterTurn.TutorialVisited.v1";
         const string OpeningSeenKey = "WaterTurn.OpeningSeen.v1";
+        const string TutorialReturnCueSeenKey = "WaterTurn.TutorialReturnCueSeen.v1";
         const string PalaceLevelMaskKey = "WaterTurn.PalaceLevelMask.v1";
 
         public static bool IsChapterCleared(int chapter)
@@ -140,6 +141,15 @@ namespace WaterTurn
             PlayerPrefs.Save();
         }
 
+        public static bool NeedsTutorialReturnCue =>
+            !NeedsTutorial && LevelsCleared == 0 && PlayerPrefs.GetInt(TutorialReturnCueSeenKey, 0) == 0;
+
+        public static void MarkTutorialReturnCueSeen()
+        {
+            PlayerPrefs.SetInt(TutorialReturnCueSeenKey, 1);
+            PlayerPrefs.Save();
+        }
+
         public static void CompleteTutorial()
         {
             PlayerPrefs.SetInt(TutorialCompletedKey, 1);
@@ -152,6 +162,7 @@ namespace WaterTurn
             PlayerPrefs.DeleteKey(TutorialStepsKey);
             PlayerPrefs.DeleteKey(TutorialVisitedKey);
             PlayerPrefs.DeleteKey(OpeningSeenKey);
+            PlayerPrefs.DeleteKey(TutorialReturnCueSeenKey);
             PlayerPrefs.DeleteKey(PalaceLevelMaskKey);
             PlayerPrefs.DeleteKey(ProgressKey);
             PlayerPrefs.DeleteKey(LegacyProgressKey);

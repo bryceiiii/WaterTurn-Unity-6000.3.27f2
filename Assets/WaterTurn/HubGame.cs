@@ -292,6 +292,7 @@ namespace WaterTurn
         int worldTurn;
         int unlitPalaceOverride = -1;
         bool fishBouncing;
+        bool fishWakingUp;
         bool hasTurnedInHub;
         bool introActive;
         CanvasGroup hudGroup;
@@ -310,7 +311,6 @@ namespace WaterTurn
         static bool startMenuAccepted;
         static bool tutorialArrival;
         bool startMenuOpen, startMenuDismissing, startMenuOverview, openingCueActive;
-        bool openingCaptionDismissRequested;
         int startMenuClosedFrame = -1;
         Transform hudCanvas;
         CanvasGroup startMenu;
@@ -470,6 +470,11 @@ namespace WaterTurn
                 {
                     tutorialArrival = false;
                     RefreshGuideBeacon();
+                    if (GameSession.NeedsTutorialReturnCue)
+                    {
+                        GameSession.MarkTutorialReturnCueSeen();
+                        StartCoroutine(ShowTutorialReturnSubtitle());
+                    }
                 }
             }
         }
@@ -540,6 +545,7 @@ namespace WaterTurn
             fishDozeDown = FishArt.Doze(FishFacing.Down);
             FishArt.Death();
             FishArt.Bounce();
+            FishArt.WakeUp();
         }
 
         static Sprite[] LoadSortedSprites(string folder)
@@ -1224,7 +1230,7 @@ namespace WaterTurn
             renderer.sortingOrder = order;
         }
 
-        static Button HubKeyButton(Transform parent, string key, string label, int x, int width, Action click)
+        internal static Button HubKeyButton(Transform parent, string key, string label, int x, int width, Action click)
         {
             const int height = 36;
             var button = ForgeUi.Button(parent, label, 16, new Color32(19, 37, 58, 222), Paper, x, 0, width, height, click);
@@ -1403,7 +1409,7 @@ namespace WaterTurn
 
         void AnimateHallFish(float dt)
         {
-            if (dying || fishBouncing) return;
+            if (dying || fishBouncing || fishWakingUp) return;
             var visible = Room.Fish;
             if (visible == null) return;
 
@@ -1667,7 +1673,6 @@ namespace WaterTurn
         {
             if (busy || dying || overview || introActive || WaterFx.Busy) return;
             if (Room.Dead) return;
-            openingCaptionDismissRequested = true;
             if (GameSession.NeedsTutorial && (move == Move.TurnLeft || move == Move.Turn))
             {
                 status.text = "完成 00 教程后解锁大厅旋转。";
@@ -2445,7 +2450,7 @@ namespace WaterTurn
 
             if (openingCutscene != null)
             {
-                // 3a. Fresh save: play opening video, hold black, then wake up close-up on the fish.
+                // 3a. Fresh save: play opening video, hold black, close-up belly-up wake-up, then pull back to hub.
                 introActive = true;
                 startMenuOverview = false;
                 startMenuOpen = false;
@@ -2453,39 +2458,34 @@ namespace WaterTurn
                 startMenuClosedFrame = Time.frameCount;
 
                 float playZoom = Mathf.Max(6.5f, 9.2f / view.aspect);
+                float closeZoom = playZoom * 0.45f;
+                var wakeFrames = FishArt.WakeUp();
                 yield return openingCutscene.PlayAndReveal(
                     fadeInSeconds: 0.4f,
                     endFadeOutSeconds: 1.0f,
                     skipFadeOutSeconds: 0.35f,
                     blackHoldSeconds: 0.5f,
-                    revealFadeSeconds: 0.85f,
+                    revealFadeSeconds: 0.75f,
                     allowSkip: true,
                     onBlackHoldEntered: () =>
                     {
                         GameSession.MarkOpeningSeen();
                         if (menu != null) Destroy(menu.gameObject);
+                        fishFacing = FishFacing.Right;
+                        fishWakingUp = true;
+                        if (Room != null && Room.Fish != null && wakeFrames != null && wakeFrames.Length > 0 && wakeFrames[0] != null)
+                            Room.Fish.sprite = wakeFrames[0];
                         FocusCamera(CameraTarget());
-                        view.orthographicSize = playZoom * 0.88f;
+                        view.orthographicSize = closeZoom;
                         cameraVelocity = Vector2.zero;
+                        SetOpeningMatte(1f);
                         PlayHubMusic();
-                    },
-                    onRevealStarted: () =>
-                    {
-                        if (Room != null && Room.Fish != null)
-                        {
-                            Vector3 fishPos = Room.Fish.transform.position;
-                            SpawnHubFishRipple(fishPos, FishUnderwaterFx.SplashRippleColor, 0.9f, 0.72f, 1.55f);
-                            StartCoroutine(PlaySoftRipple(fishPos, 1.95f, 1.15f));
-                            fishIsIdle = fishOnceActive = true;
-                            fishOnceClock = 0f;
-                        }
-                        StartCoroutine(EaseOpeningCamera(playZoom, 1.05f));
                     });
 
-                StartCoroutine(ShowOpeningSubtitle("潮退了，五座宫殿的水道也断了"));
-                yield return new WaitForSecondsRealtime(0.45f);
+                yield return PlayFishWakeUpCloseup(wakeFrames, closeZoom, playZoom);
                 introActive = false;
                 startMenuClosedFrame = Time.frameCount;
+                StartCoroutine(ShowOpeningSubtitleSequence());
             }
             else
             {
@@ -2525,71 +2525,148 @@ namespace WaterTurn
             hudGroup.alpha = 1f;
         }
 
-        IEnumerator EaseOpeningCamera(float targetZoom, float duration)
+        void SetOpeningMatte(float amount)
         {
-            if (view == null) yield break;
-            float startZoom = view.orthographicSize;
-            for (float t = 0f; t < duration && introActive; t += Time.unscaledDeltaTime)
-            {
-                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / duration));
-                FocusCamera(CameraTarget());
-                view.orthographicSize = Mathf.Lerp(startZoom, targetZoom, k);
-                yield return null;
-            }
-            if (introActive && view != null)
-            {
-                FocusCamera(CameraTarget());
-                view.orthographicSize = targetZoom;
-            }
+            if (upperMatte == null || lowerMatte == null) return;
+            float height = 80f * Mathf.Clamp01(amount);
+            upperMatte.rectTransform.sizeDelta = lowerMatte.rectTransform.sizeDelta = new Vector2(0f, height);
         }
 
-        IEnumerator ShowOpeningSubtitle(string line)
+        IEnumerator PlayFishWakeUpCloseup(Sprite[] wakeFrames, float closeZoom, float playZoom)
         {
-            if (hudCanvas == null || string.IsNullOrEmpty(line)) yield break;
-            openingCaptionDismissRequested = false;
+            // Brief unconscious hold after black veil lifts so the belly-up pose reads clearly.
+            yield return new WaitForSecondsRealtime(0.15f);
 
-            var holder = new GameObject("OpeningSubtitle", typeof(RectTransform), typeof(CanvasGroup));
-            var rect = (RectTransform)holder.transform;
-            rect.SetParent(hudCanvas, false);
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0.5f, 0f);
-            rect.anchoredPosition = new Vector2(0f, 54f);
-            rect.sizeDelta = new Vector2(760f, 44f);
+            bool hasWakeArt = wakeFrames != null && wakeFrames.Length > 0 && wakeFrames[0] != null;
+            bool flipFxTriggered = false;
 
-            var group = holder.GetComponent<CanvasGroup>();
-            group.alpha = 0f;
-            group.interactable = false;
-            group.blocksRaycasts = false;
-
-            var label = HubUi.NewText(rect, "Caption", line, 20, new Color32(232, 244, 248, 255),
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(740f, 40f));
-            var outline = label.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color32(5, 14, 22, 235);
-            outline.effectDistance = new Vector2(1.5f, -1.5f);
-
-            const float fadeInSeconds = 0.55f;
-            const float holdSeconds = 3.0f;
-            const float fadeOutSeconds = 0.75f;
-            const float earlyFadeOutSeconds = 0.35f;
-
-            for (float t = 0f; t < fadeInSeconds; t += Time.unscaledDeltaTime)
+            if (hasWakeArt && Room != null && Room.Fish != null)
             {
-                if (openingCaptionDismissRequested) break;
-                group.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / fadeInSeconds));
+                // Frame 0 was already shown during veil fade-in; advance cleanly from frame 1 through the last frame.
+                float elapsed = FishArt.WakeUpSeconds.Length > 0 ? FishArt.WakeUpSeconds[0] : 0f;
+                float total = FishArt.WakeUpTotalSeconds;
+                while (elapsed < total)
+                {
+                    int idx = Mathf.Clamp(FishArt.OnceFrameAt(elapsed, FishArt.WakeUpSeconds), 0, wakeFrames.Length - 1);
+                    if (wakeFrames[idx] != null) Room.Fish.sprite = wakeFrames[idx];
+                    if (!flipFxTriggered && idx >= FishArt.WakeUpFlipFrame)
+                    {
+                        flipFxTriggered = true;
+                        Vector3 fishPos = Room.Fish.transform.position;
+                        SpawnHubFishRipple(fishPos, FishUnderwaterFx.SplashRippleColor, 0.9f, 0.78f, 1.65f);
+                        StartCoroutine(PlaySoftRipple(fishPos, 2.0f, 1.15f));
+                        PlaySplash(stopPrevious: false);
+                    }
+                    FocusCamera(CameraTarget());
+                    view.orthographicSize = closeZoom;
+                    elapsed += Time.unscaledDeltaTime;
+                    yield return null;
+                }
+
+                var finalFrame = wakeFrames[wakeFrames.Length - 1];
+                if (finalFrame != null) Room.Fish.sprite = finalFrame;
+            }
+            else if (Room != null && Room.Fish != null)
+            {
+                Vector3 fishPos = Room.Fish.transform.position;
+                SpawnHubFishRipple(fishPos, FishUnderwaterFx.SplashRippleColor, 0.9f, 0.78f, 1.65f);
+                StartCoroutine(PlaySoftRipple(fishPos, 2.0f, 1.15f));
+                PlaySplash(stopPrevious: false);
+            }
+
+            // Keep hovering smoothly on idle_right frames while holding & pulling back (introActive stays true until done).
+            var idleRight = fishIdle[(int)FishFacing.Right];
+            fishIdleAnim = 0f;
+            fishOnceActive = false;
+            fishOnceClock = 0f;
+            ResetHallFishOnce();
+
+            for (float t = 0f; t < 0.2f; t += Time.unscaledDeltaTime)
+            {
+                fishIdleAnim += Time.unscaledDeltaTime;
+                if (Room != null && Room.Fish != null && idleRight != null && idleRight.Length > 0)
+                    Room.Fish.sprite = idleRight[FishArt.IdleFrameAt(fishIdleAnim)];
+                FocusCamera(CameraTarget());
+                view.orthographicSize = closeZoom;
                 yield return null;
             }
-            if (!openingCaptionDismissRequested) group.alpha = 1f;
 
-            for (float t = 0f; t < holdSeconds && !openingCaptionDismissRequested; t += Time.unscaledDeltaTime)
-                yield return null;
-
-            float startAlpha = group.alpha;
-            float outDuration = openingCaptionDismissRequested ? earlyFadeOutSeconds : fadeOutSeconds;
-            for (float t = 0f; t < outDuration; t += Time.unscaledDeltaTime)
+            // Smoothly pull back from close-up to normal hub framing and retract cinematic mattes.
+            const float pullBackSeconds = 1.1f;
+            for (float t = 0f; t < pullBackSeconds; t += Time.unscaledDeltaTime)
             {
-                group.alpha = Mathf.Lerp(startAlpha, 0f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / outDuration)));
+                fishIdleAnim += Time.unscaledDeltaTime;
+                if (Room != null && Room.Fish != null && idleRight != null && idleRight.Length > 0)
+                    Room.Fish.sprite = idleRight[FishArt.IdleFrameAt(fishIdleAnim)];
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / pullBackSeconds));
+                FocusCamera(CameraTarget());
+                view.orthographicSize = Mathf.Lerp(closeZoom, playZoom, k);
+                SetOpeningMatte(1f - k);
                 yield return null;
             }
-            Destroy(holder);
+
+            FocusCamera(CameraTarget());
+            view.orthographicSize = playZoom;
+            SetOpeningMatte(0f);
+            cameraVelocity = Vector2.zero;
+            fishIsIdle = true;
+            fishWakingUp = false;
+        }
+
+        bool ShouldDismissOpeningSubtitle() =>
+            !GameSession.NeedsTutorial ||
+            Room == null ||
+            Room.State.Fish == TutorialWaterCell ||
+            passageFocus != null ||
+            WaterFx.Busy;
+
+        IEnumerator ShowOpeningSubtitleSequence()
+        {
+            if (hudCanvas == null) yield break;
+
+            var overlay = StorySubtitleOverlay.Create(hudCanvas);
+            var lines = new[]
+            {
+                new StorySubtitleOverlay.Line(
+                    "潮退了，五座宫殿的水道也断了",
+                    holdSeconds: 3.0f,
+                    textColor: new Color32(244, 251, 255, 255),
+                    accentColor: new Color32(103, 225, 203, 185)),
+                new StorySubtitleOverlay.Line(
+                    prefix: "按",
+                    keycapIndex: 3,
+                    keycapKey: Key.W,
+                    suffix: "向上游进第00章",
+                    holdSeconds: 4.5f,
+                    textColor: new Color32(255, 245, 212, 255),
+                    accentColor: new Color32(246, 204, 128, 215)),
+            };
+            yield return overlay.PlaySequence(lines, ShouldDismissOpeningSubtitle);
+        }
+
+        bool ShouldDismissTutorialReturnSubtitle() =>
+            Room == null ||
+            passageFocus != null ||
+            WaterFx.Busy ||
+            PalaceAt(Room.State.Fish) >= 0;
+
+        IEnumerator ShowTutorialReturnSubtitle()
+        {
+            if (hudCanvas == null) yield break;
+            while (WaterFx.Busy) yield return null;
+            yield return new WaitForSecondsRealtime(0.25f);
+            if (ShouldDismissTutorialReturnSubtitle()) yield break;
+
+            var overlay = StorySubtitleOverlay.Create(hudCanvas);
+            var lines = new[]
+            {
+                new StorySubtitleOverlay.Line(
+                    "向左游进第01章，唤醒五座宫殿的潮水",
+                    holdSeconds: 4.2f,
+                    textColor: new Color32(244, 251, 255, 255),
+                    accentColor: new Color32(103, 225, 203, 205)),
+            };
+            yield return overlay.PlaySequence(lines, ShouldDismissTutorialReturnSubtitle);
         }
 
         void UpdateTutorialMoveKey()

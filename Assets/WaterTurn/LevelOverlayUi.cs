@@ -821,6 +821,9 @@ namespace WaterTurn
                 new Vector2(268f, 24f), new Vector2(112f, 48f), ToggleQuickHint,
                 Resources.Load<Texture2D>("Art/Tutorial/HintKey"));
 
+            var pauseAnchor = Forge.ForgeUi.Place(Forge.ForgeUi.Node(controls, "Btn_Pause"), 24, 28, 91, 36);
+            HubGame.HubKeyButton(pauseAnchor, "Esc", "暂停", 0, 91, OpenPause);
+
             // Question-mark icon button (?)
             var qRect = NewAnchoredRect(controls, "Btn_Hint",
                 Vector2.one, Vector2.one, Vector2.one,
