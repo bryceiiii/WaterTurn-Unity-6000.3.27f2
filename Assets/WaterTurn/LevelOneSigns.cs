@@ -162,6 +162,46 @@ namespace WaterTurn
         }
     }
 
+    internal sealed class TutorialPracticeSigns : ITutorialSigns
+    {
+        static readonly Color32 PausePlate = new Color32(19, 37, 58, 255);
+        static readonly Color32 PauseFrameTint = new Color32(189, 208, 235, 255);
+        static readonly Color32 PausePaper = new Color32(235, 244, 248, 255);
+        readonly CanvasGroup group;
+
+        public TutorialPracticeSigns(RectTransform boardFrame, Sprite rounded, string instruction)
+        {
+            var frameArt = Resources.Load<Sprite>("Art/Pause/RoundedPausePanel");
+            var card = HubUi.NewImage(boardFrame, "Practice Instruction", new Vector2(0f, 52f),
+                new Vector2(520f, 52f), rounded, frameArt != null ? PauseFrameTint : PausePlate);
+            var rect = card.rectTransform;
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, 0f);
+            rect.anchoredPosition = new Vector2(0f, 52f);
+            card.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
+            PausePanel.ApplySkin(card, frameArt);
+            card.pixelsPerUnitMultiplier = 4f;
+            group = card.gameObject.AddComponent<CanvasGroup>();
+            group.interactable = group.blocksRaycasts = false;
+            var text = HubUi.NewText(rect, "Instruction", instruction, 21, PausePaper,
+                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(476f, 44f));
+            text.horizontalOverflow = HorizontalWrapMode.Wrap;
+            var shadow = text.gameObject.AddComponent<Shadow>();
+            shadow.effectColor = new Color32(3, 12, 24, 180);
+            shadow.effectDistance = new Vector2(1f, -1f);
+        }
+
+        public void SetHorizontalOffset(float offsetX) { }
+        public void Reset() => group.alpha = 1f;
+        public void AcceptRotation(Key key) { }
+        public void Moved(bool didSwim) { }
+        public void Undid() { }
+
+        public void Update(Keyboard keyboard, bool dimmed = false)
+        {
+            group.alpha = Mathf.MoveTowards(group.alpha, dimmed ? .25f : 1f, Time.unscaledDeltaTime * 6f);
+        }
+    }
+
     internal static class TutorialKeycaps
     {
         // Each key occupies two 16px frames. Q/E/Z/W are on the left, A/S/D/R on the right.

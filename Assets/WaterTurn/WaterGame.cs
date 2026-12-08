@@ -327,6 +327,7 @@ namespace WaterTurn
         bool leaving;
 
         ITutorialSigns tutorialSigns;
+        TutorialPracticeSigns practiceSigns;
         LevelOverlayUi overlay;
         Sprite roundedSprite;
         RectTransform hudCanvasRect;
@@ -1275,7 +1276,9 @@ namespace WaterTurn
             var keyboard = Keyboard.current;
             if (!hubMode && hudCanvasRect != null && hudCanvasRect.rect.size != lastCanvasSize)
                 ApplyMinimalLevelLayout();
-            tutorialSigns?.Update(keyboard, dimmed: overlay != null && overlay.IsAnyOverlayOpen);
+            bool overlayOpen = overlay != null && overlay.IsAnyOverlayOpen;
+            tutorialSigns?.Update(keyboard, dimmed: overlayOpen);
+            practiceSigns?.Update(keyboard, dimmed: overlayOpen);
             if (dying || respawning || leaving || inputLocked || WaterFx.Busy) return;
 
             if (!hubMode && overlay != null)
@@ -1535,11 +1538,17 @@ namespace WaterTurn
             }
             else
             {
-                if (IsTutorial && TutorialStep == 0)
+                if (IsTutorial)
                 {
-                    if (tutorialSigns == null)
-                        tutorialSigns = new LevelOneSigns(boardFrame, roundedSprite);
-                    else tutorialSigns.Reset();
+                    if (TutorialStep == 0)
+                    {
+                        if (tutorialSigns == null)
+                            tutorialSigns = new LevelOneSigns(boardFrame, roundedSprite);
+                        else tutorialSigns.Reset();
+                    }
+                    if (practiceSigns == null)
+                        practiceSigns = new TutorialPracticeSigns(boardFrame, roundedSprite, current.Hint);
+                    else practiceSigns.Reset();
                 }
                 ApplyMinimalLevelLayout();
                 overlay?.OnLevelLoaded();

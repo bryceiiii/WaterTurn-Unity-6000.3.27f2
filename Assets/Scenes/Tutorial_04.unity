@@ -179,8 +179,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::WaterTurn.LevelDefinition
   levelIndex: -4
   levelName: "\u6C34\u8FC7\u9C7C\u4E0D\u8FC7"
-  hint: "\u5730\u523A\u53EA\u4F24\u9C7C\u4E0D\u6321\u6C34\uFF1B\u8D70\u5165\u6B7B\u89D2\u53EF\u6309
-    Z \u64A4\u56DE\u6216 R \u91CD\u5F00\u3002\u5148\u6309 S \u6362\u5230\u5B89\u5168\u6C34\u683C\u518D\u7ED5\u884C\u3002"
+  hint: "\u8F6C\u52A8\u623F\u95F4\u907F\u5F00\u5730\u523A\u3002"
   rows:
   - '########'
   - '#.#..E.#'
