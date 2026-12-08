@@ -305,6 +305,7 @@ namespace WaterTurn
         Move heldMoveDir = (Move)(-1);
         readonly Dictionary<int, float> portalFlashes = new Dictionary<int, float>();
         Coroutine moveRoutine;
+        Coroutine rippleRouteRoutine;
         bool busy, dying, respawning, overview;
         Vector2? passageFocus, rotationFocus;
         Vector2 cameraVelocity;
@@ -1664,8 +1665,17 @@ namespace WaterTurn
 
         static int PalaceAt(int cell)
         {
+            if (cell < 0) return -1;
+            int width = HubMapRows[0].Length;
+            int x = cell % width;
+            int y = cell / width;
             for (int i = 0; i < Palaces.Length; i++)
-                if (PalaceCell(i) == cell || PalaceDoorstepCell(i) == cell) return i;
+            {
+                var p = Palaces[i];
+                if (PalaceCell(i) == cell || PalaceDoorstepCell(i) == cell ||
+                    Mathf.Abs(x - p.X) + Mathf.Abs(y - p.Y) == 1)
+                    return i;
+            }
             return -1;
         }
 
@@ -2321,7 +2331,22 @@ namespace WaterTurn
                     ? "大厅中央的金色海草苏醒了。"
                     : $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。";
             introActive = false;
+            int nextGuide = FirstUnclearedChapter();
+            if (nextGuide >= 0)
+            {
+                spatialGuideActive = true;
+                SelectTarget(nextGuide, userInitiated: false);
+            }
+            else if (GameSession.HiddenUnlocked && !GameSession.HiddenCleared)
+            {
+                nextGuide = HiddenPalace;
+            }
             RefreshGuideBeacon();
+            if (nextGuide >= 0)
+            {
+                StartRippleRouteCue(nextGuide);
+                StartCoroutine(ShowChapterClearGuideSubtitle(chapter, nextGuide));
+            }
         }
 
         static string ChapterThemeTitle(int chapter)
@@ -2666,7 +2691,157 @@ namespace WaterTurn
                     textColor: new Color32(244, 251, 255, 255),
                     accentColor: new Color32(103, 225, 203, 205)),
             };
+            StartRippleRouteCue(0);
             yield return overlay.PlaySequence(lines, ShouldDismissTutorialReturnSubtitle);
+        }
+
+        bool ShouldDismissChapterGuideSubtitle(int nextTarget) =>
+            Room == null ||
+            passageFocus != null ||
+            WaterFx.Busy ||
+            (nextTarget == HiddenPalace
+                ? Room.State.Fish == HiddenCell
+                : nextTarget >= 0 && PalaceAt(Room.State.Fish) == nextTarget);
+
+        static StorySubtitleOverlay.Line BuildChapterPuzzleGuideLine(int nextTarget)
+        {
+            var guideText = new Color32(255, 245, 212, 255);
+            var guideAccent = new Color32(246, 204, 128, 215);
+            switch (nextTarget)
+            {
+                case 0:
+                    return new StorySubtitleOverlay.Line(
+                        "沿左下静水游到门前进入第01章",
+                        holdSeconds: 4.4f, textColor: guideText, accentColor: guideAccent);
+                case 1:
+                    return new StorySubtitleOverlay.Line(
+                        prefix: "游到南侧井底，按",
+                        keycapIndex: 0,
+                        keycapKey: Key.Q,
+                        suffix: "转室让水压住感应格开闸进第02章",
+                        holdSeconds: 5.0f, textColor: guideText, accentColor: guideAccent);
+                case 2:
+                    return new StorySubtitleOverlay.Line(
+                        prefix: "按",
+                        keycapIndex: 1,
+                        keycapKey: Key.E,
+                        suffix: "借水穿过东侧传送门，顺单向阀向上进第03章",
+                        holdSeconds: 5.0f, textColor: guideText, accentColor: guideAccent);
+                case 3:
+                    return new StorySubtitleOverlay.Line(
+                        "沿北侧静水穿过水桥站上泉眼，转室召来内室水进第04章",
+                        holdSeconds: 5.2f, textColor: guideText, accentColor: guideAccent);
+                case 4:
+                    return new StorySubtitleOverlay.Line(
+                        "把东南侧湿箱推过泉眼压上重压板，开闸进第05章",
+                        holdSeconds: 5.2f, textColor: guideText, accentColor: guideAccent);
+                case HiddenPalace:
+                    return new StorySubtitleOverlay.Line(
+                        "大厅中央的金色海草亮了，游过去看看吧",
+                        holdSeconds: 4.6f, textColor: guideText, accentColor: guideAccent);
+                default:
+                    return new StorySubtitleOverlay.Line(
+                        "继续探索潮汐大厅的其余宫殿",
+                        holdSeconds: 4.0f, textColor: guideText, accentColor: guideAccent);
+            }
+        }
+
+        static string ChapterClearLeadCopy(int clearedChapter, int nextTarget)
+        {
+            if (nextTarget == HiddenPalace)
+                return "五座宫殿的潮水都醒了";
+            if (clearedChapter == 0 && nextTarget == 1)
+                return "第一道潮水醒了——往南去第02章";
+            if (clearedChapter == 1 && nextTarget == 2)
+                return "第二座宫殿亮了——往东去第03章";
+            if (clearedChapter == 2 && nextTarget == 3)
+                return "第三道水道通了——往北去第04章";
+            if (clearedChapter == 3 && nextTarget == 4)
+                return "只剩最后一座宫殿——往东南去第05章";
+            return $"第 {clearedChapter + 1:00} 章的潮水醒了——前往第 {nextTarget + 1:00} 章";
+        }
+
+        IEnumerator ShowChapterClearGuideSubtitle(int clearedChapter, int nextTarget)
+        {
+            if (hudCanvas == null || nextTarget < 0) yield break;
+            if (ShouldDismissChapterGuideSubtitle(nextTarget)) yield break;
+
+            var overlay = StorySubtitleOverlay.Create(hudCanvas);
+            var lines = new[]
+            {
+                new StorySubtitleOverlay.Line(
+                    ChapterClearLeadCopy(clearedChapter, nextTarget),
+                    holdSeconds: 2.6f,
+                    textColor: new Color32(244, 251, 255, 255),
+                    accentColor: new Color32(103, 225, 203, 195)),
+                BuildChapterPuzzleGuideLine(nextTarget),
+            };
+            yield return overlay.PlaySequence(lines, () => ShouldDismissChapterGuideSubtitle(nextTarget));
+        }
+
+        void StartRippleRouteCue(int target)
+        {
+            if (Room == null || target < 0) return;
+            if (rippleRouteRoutine != null) StopCoroutine(rippleRouteRoutine);
+            rippleRouteRoutine = StartCoroutine(RippleRouteCueRoutine(target));
+        }
+
+        Vector2Int[] RippleWaypointsFor(int target)
+        {
+            int fx = Room != null ? Room.State.Fish % Room.Level.Width : 6;
+            int fy = Room != null ? Room.State.Fish / Room.Level.Width : 7;
+            switch (target)
+            {
+                case 0:
+                    return new[] { new Vector2Int(6, 7), new Vector2Int(6, 8), new Vector2Int(4, 8), new Vector2Int(2, 8), new Vector2Int(2, 7) };
+                case 1:
+                    if (Room != null && Room.State.Gate)
+                        return new[] { new Vector2Int(8, 12), new Vector2Int(8, 13), new Vector2Int(8, 14) };
+                    return new[] { new Vector2Int(6, 8), new Vector2Int(9, 8), new Vector2Int(9, 10), new Vector2Int(7, 11), new Vector2Int(8, 13) };
+                case 2:
+                    if (fx >= 16)
+                        return new[] { new Vector2Int(17, 7), new Vector2Int(18, 6), new Vector2Int(18, 5) };
+                    return new[] { new Vector2Int(9, 10), new Vector2Int(9, 8), new Vector2Int(12, 8), new Vector2Int(14, 8), new Vector2Int(16, 7), new Vector2Int(18, 6), new Vector2Int(18, 5) };
+                case 3:
+                    if (fy <= 3)
+                        return new[] { new Vector2Int(10, 2), new Vector2Int(10, 1), new Vector2Int(9, 0) };
+                    return new[] { new Vector2Int(8, 7), new Vector2Int(10, 7), new Vector2Int(10, 5), new Vector2Int(10, 4), new Vector2Int(10, 3), new Vector2Int(9, 0) };
+                case 4:
+                    if (Room != null && Room.State.PlateGate)
+                        return new[] { new Vector2Int(12, 12), new Vector2Int(12, 13), new Vector2Int(12, 15) };
+                    return new[] { new Vector2Int(9, 8), new Vector2Int(9, 11), new Vector2Int(12, 11), new Vector2Int(14, 11), new Vector2Int(16, 11), new Vector2Int(12, 13) };
+                case HiddenPalace:
+                    return new[] { new Vector2Int(9, 9), new Vector2Int(10, 9), new Vector2Int(10, 9) };
+                default:
+                    return Array.Empty<Vector2Int>();
+            }
+        }
+
+        IEnumerator RippleRouteCueRoutine(int target)
+        {
+            var points = RippleWaypointsFor(target);
+            if (points == null || points.Length == 0 || Room == null || Room.Root == null)
+            {
+                rippleRouteRoutine = null;
+                yield break;
+            }
+
+            for (int i = 0; i < points.Length; i++)
+            {
+                if (Room == null || Room.Root == null || dying || passageFocus != null || WaterFx.Busy)
+                    break;
+
+                bool final = i == points.Length - 1;
+                var pt = points[i];
+                int cell = pt.y * Room.Level.Width + pt.x;
+                Vector2 worldPos = Room.Root.TransformPoint(Room.Cell(cell));
+                StartCoroutine(PlaySoftRipple(worldPos, final ? 2.15f : 1.45f, final ? 1.05f : 0.68f));
+                SpawnHubFishRipple(worldPos, FishUnderwaterFx.IdleRippleColor, final ? 0.95f : 0.68f, 0.72f, final ? 1.55f : 1.25f);
+
+                if (!final)
+                    yield return new WaitForSecondsRealtime(0.24f);
+            }
+            rippleRouteRoutine = null;
         }
 
         void UpdateTutorialMoveKey()
@@ -2764,8 +2939,11 @@ namespace WaterTurn
 
         void SelectPalaceStep(int step)
         {
+            EventSystem.current?.SetSelectedGameObject(null);
             int palace = AvailablePalace();
-            if (!CanQuickSelect(palace) || palace != entryPalace || !PalaceStepUnlocked(palace, step)) return;
+            if (!CanQuickSelect(palace)) return;
+            if (entryPalace != palace) entryPalace = palace;
+            if (!PalaceStepUnlocked(palace, step)) return;
             SetSelectedPalaceStep(step);
         }
 
@@ -2918,36 +3096,119 @@ namespace WaterTurn
             }
         }
 
+        int ResolveGuideTarget()
+        {
+            if (GameSession.NeedsTutorial) return -1;
+            if (spatialGuideActive && targetChapter >= 0 && targetChapter < Palaces.Length &&
+                !GameSession.IsChapterCleared(targetChapter))
+                return targetChapter;
+            int first = FirstUnclearedChapter();
+            if (first >= 0) return first;
+            if (GameSession.HiddenUnlocked && !GameSession.HiddenCleared) return HiddenPalace;
+            return -1;
+        }
+
         void RefreshGuideBeacon()
         {
-            bool atTutorial = Room != null && Room.State.Fish == TutorialWaterCell;
-            if (startMenuOpen || Room == null || introActive ||
-                (!atTutorial && (GameSession.NeedsTutorial || (GameSession.IsChapterCleared(0) && !openingCueActive))))
-            {
-                if (guideRing != null) guideRing.gameObject.SetActive(false);
-                return;
-            }
-
-            if (atTutorial)
+            if (startMenuOpen || Room == null || introActive || GameSession.NeedsTutorial)
             {
                 if (guideRing != null) guideRing.gameObject.SetActive(false);
                 return;
             }
             if (openingCueActive) return;
+
+            int target = ResolveGuideTarget();
+            if (target < 0)
+            {
+                if (guideRing != null) guideRing.gameObject.SetActive(false);
+                return;
+            }
+
+            if ((target == HiddenPalace && Room.State.Fish == HiddenCell) ||
+                (target < Palaces.Length && PalaceAt(Room.State.Fish) == target))
+            {
+                if (guideRing != null) guideRing.gameObject.SetActive(false);
+                return;
+            }
+
             int fx = Room.State.Fish % Room.Level.Width;
             int fy = Room.State.Fish / Room.Level.Width;
 
-            if (!hasTurnedInHub && fx == 6 && fy == 7)
+            switch (target)
             {
-                SetGuideBeacon(6, 8);
-            }
-            else if (!hasTurnedInHub)
-            {
-                SetGuideBeacon(4, 8);
-            }
-            else
-            {
-                SetGuideBeacon(2, 7);
+                case 0:
+                    if (!hasTurnedInHub && fx == 6 && fy <= 7)
+                        SetGuideBeacon(6, 8);
+                    else if (!hasTurnedInHub && fx > 4)
+                        SetGuideBeacon(4, 8);
+                    else if (!hasTurnedInHub)
+                        SetGuideBeacon(2, 8);
+                    else
+                        SetGuideBeacon(2, 7);
+                    break;
+
+                case 1:
+                    if (Room.State.Gate)
+                    {
+                        if (fy < 13) SetGuideBeacon(8, 13);
+                        else SetGuideBeacon(8, 14);
+                    }
+                    else
+                    {
+                        if (fx < 6) SetGuideBeacon(6, 8);
+                        else if (fx < 9 && fy < 9) SetGuideBeacon(9, 8);
+                        else if (fy < 10) SetGuideBeacon(9, 10);
+                        else SetGuideBeacon(7, 11);
+                    }
+                    break;
+
+                case 2:
+                    if (fx >= 16)
+                    {
+                        if (fx < 18) SetGuideBeacon(18, 7);
+                        else if (fy > 6) SetGuideBeacon(18, 6);
+                        else SetGuideBeacon(18, 5);
+                    }
+                    else
+                    {
+                        if (fy > 11) SetGuideBeacon(9, 11);
+                        else if (fx < 9) SetGuideBeacon(9, 8);
+                        else SetGuideBeacon(14, 8);
+                    }
+                    break;
+
+                case 3:
+                    if (fy <= 3)
+                        SetGuideBeacon(9, 0);
+                    else if (fy <= 5 && fx >= 9)
+                        SetGuideBeacon(10, 3);
+                    else if (fx >= 9 && fy <= 8)
+                        SetGuideBeacon(10, 5);
+                    else
+                        SetGuideBeacon(10, 7);
+                    break;
+
+                case 4:
+                    if (Room.State.PlateGate)
+                    {
+                        if (fy < 13) SetGuideBeacon(12, 13);
+                        else SetGuideBeacon(12, 15);
+                    }
+                    else
+                    {
+                        if (fx < 9 || fy < 9) SetGuideBeacon(9, 11);
+                        else if (fx < 13) SetGuideBeacon(14, 11);
+                        else SetGuideBeacon(16, 11);
+                    }
+                    break;
+
+                case HiddenPalace:
+                    SetGuideBeacon(HiddenX, HiddenY);
+                    break;
+
+                default:
+                    if (guideRing != null) guideRing.gameObject.SetActive(false);
+                    break;
             }
         }
 
@@ -3225,22 +3486,44 @@ namespace WaterTurn
             UpdateUndoHold(keys);
             if (keys.zKey.isPressed || keys.zKey.wasPressedThisFrame) return;
             if (busy || overview) return;
-            if (keys.aKey.wasPressedThisFrame && TryCyclePalaceStep(-1)) return;
-            if (keys.dKey.wasPressedThisFrame && TryCyclePalaceStep(1)) return;
+            if (TrySelectPalaceStepInput(keys)) return;
             if (keys.hKey.wasPressedThisFrame) Hint();
             else if (keys.qKey.wasPressedThisFrame) Play(Move.TurnLeft);
             else if (keys.eKey.wasPressedThisFrame || keys.spaceKey.wasPressedThisFrame) Play(Move.Turn);
             else if (TryDirectionalMove(keys)) return;
         }
 
+        bool TrySelectPalaceStepInput(Keyboard keys)
+        {
+            int palace = AvailablePalace();
+            if (!CanQuickSelect(palace)) return false;
+
+            int direct = -1;
+            if (keys.digit1Key.wasPressedThisFrame || keys.numpad1Key.wasPressedThisFrame) direct = 0;
+            else if (keys.digit2Key.wasPressedThisFrame || keys.numpad2Key.wasPressedThisFrame) direct = 1;
+            else if (keys.digit3Key.wasPressedThisFrame || keys.numpad3Key.wasPressedThisFrame) direct = 2;
+            else if (keys.digit4Key.wasPressedThisFrame || keys.numpad4Key.wasPressedThisFrame) direct = 3;
+            else if (keys.digit5Key.wasPressedThisFrame || keys.numpad5Key.wasPressedThisFrame) direct = 4;
+            if (direct >= 0)
+            {
+                SelectPalaceStep(direct);
+                return true;
+            }
+
+            float scrollY = Mouse.current != null ? Mouse.current.scroll.ReadValue().y : 0f;
+            if (Mathf.Abs(scrollY) > 0.01f)
+                return TryCyclePalaceStep(scrollY > 0f ? -1 : 1);
+
+            return false;
+        }
+
         bool TryDirectionalMove(Keyboard keys)
         {
-            bool blockHorizontalAD = CanQuickSelect(AvailablePalace());
             Move pressed = (Move)(-1);
             if (keys.upArrowKey.wasPressedThisFrame || keys.wKey.wasPressedThisFrame) pressed = Move.Up;
-            else if (keys.rightArrowKey.wasPressedThisFrame || (!blockHorizontalAD && keys.dKey.wasPressedThisFrame)) pressed = Move.Right;
+            else if (keys.rightArrowKey.wasPressedThisFrame || keys.dKey.wasPressedThisFrame) pressed = Move.Right;
             else if (keys.downArrowKey.wasPressedThisFrame || keys.sKey.wasPressedThisFrame) pressed = Move.Down;
-            else if (keys.leftArrowKey.wasPressedThisFrame || (!blockHorizontalAD && keys.aKey.wasPressedThisFrame)) pressed = Move.Left;
+            else if (keys.leftArrowKey.wasPressedThisFrame || keys.aKey.wasPressedThisFrame) pressed = Move.Left;
 
             double now = Time.unscaledTimeAsDouble;
             if ((int)pressed >= 0)
@@ -3251,7 +3534,7 @@ namespace WaterTurn
                 return true;
             }
 
-            Move held = HeldDirection(keys, blockHorizontalAD);
+            Move held = HeldDirection(keys);
             if ((int)held < 0)
             {
                 heldMoveDir = (Move)(-1);
@@ -3272,12 +3555,12 @@ namespace WaterTurn
             return false;
         }
 
-        static Move HeldDirection(Keyboard keys, bool blockHorizontalAD)
+        static Move HeldDirection(Keyboard keys)
         {
             if (keys.upArrowKey.isPressed || keys.wKey.isPressed) return Move.Up;
             if (keys.downArrowKey.isPressed || keys.sKey.isPressed) return Move.Down;
-            if (keys.rightArrowKey.isPressed || (!blockHorizontalAD && keys.dKey.isPressed)) return Move.Right;
-            if (keys.leftArrowKey.isPressed || (!blockHorizontalAD && keys.aKey.isPressed)) return Move.Left;
+            if (keys.rightArrowKey.isPressed || keys.dKey.isPressed) return Move.Right;
+            if (keys.leftArrowKey.isPressed || keys.aKey.isPressed) return Move.Left;
             return (Move)(-1);
         }
 
@@ -3674,6 +3957,18 @@ namespace WaterTurn
         {
             if (busy || dying || overview || introActive || Room.Dead) return;
             bool tutorial = GameSession.NeedsTutorial;
+            if (!tutorial)
+            {
+                int guideTarget = ResolveGuideTarget();
+                if (guideTarget >= 0 && hudCanvas != null && !ShouldDismissChapterGuideSubtitle(guideTarget))
+                {
+                    StartRippleRouteCue(guideTarget);
+                    var overlay = StorySubtitleOverlay.Create(hudCanvas);
+                    StartCoroutine(overlay.PlaySequence(
+                        new[] { BuildChapterPuzzleGuideLine(guideTarget) },
+                        () => ShouldDismissChapterGuideSubtitle(guideTarget)));
+                }
+            }
             int targetExit = tutorial ? TutorialWaterCell : PalaceDoorstepCell(targetChapter);
             string destination = tutorial ? "00 教程" : $"第 {targetChapter + 1} 章";
             if ((tutorial && Room.State.Fish == targetExit) || (!tutorial && PalaceAt(Room.State.Fish) == targetChapter))

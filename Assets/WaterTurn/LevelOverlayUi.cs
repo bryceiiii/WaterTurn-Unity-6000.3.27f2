@@ -575,6 +575,9 @@ namespace WaterTurn
         Button undoButton;
         Button restartButton;
         Button hintButton;
+        Button hintKeyButton;
+        Image hintKeyBg;
+        Outline hintKeyGlow;
         CanvasGroup hintButtonGroup;
         Image hintButtonBg;
         Outline hintButtonGlow;
@@ -583,6 +586,10 @@ namespace WaterTurn
         // Subtle one-shot breathing glow on the ? icon
         Coroutine hintGlowRoutine;
         bool hintGlowConsumed;
+
+        // Continuous breathing pulse on bottom-left [H] button when stuck in unsolvable state
+        Coroutine hintKeyPulseRoutine;
+        bool hintKeyPulseActive;
 
         // Diegetic chapter progress beads (top-center, outside rotating board)
         RectTransform beadBar;
@@ -683,6 +690,7 @@ namespace WaterTurn
             CloseHint();
             ClosePause();
             StopHintGlow();
+            SetUnsolvableHintPulse(false);
             hintGlowConsumed = false;
             hintContentBuiltForLevel = false;
             hintBuiltLevelIndex = -1;
@@ -729,6 +737,7 @@ namespace WaterTurn
             DismissMechanismToastImmediately();
             DismissHintCalloutImmediately();
             StopHintGlow();
+            SetUnsolvableHintPulse(false);
 
             var level = getCurrentLevel();
             if (level == null) return;
@@ -817,9 +826,13 @@ namespace WaterTurn
                     onRestartClick?.Invoke();
                 });
 
-            BuildActionButton(controls, "Btn_HintKey", "H", -1, "提示",
+            hintKeyButton = BuildActionButton(controls, "Btn_HintKey", "H", -1, "提示",
                 new Vector2(268f, 24f), new Vector2(112f, 48f), ToggleQuickHint,
                 Resources.Load<Texture2D>("Art/Tutorial/HintKey"));
+            hintKeyBg = hintKeyButton.GetComponent<Image>();
+            hintKeyGlow = hintKeyButton.gameObject.AddComponent<Outline>();
+            hintKeyGlow.effectColor = new Color32(126, 238, 232, 0);
+            hintKeyGlow.effectDistance = new Vector2(1.5f, 1.5f);
 
             var pauseAnchor = Forge.ForgeUi.Place(Forge.ForgeUi.Node(controls, "Btn_Pause"), 24, 28, 91, 36);
             HubGame.HubKeyButton(pauseAnchor, "Esc", "暂停", 0, 91, OpenPause);
@@ -929,6 +942,61 @@ namespace WaterTurn
             hintGlowRoutine = null;
             if (hintButtonGlow != null) hintButtonGlow.effectDistance = new Vector2(1.5f, 1.5f);
             ApplyHintButtonVisual(IsHintOpen);
+        }
+
+        public void SetUnsolvableHintPulse(bool active)
+        {
+            if (hintKeyPulseActive == active) return;
+            hintKeyPulseActive = active;
+            if (!active)
+            {
+                if (hintKeyPulseRoutine != null)
+                {
+                    host.StopCoroutine(hintKeyPulseRoutine);
+                    hintKeyPulseRoutine = null;
+                }
+                if (hintKeyButton != null) hintKeyButton.transform.localScale = Vector3.one;
+                if (hintKeyBg != null) hintKeyBg.color = new Color32(16, 28, 43, 230);
+                if (hintKeyGlow != null)
+                {
+                    hintKeyGlow.effectColor = new Color32(126, 238, 232, 0);
+                    hintKeyGlow.effectDistance = new Vector2(1.5f, 1.5f);
+                }
+                return;
+            }
+            if (hintKeyButton != null && hintKeyPulseRoutine == null)
+                hintKeyPulseRoutine = host.StartCoroutine(PlayUnsolvableHintPulse());
+        }
+
+        IEnumerator PlayUnsolvableHintPulse()
+        {
+            float t = 0f;
+            while (hintKeyPulseActive)
+            {
+                if (IsAnyOverlayOpen)
+                {
+                    if (hintKeyButton != null) hintKeyButton.transform.localScale = Vector3.one;
+                    if (hintKeyBg != null) hintKeyBg.color = new Color32(16, 28, 43, 230);
+                    if (hintKeyGlow != null) hintKeyGlow.effectColor = new Color32(126, 238, 232, 0);
+                    yield return null;
+                    continue;
+                }
+
+                t += Time.unscaledDeltaTime;
+                float k = 0.5f - 0.5f * Mathf.Cos(t * 3.4f);
+                if (hintKeyButton != null)
+                    hintKeyButton.transform.localScale = Vector3.one * Mathf.Lerp(1f, 1.075f, k);
+                if (hintKeyBg != null)
+                    hintKeyBg.color = Color32.Lerp(new Color32(16, 28, 43, 230), new Color32(34, 82, 98, 245), k);
+                if (hintKeyGlow != null)
+                {
+                    hintKeyGlow.effectColor = new Color32(126, 238, 232, (byte)Mathf.RoundToInt(Mathf.Lerp(70f, 235f, k)));
+                    float dist = Mathf.Lerp(1.5f, 3.2f, k);
+                    hintKeyGlow.effectDistance = new Vector2(dist, dist);
+                }
+                yield return null;
+            }
+            hintKeyPulseRoutine = null;
         }
 
         // ----------------------------------------------------------- diegetic chapter beads
@@ -1218,9 +1286,10 @@ namespace WaterTurn
             PlayerPrefs.SetInt(GameSession.HintCalloutSeenKey, 1);
             PlayerPrefs.Save();
 
+            float topY = (beadBar != null && beadBar.gameObject.activeSelf) ? -58f : -18f;
             hintCallout = NewAnchoredRect(canvasRoot, "HintKeyCallout",
-                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-20f, -68f), new Vector2(176f, 38f));
+                new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
+                new Vector2(0f, topY), new Vector2(292f, 64f));
             hintCalloutGroup = hintCallout.gameObject.AddComponent<CanvasGroup>();
             hintCalloutGroup.interactable = false;
             hintCalloutGroup.blocksRaycasts = false;
@@ -1228,18 +1297,26 @@ namespace WaterTurn
             var bg = hintCallout.gameObject.AddComponent<Image>();
             bg.sprite = rounded;
             bg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
-            bg.color = new Color32(10, 24, 34, 240);
+            bg.color = new Color32(14, 33, 44, 240);
             bg.raycastTarget = false;
-            var border = hintCallout.gameObject.AddComponent<Outline>();
-            border.effectColor = new Color32(138, 232, 226, 185);
-            border.effectDistance = new Vector2(1f, 1f);
 
-            var txt = HubUi.NewText(hintCallout, "Caption", "按 H 打开提示", 16, AccentGold,
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(164f, 32f));
-            AddShadowOutline(txt);
+            var hintTex = Resources.Load<Texture2D>("Art/Tutorial/HintKey");
+            if (hintTex != null)
+            {
+                var keyRect = HubUi.NewRect(hintCallout, "H", new Vector2(-104f, 0f), Vector2.one * 60f);
+                var keyImage = keyRect.gameObject.AddComponent<RawImage>();
+                keyImage.texture = hintTex;
+                keyImage.raycastTarget = false;
+            }
+
+            var txt = HubUi.NewText(hintCallout, "Caption", "卡关时可按\n查看下一步提示", 23, Color.white,
+                TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(210f, 66f));
+            var outline = txt.gameObject.AddComponent<Outline>();
+            outline.effectColor = new Color32(3, 12, 18, 255);
+            outline.effectDistance = new Vector2(2f, -2f);
 
             hintCalloutRoutine = host.StartCoroutine(
-                AnimateTransientBanner(hintCallout, hintCalloutGroup, 0.25f, 3.4f, 0.55f, destroyOnEnd: true));
+                AnimateTransientBanner(hintCallout, hintCalloutGroup, 0.25f, 4.2f, 0.55f, destroyOnEnd: true));
         }
 
         void DismissHintCalloutImmediately()

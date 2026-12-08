@@ -73,6 +73,8 @@ namespace WaterTurn
         static readonly Color32 OutlineColor = new Color32(3, 10, 18, 240);
         static readonly Color32 ShadowColor = new Color32(1, 5, 11, 210);
 
+        static StorySubtitleOverlay activeInstance;
+
         CanvasGroup scrimGroup;
         Texture2D scrimTexture;
         Texture2D ruleTexture;
@@ -80,6 +82,11 @@ namespace WaterTurn
 
         public static StorySubtitleOverlay Create(Transform canvasParent)
         {
+            if (activeInstance != null)
+            {
+                Destroy(activeInstance.gameObject);
+                activeInstance = null;
+            }
             var go = new GameObject("StorySubtitleOverlay", typeof(RectTransform));
             var rect = (RectTransform)go.transform;
             rect.SetParent(canvasParent, false);
@@ -89,6 +96,7 @@ namespace WaterTurn
             rect.offsetMax = Vector2.zero;
             var overlay = go.AddComponent<StorySubtitleOverlay>();
             overlay.Build();
+            activeInstance = overlay;
             return overlay;
         }
 
@@ -445,6 +453,7 @@ namespace WaterTurn
                 Destroy(ruleTexture);
                 ruleTexture = null;
             }
+            if (activeInstance == this) activeInstance = null;
         }
     }
 }

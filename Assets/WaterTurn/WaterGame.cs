@@ -346,6 +346,10 @@ namespace WaterTurn
 
         Coroutine restartTutorialSearch;
         RectTransform restartTutorial;
+        const float UnsolvableHintDelaySeconds = 8f;
+        Coroutine deadEndCheckRoutine;
+        bool isCurrentPositionUnsolvable;
+        float unsolvableElapsed;
         bool IsTutorial => !hubMode && definition != null &&
             GameSession.IsTutorialLevel(definition.levelIndex);
         int TutorialStep => definition != null ? GameSession.TutorialStepOf(definition.levelIndex) : -1;
@@ -1278,6 +1282,7 @@ namespace WaterTurn
             {
                 if (overlay.IsHintOpen)
                 {
+                    unsolvableElapsed = 0f;
                     if (overlay.IsQuickHintOpen && keyboard != null &&
                         (keyboard.wKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame ||
                          keyboard.sKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame ||
@@ -1309,6 +1314,12 @@ namespace WaterTurn
                 }
                 if (!won && !busy && !IsTutorial && Time.unscaledTime - lastActionTime >= IdleGlowSeconds)
                     overlay.TriggerGentleHintGlowOnce();
+                if (!won && !busy && !IsTutorial && isCurrentPositionUnsolvable && !overlay.IsAnyOverlayOpen)
+                {
+                    unsolvableElapsed += Time.unscaledDeltaTime;
+                    if (unsolvableElapsed >= UnsolvableHintDelaySeconds)
+                        overlay.SetUnsolvableHintPulse(true);
+                }
             }
 
             if (keyboard?.escapeKey.wasPressedThisFrame == true)
@@ -1411,6 +1422,7 @@ namespace WaterTurn
         void Load()
         {
             ClearRestartTutorial();
+            ClearDeadEndState();
             CancelUndoHold();
             current = definition.ToLevel();
             index = definition.levelIndex;
@@ -2626,6 +2638,7 @@ namespace WaterTurn
             Paint(result, result, result.Turn * 90f, 1);
             Refresh();
             QueueRestartTutorial();
+            QueueDeadEndCheck();
         }
 
         void QueueRestartTutorial()
@@ -2682,6 +2695,55 @@ namespace WaterTurn
                 Destroy(restartTutorial.gameObject);
                 restartTutorial = null;
             }
+        }
+
+        void QueueDeadEndCheck()
+        {
+            if (hubMode || IsStandalone || IsTutorial || won || current == null || current.Exit < 0)
+            {
+                ClearDeadEndState();
+                return;
+            }
+            if (deadEndCheckRoutine != null) StopCoroutine(deadEndCheckRoutine);
+            deadEndCheckRoutine = StartCoroutine(CheckDeadEnd(position));
+        }
+
+        IEnumerator CheckDeadEnd(Position snapshot)
+        {
+            yield return null;
+            int expanded = 0;
+            foreach (string route in Puzzle.SearchRoutes(current, current.Exit, snapshot, stopAtOtherExits: false))
+            {
+                if (position != snapshot || busy || dying || leaving || won)
+                {
+                    deadEndCheckRoutine = null;
+                    yield break;
+                }
+                if (route != null)
+                {
+                    deadEndCheckRoutine = null;
+                    isCurrentPositionUnsolvable = false;
+                    unsolvableElapsed = 0f;
+                    overlay?.SetUnsolvableHintPulse(false);
+                    yield break;
+                }
+                if (++expanded % 24 == 0) yield return null;
+            }
+            deadEndCheckRoutine = null;
+            if (position != snapshot || busy || dying || leaving || won) yield break;
+            isCurrentPositionUnsolvable = true;
+        }
+
+        void ClearDeadEndState()
+        {
+            if (deadEndCheckRoutine != null)
+            {
+                StopCoroutine(deadEndCheckRoutine);
+                deadEndCheckRoutine = null;
+            }
+            isCurrentPositionUnsolvable = false;
+            unsolvableElapsed = 0f;
+            overlay?.SetUnsolvableHintPulse(false);
         }
 
         IEnumerator RotateBoard(Position state, float angle, float turn, float duration)
@@ -3368,6 +3430,7 @@ namespace WaterTurn
         {
             if (dying || respawning || leaving || WaterFx.Busy) return;
             ClearRestartTutorial();
+            ClearDeadEndState();
             overlay?.CloseHint();
             overlay?.ClosePause();
             if (hubMode)
@@ -3501,6 +3564,7 @@ namespace WaterTurn
             Paint(position, position, position.Turn * 90f, 1);
             Refresh();
             QueueRestartTutorial();
+            QueueDeadEndCheck();
         }
 
         void Hint()
