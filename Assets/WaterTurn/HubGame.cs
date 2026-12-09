@@ -76,6 +76,7 @@ namespace WaterTurn
         static int HiddenCell => HiddenY * HubMapRows[0].Length + HiddenX;
 
         static bool IsHubFlooded => GameSession.HiddenUnlocked && GameSession.HiddenCleared;
+        static int[] savedHiddenEntryWaterCells;
 
         static string[] CurrentHubMapRows(bool hiddenUnlocked, bool flooded)
         {
@@ -1059,7 +1060,9 @@ namespace WaterTurn
                 return ForgeTerrain.Wall(rows, x, y);
             }
 
-            if (Level.IsSpringTile(type))
+            bool originalSpring = y >= 0 && y < HubMapRows.Length && x >= 0 && x < HubMapRows[y].Length &&
+                Level.IsSpringTile(HubMapRows[y][x]);
+            if (originalSpring)
             {
                 if (wtFloorSpring != null)
                 {
@@ -2275,6 +2278,7 @@ namespace WaterTurn
             hudGroup.interactable = false;
 
             var room = Room;
+            savedHiddenEntryWaterCells = room.State?.Water != null ? (int[])room.State.Water.Clone() : null;
             int riderIndex = room.State.Rider;
             var riderWater = room.Water[riderIndex];
             if (hubWaterMergeStarts != null && riderIndex >= 0 && riderIndex < hubWaterMergeStarts.Length)
@@ -2833,6 +2837,7 @@ namespace WaterTurn
                 var wakeFrames = FishArt.WakeUp();
                 yield return openingCutscene.PlayAndReveal(
                     fadeInSeconds: 0.4f,
+                    audioFadeInSeconds: 2.2f,
                     endFadeOutSeconds: 1.0f,
                     skipFadeOutSeconds: 0.35f,
                     blackHoldSeconds: 0.5f,
@@ -3059,30 +3064,47 @@ namespace WaterTurn
             float playZoom = Mathf.Max(6.5f, 9.2f / Mathf.Max(.5f, view.aspect));
             float wideZoom = Mathf.Max(10.5f, 13.5f / Mathf.Max(.5f, view.aspect));
 
-            // Prepare outward flood wave: hide newly flooded water tiles until Beat 2 rolls out from (10, 9).
-            var floodTiles = new List<(int WaterIndex, float Dist)>();
-            float maxFloodDist = 1f;
+            // Prepare floor-seepage reveal: keep exact water cells from before entering the seaweed visible,
+            // and hide all other newly flooded cells at full 1:1 size (transparent & slightly sunken).
+            var preFloodCells = savedHiddenEntryWaterCells != null && savedHiddenEntryWaterCells.Length > 0
+                ? new HashSet<int>(savedHiddenEntryWaterCells)
+                : null;
+            savedHiddenEntryWaterCells = null;
+            var floodTiles = new List<(int WaterIndex, float Delay, Vector2 BaseLocal)>();
             if (IsHubFlooded && Room.Water != null && Room.State != null)
             {
                 int w = Room.Level.Width;
+                float maxDist = 1f;
+                var raw = new List<(int WaterIndex, int X, int Y, float Dist, Vector2 BaseLocal)>();
                 for (int i = 0; i < Room.Water.Length && i < Room.State.Water.Length; i++)
                 {
                     int cell = Room.State.Water[i];
-                    if (cell < 0 || WasPreFloodWaterCell(cell)) continue;
+                    if (cell < 0) continue;
+                    bool wasWaterBefore = preFloodCells != null
+                        ? preFloodCells.Contains(cell)
+                        : WasPreFloodWaterCell(cell);
+                    if (wasWaterBefore) continue;
                     int x = cell % w;
                     int y = cell / w;
                     float dist = Mathf.Sqrt((x - HiddenX) * (x - HiddenX) + (y - HiddenY) * (y - HiddenY));
-                    floodTiles.Add((i, dist));
-                    if (dist > maxFloodDist) maxFloodDist = dist;
+                    if (dist > maxDist) maxDist = dist;
                     var drop = Room.Water[i];
-                    if (drop != null)
-                    {
-                        Size(drop, 0f);
-                        var c = drop.color;
-                        c.a = 0f;
-                        drop.color = c;
-                    }
+                    if (drop == null) continue;
+                    Vector2 baseLocal = Room.Cell(cell);
+                    raw.Add((i, x, y, dist, baseLocal));
+                    Size(drop, 1f);
+                    drop.transform.localPosition = baseLocal + new Vector2(0f, -.08f);
+                    var c = drop.color;
+                    c.a = 0f;
+                    drop.color = c;
                 }
+                foreach (var item in raw)
+                {
+                    float jitter = ((item.X * 13 + item.Y * 29) & 7) * .045f;
+                    float delay = (item.Dist / maxDist) * 1.35f + jitter;
+                    floodTiles.Add((item.WaterIndex, delay, item.BaseLocal));
+                }
+                floodTiles.Sort((a, b) => a.Delay.CompareTo(b.Delay));
             }
 
             FocusCamera(centerPos);
@@ -3154,10 +3176,21 @@ namespace WaterTurn
             }
 
             const float beat2Duration = 3.40f;
-            const float floodStart = .20f;
-            const float floodSpan = 2.45f;
-            const float tilePopDuration = .32f;
+            const float seepStart = .18f;
+            const float tileFadeDuration = .72f;
             float nextWaveSplashAt = .35f;
+            var rippleIndices = new List<int>();
+            if (floodTiles.Count > 0)
+            {
+                int rippleCount = Mathf.Min(18, floodTiles.Count);
+                for (int r = 0; r < rippleCount; r++)
+                {
+                    int pick = Mathf.Clamp((r * floodTiles.Count) / rippleCount + (floodTiles.Count / (rippleCount * 2)),
+                        0, floodTiles.Count - 1);
+                    rippleIndices.Add(pick);
+                }
+            }
+            int nextRippleSlot = 0;
             if (!skipped)
             {
                 for (float t = 0f; t < beat2Duration; t += Time.unscaledDeltaTime)
@@ -3177,26 +3210,32 @@ namespace WaterTurn
                     FocusCamera(Vector2.Lerp(centerPos, wideTarget, zoomK));
                     view.orthographicSize = Mathf.Lerp(playZoom, wideZoom, zoomK);
 
-                    // Roll clear water outward from the central golden seaweed across the whole hall.
-                    if (floodTiles.Count > 0 && t >= floodStart)
+                    // Water seeps gently up from the original stone floor with scattered soft ripples.
+                    if (floodTiles.Count > 0 && t >= seepStart)
                     {
-                        float waveProgress = Mathf.Clamp01((t - floodStart) / floodSpan);
-                        if (t >= nextWaveSplashAt && waveProgress < .95f)
+                        if (t >= nextWaveSplashAt && t < seepStart + 2.1f)
                         {
                             PlaySplash();
-                            nextWaveSplashAt = t + .58f;
+                            nextWaveSplashAt = t + .65f;
+                        }
+                        while (nextRippleSlot < rippleIndices.Count)
+                        {
+                            var pick = floodTiles[rippleIndices[nextRippleSlot]];
+                            if (t < seepStart + pick.Delay + .10f) break;
+                            Vector2 worldAt = Room.Root.TransformPoint(pick.BaseLocal);
+                            float rippleSize = .74f + (nextRippleSlot % 4) * .13f;
+                            StartCoroutine(PlaySoftRipple(worldAt, rippleSize, .70f));
+                            nextRippleSlot++;
                         }
                         for (int i = 0; i < floodTiles.Count; i++)
                         {
                             var entry = floodTiles[i];
                             var drop = Room.Water[entry.WaterIndex];
                             if (drop == null) continue;
-                            float triggerTime = floodStart + (entry.Dist / maxFloodDist) * (floodSpan - tilePopDuration);
-                            float localK = Mathf.Clamp01((t - triggerTime) / tilePopDuration);
+                            float localK = Mathf.Clamp01((t - (seepStart + entry.Delay)) / tileFadeDuration);
                             if (localK <= 0f) continue;
                             float ease = Mathf.SmoothStep(0f, 1f, localK);
-                            float popScale = ease + .08f * Mathf.Sin(localK * Mathf.PI);
-                            Size(drop, popScale);
+                            drop.transform.localPosition = entry.BaseLocal + new Vector2(0f, -.08f * (1f - ease));
                             Color tint = HubWaterTint(true);
                             tint.a *= ease;
                             drop.color = tint;
@@ -3238,8 +3277,10 @@ namespace WaterTurn
             subtitleCancelled = true;
             for (int i = 0; i < floodTiles.Count; i++)
             {
-                var drop = Room.Water[floodTiles[i].WaterIndex];
+                var entry = floodTiles[i];
+                var drop = Room.Water[entry.WaterIndex];
                 if (drop == null) continue;
+                drop.transform.localPosition = entry.BaseLocal;
                 Size(drop, 1f);
                 drop.color = HubWaterTint(true);
             }

@@ -316,6 +316,7 @@ namespace WaterTurn
 
         public IEnumerator PlayAndReveal(
             float fadeInSeconds = 0.4f,
+            float audioFadeInSeconds = 2.0f,
             float endFadeOutSeconds = 1.0f,
             float skipFadeOutSeconds = 0.35f,
             float blackHoldSeconds = 0.5f,
@@ -372,6 +373,15 @@ namespace WaterTurn
                         ? Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(elapsed / fadeInSeconds))
                         : 1f;
 
+                    // Audio rides its own, slower ease-in so the cutscene score never
+                    // pops in at full level. Squaring the smoothstep keeps the first
+                    // beat near-silent before it swells up.
+                    float audioIn = audioFadeInSeconds > 0f
+                        ? Mathf.Clamp01(elapsed / audioFadeInSeconds)
+                        : 1f;
+                    float audioGain = Mathf.SmoothStep(0f, 1f, audioIn);
+                    audioGain *= audioGain;
+
                     float endFadeOut = 0f;
                     if (duration > 0.5 && endFadeOutSeconds > 0f)
                     {
@@ -384,7 +394,7 @@ namespace WaterTurn
                     }
 
                     SetVeilAlpha(Mathf.Max(1f - fadeInFactor, endFadeOut));
-                    audioFade = fadeInFactor * (1f - endFadeOut);
+                    audioFade = audioGain * (1f - endFadeOut);
                     ApplyAudioVolume();
 
                     if (allowSkip && elapsed >= SkipGuardSeconds && endFadeOut < 0.85f)
