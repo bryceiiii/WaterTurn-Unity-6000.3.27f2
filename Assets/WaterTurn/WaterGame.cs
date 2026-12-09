@@ -2347,6 +2347,33 @@ namespace WaterTurn
                 yield break;
             }
             int advance = GameSession.NextLevelAfterClear(index);
+            if (index >= 0 && index < Campaign.Levels.Length)
+            {
+                int hintsUsed = overlay != null ? overlay.HintUseCount : 0;
+                var rating = LevelRating.Evaluate(index, current, history.Count, hintsUsed);
+                bool isNewRecord = GameSession.RecordLevelRating(index, rating.Beads, rating.Moves,
+                    out int bestBeads, out int bestMoves);
+                string levelTag = index >= Campaign.VisibleLevels ? "EX" : (index + 1).ToString("00");
+                string actionLabel = advance >= 0 ? "下一关" : "返回大厅";
+
+                var outcome = ClearCardOutcome.Continue;
+                yield return WaterFx.Instance.ShowClearCard(
+                    levelTag, rating, bestBeads, bestMoves, isNewRecord, actionLabel,
+                    chosen => outcome = chosen,
+                    beadIndex => interactionAudio.PlayRatingBead(beadIndex));
+
+                if (outcome == ClearCardOutcome.Replay)
+                {
+                    if (LevelManager.Instance == null)
+                    {
+                        WaterFx.Instance.HideClearCard();
+                        leaving = false;
+                        Load();
+                    }
+                    else WaterFx.RestartLevelWithIris();
+                    yield break;
+                }
+            }
             if (advance >= 0)
             {
                 WaterFx.GoToLevel(advance);

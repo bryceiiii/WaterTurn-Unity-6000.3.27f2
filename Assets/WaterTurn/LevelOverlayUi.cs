@@ -629,11 +629,13 @@ namespace WaterTurn
         Coroutine solverRoutine;
         bool hintContentBuiltForLevel;
         int hintBuiltLevelIndex = -1;
+        readonly HashSet<string> hintedStates = new HashSet<string>();
 
         PausePanel pausePanel;
 
         public bool IsHintOpen => hintPanel != null && hintPanel.gameObject.activeSelf;
         public bool IsQuickHintOpen { get; private set; }
+        public int HintUseCount => hintedStates.Count;
         public bool IsPauseOpen => pausePanel != null && pausePanel.IsOpen;
         public bool IsAnyOverlayOpen => IsHintOpen || IsPauseOpen;
         public Button UndoButton => undoButton;
@@ -693,6 +695,7 @@ namespace WaterTurn
             hintGlowConsumed = false;
             hintContentBuiltForLevel = false;
             hintBuiltLevelIndex = -1;
+            hintedStates.Clear();
             ApplyTutorialHintOpacity();
             RefreshChapterBeads();
             if (getLevelIndex() == LevelDefinition.StandaloneIndex) return;
@@ -1640,6 +1643,7 @@ namespace WaterTurn
             ClearStage3Body();
             if (foundRoute != null && foundRoute.Length > 0)
             {
+                hintedStates.Add(Puzzle.Key(snapshot));
                 RenderStage3NextMove((Move)(foundRoute[0] - '0'));
             }
             else if (foundRoute != null)
@@ -1654,6 +1658,7 @@ namespace WaterTurn
             }
             else
             {
+                hintedStates.Add(Puzzle.Key(snapshot));
                 RenderStage3DeadEnd("当前局面已无解。建议按 Z 撤销上一步，或按 R 重开本关。");
             }
 

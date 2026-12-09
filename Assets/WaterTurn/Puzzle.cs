@@ -917,7 +917,7 @@ namespace WaterTurn
             }
         }
 
-        static string Key(Position p)
+        internal static string Key(Position p)
         {
             return $"{p.Turn}|{string.Join(",", p.Boxes.OrderBy(x => x))}|{p.Gate}|{p.PlateGate}|{p.Pearl}|{p.Fish}|" +
                    string.Join(",", p.Water.OrderBy(x => x));

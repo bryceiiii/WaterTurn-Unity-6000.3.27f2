@@ -96,6 +96,20 @@ namespace WaterTurn
         public void PlayWaterBridge() => PlaySteadyOneShot(waterBridge, MixOr(m => m.waterBridge, AudioMixConfig.DefaultWaterBridge));
         public void PlayPalaceLit() => PlaySteadyOneShot(palaceLit, MixOr(m => m.palaceLit, AudioMixConfig.DefaultPalaceLit));
 
+        public void PlayRatingBead(int beadIndex)
+        {
+            AudioClip clip = beadIndex >= 2 && palaceLit != null ? palaceLit : (sensorPress ?? buttonClick);
+            if (clip == null) return;
+            AudioSource target = dynamicSource != null ? dynamicSource : source;
+            if (target == null) return;
+            if (target == dynamicSource)
+                target.pitch = 1f + Mathf.Clamp(beadIndex, 0, 2) * .09f;
+            float baseVol = clip == palaceLit
+                ? MixOr(m => m.palaceLit, AudioMixConfig.DefaultPalaceLit) * .65f
+                : MixOr(m => m.sensorPress, AudioMixConfig.DefaultSensorPress) * .8f;
+            target.PlayOneShot(clip, AudioMixConfig.Scale(baseVol));
+        }
+
         public bool PlayRoomRotate(bool stopPrevious = true)
         {
             if (roomRotate == null || dynamicSource == null) return false;

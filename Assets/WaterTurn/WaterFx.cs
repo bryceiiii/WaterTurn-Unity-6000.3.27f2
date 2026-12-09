@@ -2,12 +2,18 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace WaterTurn
 {
+    public enum ClearCardOutcome
+    {
+        Continue,
+        Replay,
+    }
     /// <summary>
     /// The presentation layer between chambers. It lives on a DontDestroyOnLoad
     /// canvas, so it survives the scene load each level owns, and it draws:
@@ -70,10 +76,13 @@ namespace WaterTurn
         Texture2D blurTexture;
         RectTransform cardRoot;
         CanvasGroup cardGroup;
-        Text cardTitle, cardSubtitle, cardAction;
-        readonly (CanvasGroup group, Text label, Text value)[] cardRows =
-            new (CanvasGroup group, Text label, Text value)[3];
-        bool confirmed;
+        Text cardTitle, cardAction;
+        readonly (RectTransform root, Image glow, Image empty, Image lit)[] cardBeads =
+            new (RectTransform root, Image glow, Image empty, Image lit)[3];
+        readonly (CanvasGroup group, Text label, Text value, Text suffix)[] cardRows =
+            new (CanvasGroup group, Text label, Text value, Text suffix)[3];
+        GameObject cardNewRecordBadge;
+        ClearCardOutcome? cardOutcome;
 
         bool transitioning;
         bool pendingOpen;
@@ -239,64 +248,150 @@ namespace WaterTurn
             cardRoot = NewLayer("ClearCard");
             cardRoot.anchorMin = cardRoot.anchorMax = new Vector2(.5f, .5f);
             cardRoot.pivot = new Vector2(.5f, .5f);
-            var frameSize = new Vector2(556, 376);
+            var frameSize = new Vector2(468f, 392f);
             cardRoot.sizeDelta = frameSize;
             cardRoot.anchoredPosition = Vector2.zero;
             cardGroup = cardRoot.gameObject.AddComponent<CanvasGroup>();
             cardGroup.alpha = 0f;
             cardGroup.blocksRaycasts = false;
 
-            var frame = Resources.Load<Sprite>("Art/ClearCard/panel");
-            CardImage("Shadow", new Vector2(4, -9), frameSize, new Color32(3, 14, 23, 125), frame);
-            CardImage("Frame", Vector2.zero, frameSize, Color.white, frame).raycastTarget = true;
-            CardImage("Stat Inlay", new Vector2(0, -6), new Vector2(468, 139), Color.white,
-                Resources.Load<Sprite>("Art/ClearCard/inlay"));
+            var panelSprite = Resources.Load<Sprite>("Art/ClearCard/panel");
+            var inlaySprite = Resources.Load<Sprite>("Art/ClearCard/inlay");
+            var continueSprite = Resources.Load<Sprite>("Art/ClearCard/continue");
+            var beadLitSprite = LoadPixelSprite("Art/ClearCard/bead_lit");
+            var beadEmptySprite = LoadPixelSprite("Art/ClearCard/bead_empty");
+
+            var shadow = CardImage("Shadow", new Vector2(5f, -10f), frameSize, new Color32(3, 14, 23, 135), panelSprite, 3.5f);
+            shadow.raycastTarget = false;
+            var frame = CardImage("Frame", Vector2.zero, frameSize, Color.white, panelSprite, 3.5f);
+            frame.raycastTarget = true;
 
             var font = HubUi.Font;
-
+            var titleCol = new Color32(242, 251, 251, 255);
             var accent = new Color32(133, 225, 228, 255);
-            cardTitle = NewText(cardRoot, "Title", "", 36, new Color32(242, 251, 251, 255),
-                new Vector2(0, 136), new Vector2(534, 49), TextAnchor.MiddleCenter, FontStyle.Bold, font);
-            cardSubtitle = NewText(cardRoot, "Subtitle", "", 17, accent,
-                new Vector2(0, 96), new Vector2(534, 27), TextAnchor.MiddleCenter, FontStyle.Bold, font);
+            var labelCol = new Color32(164, 192, 202, 255);
+            var valCol = new Color32(236, 248, 249, 255);
+            var mutedCol = new Color32(126, 158, 170, 255);
+            var goldCol = new Color32(255, 226, 140, 255);
 
+            // Minimal header: level index only (e.g. "09" or "EX"), aligned to 12px pixel font grid
+            cardTitle = NewText(cardRoot, "LevelNumber", "", 36, titleCol,
+                new Vector2(0f, 150f), new Vector2(240f, 48f), TextAnchor.MiddleCenter, font);
+
+            // 3 Pixel Tide Pearls seated inside permanent carved-stone recessed sockets
+            for (int i = 0; i < cardBeads.Length; i++)
+            {
+                float bx = (i - 1) * 88f;
+                var beadGo = new GameObject("Bead " + i, typeof(RectTransform));
+                var beadRect = (RectTransform)beadGo.transform;
+                beadRect.SetParent(cardRoot, false);
+                beadRect.anchoredPosition = new Vector2(bx, 86f);
+                beadRect.sizeDelta = new Vector2(72f, 72f);
+
+                var empty = HubUi.NewImage(beadRect, "Socket", Vector2.zero, new Vector2(72f, 72f),
+                    beadEmptySprite ?? HubArt.Ring, Color.white);
+                empty.raycastTarget = false;
+
+                var glow = HubUi.NewImage(beadRect, "Glow", Vector2.zero, new Vector2(98f, 98f),
+                    HubArt.Glow, Color.clear);
+                glow.raycastTarget = false;
+
+                var lit = HubUi.NewImage(beadRect, "Lit", Vector2.zero, new Vector2(58f, 58f),
+                    beadLitSprite ?? HubArt.Pearl, Color.white);
+                lit.raycastTarget = false;
+                lit.enabled = false;
+
+                cardBeads[i] = (beadRect, glow, empty, lit);
+            }
+
+            // Compact rounded inlay (396 x 132)
+            CardImage("Stat Inlay", new Vector2(0f, -28f), new Vector2(396f, 132f), Color.white, inlaySprite, 4.5f);
+
+            float[] rowYs = { 13f, -28f, -69f };
+            Color[] rowValCols = { valCol, accent, goldCol };
             for (int i = 0; i < cardRows.Length; i++)
             {
-                float y = 39 - i * 46;
+                float y = rowYs[i];
                 if (i > 0)
-                    CardImage("Divider " + i, new Vector2(0, y + 24), new Vector2(426, 1),
-                        new Color32(50, 75, 88, 255));
+                    CardImage("Divider " + i, new Vector2(0f, Mathf.Round(y + 21f)), new Vector2(356f, 1f),
+                        new Color32(46, 74, 88, 200));
 
                 var row = new GameObject("Stat " + i, typeof(RectTransform), typeof(CanvasGroup));
                 var rowRect = (RectTransform)row.transform;
                 rowRect.SetParent(cardRoot, false);
-                rowRect.anchoredPosition = new Vector2(0, y);
-                var label = NewText(rowRect, "Label", "", 17, new Color32(171, 195, 203, 255),
-                    new Vector2(-135, 0), new Vector2(150, 44), TextAnchor.MiddleLeft, FontStyle.Normal, font);
-                var value = NewText(rowRect, "Value", "", 18, i == cardRows.Length - 1
-                        ? accent : new Color32(234, 247, 248, 255),
-                    new Vector2(75, 0), new Vector2(270, 44), TextAnchor.MiddleRight, FontStyle.Bold, font);
-                cardRows[i] = (row.GetComponent<CanvasGroup>(), label, value);
+                rowRect.anchoredPosition = new Vector2(0f, y);
+                rowRect.sizeDelta = new Vector2(396f, 40f);
+
+                var label = NewText(rowRect, "Label", "", 18, labelCol,
+                    new Vector2(-124f, 0f), new Vector2(100f, 38f), TextAnchor.MiddleLeft, font);
+                var value = NewText(rowRect, "Value", "", 18, rowValCols[i],
+                    new Vector2(62f, 0f), new Vector2(220f, 38f), TextAnchor.MiddleRight, font);
+                var suffix = NewText(rowRect, "Suffix", "", 12, mutedCol,
+                    new Vector2(142f, 0f), new Vector2(68f, 38f), TextAnchor.MiddleRight, font);
+
+                if (i == 2)
+                {
+                    var badgeBg = new GameObject("NewRecord", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
+                    var badgeRect = (RectTransform)badgeBg.transform;
+                    badgeRect.SetParent(rowRect, false);
+                    badgeRect.anchoredPosition = new Vector2(137f, 0f);
+                    badgeRect.sizeDelta = new Vector2(78f, 28f);
+                    var badgeImg = badgeBg.GetComponent<Image>();
+                    badgeImg.sprite = inlaySprite;
+                    badgeImg.type = inlaySprite != null ? Image.Type.Sliced : Image.Type.Simple;
+                    badgeImg.pixelsPerUnitMultiplier = 6f;
+                    badgeImg.color = new Color32(72, 178, 192, 235);
+                    badgeImg.raycastTarget = false;
+                    NewText(badgeRect, "Text", "新纪录", 18, titleCol,
+                        Vector2.zero, new Vector2(78f, 28f), TextAnchor.MiddleCenter, font);
+                    cardNewRecordBadge = badgeBg;
+                    cardNewRecordBadge.SetActive(false);
+                }
+
+                cardRows[i] = (row.GetComponent<CanvasGroup>(), label, value, suffix);
             }
 
-            var buttonImage = CardImage("Continue", new Vector2(0, -119), new Vector2(264, 47), Color.white,
-                Resources.Load<Sprite>("Art/ClearCard/continue"));
-            buttonImage.raycastTarget = true;
-            var button = buttonImage.gameObject.AddComponent<Button>();
-            button.targetGraphic = buttonImage;
-            button.onClick.AddListener(() => confirmed = true);
-            InteractionAudio.BindButton(button);
-            cardAction = NewText(buttonImage.rectTransform, "Label", "", 17, new Color32(16, 43, 55, 255),
-                new Vector2(0, 1), new Vector2(230, 40), TextAnchor.MiddleCenter, FontStyle.Bold, font);
+            // Dual rounded footer buttons aligned with inlay [-198..+198]: Replay (156) + gap (16) + Continue (224)
+            var replayImage = CardImage("Replay", new Vector2(-120f, -138f), new Vector2(156f, 46f),
+                new Color32(214, 232, 240, 255), inlaySprite, 5f);
+            replayImage.raycastTarget = true;
+            var replayBtn = replayImage.gameObject.AddComponent<Button>();
+            replayBtn.targetGraphic = replayImage;
+            replayBtn.navigation = new Navigation { mode = Navigation.Mode.None };
+            replayBtn.onClick.AddListener(() => cardOutcome = ClearCardOutcome.Replay);
+            InteractionAudio.BindButton(replayBtn);
+            NewText(replayImage.rectTransform, "Label", "重玩  R", 18, valCol,
+                new Vector2(0f, 0f), new Vector2(148f, 40f), TextAnchor.MiddleCenter, font);
 
-            NewText(cardRoot, "Hint", "Enter / 空格 / 点击继续", 13,
-                new Color32(164, 190, 200, 255), new Vector2(0, -163), new Vector2(300, 23),
-                TextAnchor.MiddleCenter, FontStyle.Normal, font);
+            var continueImage = CardImage("Continue", new Vector2(86f, -138f), new Vector2(224f, 46f),
+                Color.white, continueSprite, 5f);
+            continueImage.raycastTarget = true;
+            var continueBtn = continueImage.gameObject.AddComponent<Button>();
+            continueBtn.targetGraphic = continueImage;
+            continueBtn.navigation = new Navigation { mode = Navigation.Mode.None };
+            continueBtn.onClick.AddListener(() => cardOutcome = ClearCardOutcome.Continue);
+            InteractionAudio.BindButton(continueBtn);
+            cardAction = NewText(continueImage.rectTransform, "Label", "", 18, new Color32(16, 43, 55, 255),
+                new Vector2(0f, 0f), new Vector2(210f, 40f), TextAnchor.MiddleCenter, font);
 
             cardRoot.gameObject.SetActive(false);
         }
 
-        Image CardImage(string name, Vector2 position, Vector2 size, Color color, Sprite sprite = null)
+        static Sprite LoadPixelSprite(string resourcePath)
+        {
+            var sprite = Resources.Load<Sprite>(resourcePath);
+            if (sprite != null)
+            {
+                if (sprite.texture != null) sprite.texture.filterMode = FilterMode.Point;
+                return sprite;
+            }
+            var tex = Resources.Load<Texture2D>(resourcePath);
+            if (tex == null) return null;
+            tex.filterMode = FilterMode.Point;
+            return Sprite.Create(tex, new Rect(0, 0, tex.width, tex.height), new Vector2(.5f, .5f), 16f);
+        }
+
+        Image CardImage(string name, Vector2 position, Vector2 size, Color color, Sprite sprite = null, float ppuMultiplier = 1f)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
             var rect = (RectTransform)go.transform;
@@ -307,27 +402,32 @@ namespace WaterTurn
             image.color = color;
             image.sprite = sprite;
             image.type = sprite == null ? Image.Type.Simple : Image.Type.Sliced;
+            if (sprite != null) image.pixelsPerUnitMultiplier = ppuMultiplier;
             image.raycastTarget = false;
             return image;
         }
 
+        // ClearCard text uses 2x integer-grid supersampling + FontStyle.Normal so fusion-pixel-12px stays razor sharp.
+        const int CardTextSupersample = 2;
+
         static Text NewText(Transform parent, string name, string value, int size, Color color,
-            Vector2 position, Vector2 box, TextAnchor anchor, FontStyle style, Font font)
+            Vector2 position, Vector2 box, TextAnchor anchor, Font font)
         {
             var go = new GameObject(name, typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
             var rect = (RectTransform)go.transform;
             rect.SetParent(parent, false);
             rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
             rect.pivot = new Vector2(.5f, .5f);
-            rect.sizeDelta = box;
-            rect.anchoredPosition = position;
+            rect.sizeDelta = box * CardTextSupersample;
+            rect.localScale = Vector3.one * (1f / CardTextSupersample);
+            rect.anchoredPosition = new Vector2(Mathf.Round(position.x), Mathf.Round(position.y));
             var text = go.GetComponent<Text>();
             text.font = font;
             text.text = value;
-            text.fontSize = size;
+            text.fontSize = size * CardTextSupersample;
             text.color = color;
             text.alignment = anchor;
-            text.fontStyle = style;
+            text.fontStyle = FontStyle.Normal;
             text.raycastTarget = false;
             text.horizontalOverflow = HorizontalWrapMode.Overflow;
             text.verticalOverflow = VerticalWrapMode.Overflow;
@@ -930,43 +1030,60 @@ namespace WaterTurn
         // ----------------------------------------------------------- clear card
 
         /// <summary>
-        /// Dims and softens the finished level, then pops the pixel-framed clear card and
-        /// fades the result lines in one at a time. Returns once the player
-        /// confirms (button, Enter/Space/Esc or a click).
+        /// Dims and blurs the finished level, reveals the rounded minimal rating card with
+        /// sequential tide-pearl animation, and waits for Continue (Enter/Space) or Replay (R).
         /// </summary>
-        public IEnumerator ShowClearCard(string title, string subtitle, IList<(string label, string value)> stats, string action, float confirmTimeout)
+        public IEnumerator ShowClearCard(
+            string levelTag,
+            LevelRatingResult rating,
+            int bestBeads,
+            int bestMoves,
+            bool isNewRecord,
+            string action,
+            Action<ClearCardOutcome> onOutcome,
+            Action<int> onBeadLit = null)
         {
             yield return CaptureBackdrop();
 
+            EventSystem.current?.SetSelectedGameObject(null);
             cardRoot.gameObject.SetActive(true);
             cardRoot.SetAsLastSibling();
-            cardTitle.text = title;
-            cardSubtitle.text = subtitle;
+            cardTitle.text = levelTag;
             cardAction.text = action + "  ↵";
-            for (int i = 0; i < cardRows.Length; i++)
+
+            // Reset all 3 slots to permanent carved-stone sockets before sequential pearl reveal.
+            for (int i = 0; i < cardBeads.Length; i++)
             {
-                var row = cardRows[i];
-                bool used = i < stats.Count;
-                row.group.gameObject.SetActive(used);
-                if (!used) continue;
-                (row.label.text, row.value.text) = stats[i];
-                row.group.alpha = 0f;
+                cardBeads[i].glow.color = Color.clear;
+                cardBeads[i].glow.rectTransform.sizeDelta = new Vector2(98f, 98f);
+                cardBeads[i].empty.enabled = true;
+                cardBeads[i].lit.enabled = false;
+                cardBeads[i].lit.rectTransform.localScale = Vector3.one;
             }
 
-            confirmed = false;
+            // Populate minimal 3 rows: 步数 / 提示 / 最佳
+            SetCardRow(0, "步数", rating.Moves.ToString(), "/ " + rating.ExcellentMoves, valueRightOffset: 118f);
+            SetCardRow(1, "提示", rating.Hints.ToString(), "", valueRightOffset: 176f);
+            SetCardRow(2, "最佳", $"{bestBeads}珠 · {bestMoves}步", "", valueRightOffset: isNewRecord ? 88f : 176f);
+            if (cardNewRecordBadge != null) cardNewRecordBadge.SetActive(isNewRecord);
+
+            for (int i = 0; i < cardRows.Length; i++)
+                cardRows[i].group.alpha = 0f;
+
+            cardOutcome = null;
             cardGroup.alpha = 0f;
             cardGroup.blocksRaycasts = true;
-            cardRoot.localScale = Vector3.one * .86f;
+            cardRoot.localScale = Vector3.one * .88f;
             if (dimmer != null) dimmer.color = new Color(.03f, .07f, .08f, 0f);
             if (blurImage != null) blurImage.color = new Color(1f, 1f, 1f, 0f);
 
             float t = 0f;
-            while (t < .3f)
+            while (t < .26f)
             {
                 t += Dt;
-                float k = Mathf.Clamp01(t / .3f);
+                float k = Mathf.Clamp01(t / .26f);
                 cardGroup.alpha = k;
-                cardRoot.localScale = Vector3.one * Mathf.LerpUnclamped(.86f, 1f, OutBack(k));
+                cardRoot.localScale = Vector3.one * Mathf.LerpUnclamped(.88f, 1f, OutBack(k));
                 if (dimmer != null) dimmer.color = new Color(.03f, .07f, .08f, .58f * k);
                 if (blurImage != null) blurImage.color = new Color(1f, 1f, 1f, .85f * k);
                 yield return null;
@@ -976,28 +1093,90 @@ namespace WaterTurn
             if (dimmer != null) dimmer.color = new Color(.03f, .07f, .08f, .58f);
             if (blurImage != null) blurImage.color = new Color(1f, 1f, 1f, .85f);
 
-            for (int i = 0; i < stats.Count && i < cardRows.Length; i++)
+            // Fade stat rows in smoothly while lighting earned beads one by one.
+            for (int i = 0; i < cardRows.Length; i++)
             {
                 var group = cardRows[i].group;
                 float lineT = 0f;
-                while (lineT < .16f)
+                while (lineT < .11f)
                 {
+                    if (PollCardShortcuts()) break;
                     lineT += Dt;
-                    group.alpha = Mathf.Clamp01(lineT / .16f);
+                    group.alpha = Mathf.Clamp01(lineT / .11f);
                     yield return null;
                 }
-                yield return new WaitForSecondsRealtime(.04f);
+                group.alpha = 1f;
             }
 
-            float waited = 0f;
-            while (!confirmed && waited < confirmTimeout)
+            var cyanGlow = new Color32(133, 225, 228, 128);
+            var goldGlow = new Color32(255, 222, 132, 152);
+            int earned = Mathf.Clamp(rating.Beads, 1, cardBeads.Length);
+            bool fullScore = earned >= cardBeads.Length;
+            Color targetGlow = fullScore ? goldGlow : cyanGlow;
+            Vector2 glowSize = fullScore ? new Vector2(108f, 108f) : new Vector2(98f, 98f);
+
+            for (int i = 0; i < earned; i++)
             {
-                if (ConfirmPressed()) confirmed = true;
-                waited += Dt;
+                var bead = cardBeads[i];
+                onBeadLit?.Invoke(i);
+                bead.lit.enabled = true;
+                bead.glow.rectTransform.sizeDelta = glowSize;
+                Color stepGlow = (fullScore && i == earned - 1) ? goldGlow : cyanGlow;
+                float popT = 0f;
+                while (popT < .20f)
+                {
+                    if (PollCardShortcuts()) break;
+                    popT += Dt;
+                    float k = Mathf.Clamp01(popT / .20f);
+                    bead.lit.rectTransform.localScale = Vector3.one * Mathf.LerpUnclamped(.55f, 1f, OutBack(k));
+                    bead.glow.color = Color.Lerp(Color.clear, stepGlow, k);
+                    if (fullScore && i == earned - 1)
+                    {
+                        for (int j = 0; j < i; j++)
+                            cardBeads[j].glow.color = Color.Lerp(cyanGlow, goldGlow, k);
+                    }
+                    yield return null;
+                }
+                bead.lit.rectTransform.localScale = Vector3.one;
+                bead.glow.color = stepGlow;
+                if (cardOutcome.HasValue) break;
+                if (i + 1 < earned)
+                    yield return new WaitForSecondsRealtime(.08f);
+            }
+
+            // Ensure all rows & earned beads finish visually if player pressed a shortcut early.
+            for (int i = 0; i < cardRows.Length; i++) cardRows[i].group.alpha = 1f;
+            for (int i = 0; i < earned; i++)
+            {
+                cardBeads[i].lit.enabled = true;
+                cardBeads[i].lit.rectTransform.localScale = Vector3.one;
+                cardBeads[i].glow.rectTransform.sizeDelta = glowSize;
+                cardBeads[i].glow.color = targetGlow;
+            }
+
+            while (!cardOutcome.HasValue)
+            {
+                PollCardShortcuts();
                 yield return null;
             }
             cardGroup.blocksRaycasts = false;
+            onOutcome?.Invoke(cardOutcome.Value);
         }
+
+        void SetCardRow(int index, string label, string value, string suffix, float valueRightOffset)
+        {
+            var row = cardRows[index];
+            row.group.gameObject.SetActive(true);
+            row.label.text = label;
+            row.value.text = value;
+            row.suffix.text = suffix;
+            row.suffix.gameObject.SetActive(!string.IsNullOrEmpty(suffix));
+            // Position supersampled value box so its visual right edge lands at valueRightOffset.
+            float boxWidth = row.value.rectTransform.sizeDelta.x * row.value.rectTransform.localScale.x;
+            row.value.rectTransform.anchoredPosition = new Vector2(Mathf.Round(valueRightOffset - boxWidth * .5f), 0f);
+        }
+
+        public void HideClearCard() => HideCard();
 
         void HideCard()
         {
@@ -1009,16 +1188,24 @@ namespace WaterTurn
             if (blurImage != null) blurImage.color = new Color(1f, 1f, 1f, 0f);
         }
 
-        static bool ConfirmPressed()
+        bool PollCardShortcuts()
         {
+            if (cardOutcome.HasValue) return true;
             var keyboard = Keyboard.current;
-            if (keyboard != null && (keyboard.enterKey.wasPressedThisFrame ||
-                                     keyboard.numpadEnterKey.wasPressedThisFrame ||
-                                     keyboard.spaceKey.wasPressedThisFrame ||
-                                     keyboard.escapeKey.wasPressedThisFrame))
+            if (keyboard == null) return false;
+            if (keyboard.rKey.wasPressedThisFrame)
+            {
+                cardOutcome = ClearCardOutcome.Replay;
                 return true;
-            var mouse = Mouse.current;
-            return mouse != null && mouse.leftButton.wasPressedThisFrame;
+            }
+            if (keyboard.enterKey.wasPressedThisFrame ||
+                keyboard.numpadEnterKey.wasPressedThisFrame ||
+                keyboard.spaceKey.wasPressedThisFrame)
+            {
+                cardOutcome = ClearCardOutcome.Continue;
+                return true;
+            }
+            return false;
         }
 
         IEnumerator CaptureBackdrop()

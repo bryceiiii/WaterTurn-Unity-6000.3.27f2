@@ -3060,9 +3060,9 @@ namespace WaterTurn
             }
 
             Vector2 centerPos = Room.Root.TransformPoint(Room.Cell(HiddenCell));
-            Vector2 wideTarget = world != null ? (Vector2)world.position : Vector2.zero;
+            Vector2 wideTarget = Room.Root != null ? (Vector2)Room.Root.position : (world != null ? (Vector2)world.position : Vector2.zero);
             float playZoom = Mathf.Max(6.5f, 9.2f / Mathf.Max(.5f, view.aspect));
-            float wideZoom = Mathf.Max(10.5f, 13.5f / Mathf.Max(.5f, view.aspect));
+            float wideZoom = Mathf.Max(12.4f, 14.8f / Mathf.Max(.5f, view.aspect));
 
             // Prepare floor-seepage reveal: keep exact water cells from before entering the seaweed visible,
             // and hide all other newly flooded cells at full 1:1 size (transparent & slightly sunken).

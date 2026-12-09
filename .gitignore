@@ -172,3 +172,6 @@ Scenes_backup_*/
 
 # 宣传/演示视频母带（体积大，不入库）
 /WaterTurn_Demo_*.mp4
+
+# 商店页宣传截图（体积大，不入库，本地保留）
+/StoreScreenshots/

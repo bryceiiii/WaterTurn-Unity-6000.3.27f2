@@ -64,6 +64,8 @@ namespace WaterTurn
         const string OpeningSeenKey = "WaterTurn.OpeningSeen.v1";
         const string TutorialReturnCueSeenKey = "WaterTurn.TutorialReturnCueSeen.v1";
         const string PalaceLevelMaskKey = "WaterTurn.PalaceLevelMask.v1";
+        const string LevelBestBeadsPrefix = "WaterTurn.LevelBestBeads.v1.";
+        const string LevelBestMovesPrefix = "WaterTurn.LevelBestMoves.v1.";
 
         public static bool IsChapterCleared(int chapter)
         {
@@ -99,6 +101,43 @@ namespace WaterTurn
             PlayerPrefs.SetInt(PalaceLevelMaskKey, PlayerPrefs.GetInt(PalaceLevelMaskKey) | (1 << level));
             if (level == LevelsCleared)
                 PlayerPrefs.SetInt(ProgressKey, level + 1);
+        }
+
+        public static int GetLevelBestBeads(int level)
+        {
+            if (level < 0 || level >= Campaign.Levels.Length) return 0;
+            return Mathf.Clamp(PlayerPrefs.GetInt(LevelBestBeadsPrefix + level, 0), 0, 3);
+        }
+
+        public static int GetLevelBestMoves(int level)
+        {
+            if (level < 0 || level >= Campaign.Levels.Length) return 0;
+            return Mathf.Max(0, PlayerPrefs.GetInt(LevelBestMovesPrefix + level, 0));
+        }
+
+        public static bool RecordLevelRating(int level, int beads, int moves, out int bestBeads, out int bestMoves)
+        {
+            beads = Mathf.Clamp(beads, 1, 3);
+            moves = Mathf.Max(1, moves);
+            if (level < 0 || level >= Campaign.Levels.Length)
+            {
+                bestBeads = beads;
+                bestMoves = moves;
+                return false;
+            }
+
+            int prevBeads = GetLevelBestBeads(level);
+            int prevMoves = GetLevelBestMoves(level);
+            bestBeads = Mathf.Max(prevBeads, beads);
+            bestMoves = prevMoves > 0 ? Mathf.Min(prevMoves, moves) : moves;
+            bool isNewRecord = prevBeads == 0 || beads > prevBeads || (prevMoves > 0 && moves < prevMoves);
+
+            if (bestBeads != prevBeads)
+                PlayerPrefs.SetInt(LevelBestBeadsPrefix + level, bestBeads);
+            if (bestMoves != prevMoves)
+                PlayerPrefs.SetInt(LevelBestMovesPrefix + level, bestMoves);
+            PlayerPrefs.Save();
+            return isNewRecord;
         }
 
         internal static int TutorialStepsCleared => NeedsTutorial
@@ -178,6 +217,11 @@ namespace WaterTurn
             PlayerPrefs.DeleteKey(RestartTutorialSeenKey);
             PlayerPrefs.DeleteKey(SeenMechanismsKey);
             PlayerPrefs.DeleteKey(HintCalloutSeenKey);
+            for (int i = 0; i < Campaign.Levels.Length; i++)
+            {
+                PlayerPrefs.DeleteKey(LevelBestBeadsPrefix + i);
+                PlayerPrefs.DeleteKey(LevelBestMovesPrefix + i);
+            }
             HubProgress.ClearProgress();
             PlayerPrefs.Save();
 
