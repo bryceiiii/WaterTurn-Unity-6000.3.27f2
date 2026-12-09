@@ -75,14 +75,48 @@ namespace WaterTurn
         static int TutorialWaterCell => TutorialDoorY * HubMapRows[0].Length + TutorialX;
         static int HiddenCell => HiddenY * HubMapRows[0].Length + HiddenX;
 
-        static string[] CurrentHubMapRows(bool hiddenUnlocked)
+        static bool IsHubFlooded => GameSession.HiddenUnlocked && GameSession.HiddenCleared;
+
+        static string[] CurrentHubMapRows(bool hiddenUnlocked, bool flooded)
         {
+            if (flooded)
+            {
+                var rows = (string[])HubMapRows.Clone();
+                for (int y = 0; y < rows.Length; y++)
+                {
+                    var chars = rows[y].ToCharArray();
+                    for (int x = 0; x < chars.Length; x++)
+                    {
+                        // Open the 2-tile east wall so Chapter 3 is directly connected by water.
+                        if (y == 7 && (x == 14 || x == 15))
+                        {
+                            chars[x] = 'o';
+                            continue;
+                        }
+                        if (chars[x] == '#' || chars[x] == 'P') continue;
+                        chars[x] = 'o';
+                    }
+                    rows[y] = new string(chars);
+                }
+                return rows;
+            }
             if (!hiddenUnlocked) return HubMapRows;
-            var rows = (string[])HubMapRows.Clone();
-            var chars = rows[HiddenY].ToCharArray();
-            chars[HiddenX] = 'o';
-            rows[HiddenY] = new string(chars);
-            return rows;
+            var unlockedRows = (string[])HubMapRows.Clone();
+            var unlockedChars = unlockedRows[HiddenY].ToCharArray();
+            unlockedChars[HiddenX] = 'o';
+            unlockedRows[HiddenY] = new string(unlockedChars);
+            return unlockedRows;
+        }
+
+        static bool WasPreFloodWaterCell(int cell)
+        {
+            if (cell == HiddenCell) return true;
+            int w = HubMapRows[0].Length;
+            int x = cell % w;
+            int y = cell / w;
+            if (y < 0 || y >= HubMapRows.Length || x < 0 || x >= w) return false;
+            char tile = HubMapRows[y][x];
+            return tile == 'P' || tile == '~' || tile == 'o' || tile == 'O' || tile == 'B' || tile == 'b';
         }
 
         public readonly struct PalaceSpec
@@ -214,9 +248,13 @@ namespace WaterTurn
         readonly Sprite[][] chapterPortalIdle = new Sprite[5][];
         readonly Sprite[][] chapterPortalCleared = new Sprite[5][];
         Sprite[] tutorialPortalIdle;
+        Sprite[] hiddenSeaweedDormantFrames;
+        Sprite[] hiddenSeaweedAwakeFrames;
         SpriteRenderer tutorialSeal;
         SpriteRenderer hiddenSeaweed;
         SpriteRenderer hiddenSeaweedGlow;
+        float hiddenSeaweedAlphaScale = 1f;
+        Sprite softGlowSprite;
         readonly List<SpriteRenderer> spikeRenderers = new List<SpriteRenderer>();
         readonly List<int> spikeCells = new List<int>();
         readonly List<float> spikeNextGlint = new List<float>();
@@ -458,9 +496,16 @@ namespace WaterTurn
                 FocusCamera(CameraTarget());
                 if (returned >= Campaign.VisibleLevels)
                 {
-                    status.text = GameSession.HiddenCleared
-                        ? "静水仍在中央微微发亮。"
-                        : "已从隐藏关返回潮汐大厅。";
+                    if (lastCompleted >= Campaign.VisibleLevels)
+                    {
+                        StartCoroutine(HiddenClearFinaleRoutine());
+                    }
+                    else
+                    {
+                        status.text = GameSession.HiddenCleared
+                            ? "静水仍在中央微微发亮。"
+                            : "已从隐藏关返回潮汐大厅。";
+                    }
                 }
                 else
                 {
@@ -541,6 +586,8 @@ namespace WaterTurn
                 chapterPortalCleared[i] = LoadSortedSprites(ChapterPortalFolders[i] + "/cleared");
             }
             tutorialPortalIdle = LoadSortedSprites("Art/Hub/Portal/PearlPortal");
+            hiddenSeaweedDormantFrames = LoadSortedSprites("Art/Hub/HiddenSeaweed/dormant");
+            hiddenSeaweedAwakeFrames = LoadSortedSprites("Art/Hub/HiddenSeaweed/awake");
             hubRippleFrames = LoadSortedSprites(HubRippleFxFolder);
             hubOrbFrames = LoadSortedSprites(HubOrbFxFolder);
             hubGuideArrowFrames = LoadSortedSprites(HubGuideArrowFolder);
@@ -729,7 +776,8 @@ namespace WaterTurn
             view.transform.rotation = Quaternion.identity;
             BuildBackdrop();
 
-            var level = new Level("潮汐大厅", "旋转大厅并顺水游向五座宫殿入口。", CurrentHubMapRows(GameSession.HiddenUnlocked));
+            var level = new Level("潮汐大厅", "旋转大厅并顺水游向五座宫殿入口。",
+                CurrentHubMapRows(GameSession.HiddenUnlocked, IsHubFlooded), allowNoExit: IsHubFlooded);
             if (HasValidBakedScene(level))
             {
                 bakedWorld.gameObject.SetActive(true);
@@ -1073,14 +1121,19 @@ namespace WaterTurn
             shrine.SetParent(room.Root, false);
             shrine.localPosition = room.Cell(HiddenCell);
 
-            var frames = PortalFramesFor(0, unlocked) ?? PortalFramesFor(0, false);
+            var customFrames = unlocked ? hiddenSeaweedAwakeFrames : hiddenSeaweedDormantFrames;
+            bool hasCustomArt = customFrames != null && customFrames.Length > 0;
+            var frames = hasCustomArt ? customFrames : (PortalFramesFor(0, unlocked) ?? PortalFramesFor(0, false));
             Sprite seaweedSprite = frames != null && frames.Length > 0 ? frames[0] : WaterGame.PortalSprite;
-            Color tint = unlocked
-                ? new Color32(255, 224, 132, 255)
-                : new Color32(138, 128, 102, 178);
-            float size = unlocked ? 1.42f : 1.12f;
-            int order = unlocked ? WaterSortingOrder + 1 : WaterSortingOrder - 1;
+            Color tint = hasCustomArt
+                ? (unlocked ? Color.white : new Color32(230, 224, 210, 215))
+                : (unlocked ? new Color32(255, 224, 132, 255) : new Color32(138, 128, 102, 178));
+            float size = hasCustomArt
+                ? (unlocked ? 1.18f : .96f)
+                : (unlocked ? 1.42f : 1.12f);
+            int order = FishSortingOrder + 1;
             hiddenSeaweed = SpriteAt(shrine, "Golden Seaweed", seaweedSprite, new Vector2(0, .04f), size, tint, order);
+            hiddenSeaweedAlphaScale = 1f;
 
             if (unlocked)
             {
@@ -1088,7 +1141,7 @@ namespace WaterTurn
                     ? hubGuideRingFrames[0]
                     : (hubOrbFrames != null && hubOrbFrames.Length > 0 ? hubOrbFrames[0] : solid);
                 hiddenSeaweedGlow = SpriteAt(shrine, "Golden Seaweed Glow", glowSprite, Vector2.zero, 1.32f,
-                    new Color32(255, 218, 120, 120), WaterSortingOrder);
+                    new Color32(255, 218, 120, 120), WaterSortingOrder + 1);
             }
             else
             {
@@ -1154,6 +1207,7 @@ namespace WaterTurn
         {
             foreach (var renderer in room.Root.GetComponentsInChildren<SpriteRenderer>(true))
                 if (renderer.name == "SpringRing") renderer.enabled = false;
+            if (IsHubFlooded) return;
             int width = room.Level.Width;
             int height = room.Level.Height;
             var canalRim = new Color32(108, 218, 206, 175);
@@ -2101,19 +2155,29 @@ namespace WaterTurn
         IEnumerator PlayPalaceEntry(int level, int palace)
         {
             if (busy || WaterFx.Busy) yield break;
+            if (palace == HiddenPalace)
+            {
+                yield return PlayHiddenSeaweedEntry(level);
+                yield break;
+            }
             CancelUndoHold();
             busy = true;
             overview = false;
             hudGroup.interactable = false;
             var room = Room;
-            var riderWater = room.Water[room.State.Rider];
+            int riderIndex = room.State.Rider;
+            var riderWater = room.Water[riderIndex];
+            if (hubWaterMergeStarts != null && riderIndex >= 0 && riderIndex < hubWaterMergeStarts.Length)
+                hubWaterMergeStarts[riderIndex] = -1f;
             Vector2 from = CameraTarget();
             Vector2 fishAt = room.Fish.transform.position;
+            Vector2 waterAt = riderWater.transform.position;
             bool tutorial = palace == TutorialPalace;
             bool hidden = palace == HiddenPalace;
             int doorCell = tutorial ? TutorialWaterCell : hidden ? HiddenCell : PalaceCell(palace);
             Vector2 exitAt = room.Root.TransformPoint(room.Cell(doorCell));
             Color fishColor = room.Fish.color;
+            Color waterColor = riderWater.color;
             sceneTitle.enabled = true;
             sceneTitle.text = tutorial
                 ? "基础教程"
@@ -2124,7 +2188,9 @@ namespace WaterTurn
             var frames = tutorial
                 ? tutorialPortalIdle
                 : hidden
-                    ? (PortalFramesFor(0, true) ?? PortalFramesFor(0, false))
+                    ? (hiddenSeaweedAwakeFrames != null && hiddenSeaweedAwakeFrames.Length > 0
+                        ? hiddenSeaweedAwakeFrames
+                        : (PortalFramesFor(0, true) ?? PortalFramesFor(0, false)))
                     : PortalFramesFor(palace, GameSession.IsChapterCleared(palace));
             const float entrySeconds = .96f;
             if (tutorial || hidden) StartCoroutine(PlaySoftRipple(exitAt, hidden ? 1.85f : 1.55f, .86f));
@@ -2136,10 +2202,14 @@ namespace WaterTurn
                 hudGroup.alpha = 1f - Mathf.Clamp01(t * 4f);
                 sceneTitle.color = new Color(Paper.r, Paper.g, Paper.b, Mathf.Clamp01(t * 3f - .5f));
                 float pull = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.31f, .92f, t));
+                if (pull > .05f && hubWaterMasks != null && riderIndex >= 0 && riderIndex < hubWaterMasks.Length)
+                    hubWaterMasks[riderIndex] = 0;
                 room.Fish.transform.position = Vector2.Lerp(fishAt, exitAt, pull);
-                Size(room.Fish, Mathf.Lerp(.83f, .06f, pull));
-                Size(riderWater, Mathf.Lerp(1f, .15f, pull));
-                room.Fish.color = new Color(fishColor.r, fishColor.g, fishColor.b, 1 - pull);
+                riderWater.transform.position = Vector2.Lerp(waterAt, exitAt, pull);
+                Size(room.Fish, Mathf.Lerp(.83f, 0f, pull));
+                Size(riderWater, Mathf.Lerp(1f, 0f, pull));
+                room.Fish.color = new Color(fishColor.r, fishColor.g, fishColor.b, fishColor.a * (1f - pull));
+                riderWater.color = new Color(waterColor.r, waterColor.g, waterColor.b, waterColor.a * (1f - pull));
                 if (seal != null)
                 {
                     if (frames != null && frames.Length > 0)
@@ -2159,10 +2229,183 @@ namespace WaterTurn
                 }
                 yield return null;
             }
+            room.Fish.enabled = false;
+            riderWater.enabled = false;
             if (tutorial)
                 WaterFx.GoToTutorial(level, fade: true);
             else
                 WaterFx.GoToLevel(level, fade: true);
+        }
+
+        Sprite GetSoftGlowSprite()
+        {
+            if (softGlowSprite != null) return softGlowSprite;
+            const int size = 64;
+            var tex = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Bilinear,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "SoftWarmGlow"
+            };
+            float half = (size - 1) * .5f;
+            var pixels = new Color[size * size];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    float dx = (x - half) / half;
+                    float dy = (y - half) / half;
+                    float r = Mathf.Sqrt(dx * dx + dy * dy);
+                    float falloff = Mathf.Clamp01(1f - r);
+                    float a = falloff * falloff * (3f - 2f * falloff);
+                    pixels[y * size + x] = new Color(1f, 1f, 1f, a * a);
+                }
+            }
+            tex.SetPixels(pixels);
+            tex.Apply(false, true);
+            softGlowSprite = Sprite.Create(tex, new Rect(0, 0, size, size), Vector2.one * .5f, size);
+            return softGlowSprite;
+        }
+
+        IEnumerator PlayHiddenSeaweedEntry(int level)
+        {
+            CancelUndoHold();
+            busy = true;
+            overview = false;
+            hudGroup.interactable = false;
+
+            var room = Room;
+            int riderIndex = room.State.Rider;
+            var riderWater = room.Water[riderIndex];
+            if (hubWaterMergeStarts != null && riderIndex >= 0 && riderIndex < hubWaterMergeStarts.Length)
+                hubWaterMergeStarts[riderIndex] = -1f;
+
+            Vector2 from = CameraTarget();
+            Vector2 exitAt = room.Root.TransformPoint(room.Cell(HiddenCell));
+            Vector2 fishAt = room.Fish.transform.position;
+            Vector2 orbOrigin = exitAt + new Vector2(0f, .02f);
+            Vector2 orbFloatPos = exitAt + new Vector2(0f, .24f);
+            Color fishColor = room.Fish.color;
+            Color waterColor = riderWater.color;
+
+            var seaweedFrames = hiddenSeaweedAwakeFrames != null && hiddenSeaweedAwakeFrames.Length > 0
+                ? hiddenSeaweedAwakeFrames
+                : (PortalFramesFor(0, true) ?? PortalFramesFor(0, false));
+            bool hasCustomSeaweed = hiddenSeaweedAwakeFrames != null && hiddenSeaweedAwakeFrames.Length > 0;
+
+            sceneTitle.enabled = true;
+            sceneTitle.text = "EX · 回声";
+            Color titleWarm = new Color32(252, 242, 210, 255);
+
+            Sprite glow = GetSoftGlowSprite();
+            var outerHalo = SpawnFxSprite("HiddenEntryHalo", orbOrigin, glow, .35f, FishSortingOrder + 3);
+            var innerCore = SpawnFxSprite("HiddenEntryCore", orbOrigin, glow, .16f, FishSortingOrder + 4);
+            outerHalo.color = new Color(1f, .86f, .46f, 0f);
+            innerCore.color = new Color(1f, .98f, .86f, 0f);
+
+            Image darkVeil = null;
+            if (hudCanvas != null)
+            {
+                var overlayRoot = new GameObject("HiddenEntryOverlay", typeof(RectTransform)).transform as RectTransform;
+                overlayRoot.SetParent(hudCanvas.transform, false);
+                overlayRoot.anchorMin = Vector2.zero;
+                overlayRoot.anchorMax = Vector2.one;
+                overlayRoot.offsetMin = Vector2.zero;
+                overlayRoot.offsetMax = Vector2.zero;
+                overlayRoot.SetAsLastSibling();
+
+                darkVeil = HubUi.NewImage(overlayRoot, "DarkVeil", Vector2.zero, Vector2.zero, null,
+                    new Color32(5, 8, 12, 0));
+                darkVeil.rectTransform.anchorMin = Vector2.zero;
+                darkVeil.rectTransform.anchorMax = Vector2.one;
+                darkVeil.rectTransform.offsetMin = Vector2.zero;
+                darkVeil.rectTransform.offsetMax = Vector2.zero;
+            }
+
+            const float beat1End = .50f;
+            const float beat2End = 1.10f;
+            const float totalSeconds = 1.60f;
+            bool rippleTriggered = false;
+
+            for (float t = 0f; t < totalSeconds; t += Time.unscaledDeltaTime)
+            {
+                float u = Mathf.Clamp01(t / totalSeconds);
+                float b1 = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / beat1End));
+                float b2 = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(beat1End, beat2End, t));
+                float b3 = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(beat2End, totalSeconds, t));
+
+                cinematic = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / beat2End));
+                passageFocus = Vector2.Lerp(from, exitAt, cinematic * .72f);
+                upperMatte.rectTransform.sizeDelta = lowerMatte.rectTransform.sizeDelta = new Vector2(0, 96f * cinematic);
+                hudGroup.alpha = 1f - Mathf.Clamp01(t * 3.2f);
+
+                float titleIn = Mathf.Clamp01(Mathf.InverseLerp(.15f, .55f, t));
+                float titleOut = 1f - Mathf.Clamp01(Mathf.InverseLerp(beat2End + .05f, totalSeconds - .08f, t));
+                sceneTitle.color = new Color(titleWarm.r, titleWarm.g, titleWarm.b, titleIn * titleOut);
+
+                // Keep golden seaweed at its natural size with calm underwater sway and soft warm brightening.
+                if (hiddenSeaweed != null)
+                {
+                    if (seaweedFrames != null && seaweedFrames.Length > 0)
+                        hiddenSeaweed.sprite = seaweedFrames[Mathf.FloorToInt(t * 5f) % seaweedFrames.Length];
+                    Color swBase = hasCustomSeaweed ? Color.white : (Color)new Color32(255, 224, 132, 255);
+                    Color swWarm = Color.Lerp(swBase, new Color32(255, 248, 218, 255), .35f * b1 + .35f * b2);
+                    swWarm.a = Mathf.Lerp(.75f, 1f, b1) * (1f - b3 * .65f);
+                    hiddenSeaweed.color = swWarm;
+                }
+                if (hiddenSeaweedGlow != null)
+                {
+                    float glowAlpha = Mathf.Lerp(.35f, .68f, b1) * (1f - b3 * .8f);
+                    hiddenSeaweedGlow.color = new Color(1f, .88f, .50f, glowAlpha);
+                }
+
+                // Single warm golden light rises from the heart of the seaweed and pulses gently.
+                float pulse = 1f + .08f * Mathf.Sin(t * 8.5f);
+                Vector2 orbPos = Vector2.Lerp(orbOrigin, orbFloatPos, b1);
+                outerHalo.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+                innerCore.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+
+                float haloSize = (Mathf.Lerp(.35f, 1.15f, b1) + Mathf.Lerp(0f, .85f, b2)) * (1f - .25f * b3) * pulse;
+                float coreSize = (Mathf.Lerp(.14f, .42f, b1) + Mathf.Lerp(0f, .18f, b2)) * (1f - .40f * b3) * pulse;
+                Size(outerHalo, haloSize);
+                Size(innerCore, coreSize);
+
+                float haloAlpha = (Mathf.Lerp(0f, .62f, b1) + Mathf.Lerp(0f, .18f, b2)) * (1f - b3);
+                float coreAlpha = Mathf.Lerp(0f, .95f, b1) * (1f - b3);
+                outerHalo.color = new Color(1f, .86f, .46f, Mathf.Clamp01(haloAlpha));
+                innerCore.color = new Color(1f, .98f, .86f, Mathf.Clamp01(coreAlpha));
+
+                // Beat 2: Fish glides into the warm light and gently dissolves into it.
+                if (t >= beat1End && !rippleTriggered)
+                {
+                    rippleTriggered = true;
+                    StartCoroutine(PlaySoftRipple(exitAt, 1.65f, .78f));
+                }
+                if (b2 > 0f)
+                {
+                    if (hubWaterMasks != null && riderIndex >= 0 && riderIndex < hubWaterMasks.Length)
+                        hubWaterMasks[riderIndex] = 0;
+                    room.Fish.transform.position = Vector2.Lerp(fishAt, orbPos, b2);
+                    Size(room.Fish, Mathf.Lerp(.83f, .72f, b2));
+                    Color dissolvedFish = Color.Lerp(fishColor, new Color32(255, 246, 214, 255), Mathf.Clamp01(b2 * 1.4f));
+                    dissolvedFish.a = fishColor.a * (1f - b2);
+                    room.Fish.color = dissolvedFish;
+                    riderWater.color = new Color(waterColor.r, waterColor.g, waterColor.b, waterColor.a * (1f - b2));
+                }
+
+                // Beat 3: Settle smoothly into quiet dark.
+                if (darkVeil != null)
+                {
+                    darkVeil.color = new Color(5f / 255f, 8f / 255f, 12f / 255f, b3);
+                }
+
+                yield return null;
+            }
+
+            room.Fish.enabled = false;
+            riderWater.enabled = false;
+            if (darkVeil != null) darkVeil.color = new Color32(5, 8, 12, 255);
+            WaterFx.GoToLevel(level, fade: true);
         }
 
         SpriteRenderer SpawnFxSprite(string name, Vector2 worldPos, Sprite sprite, float size, int sortingOrder)
@@ -2798,6 +3041,226 @@ namespace WaterTurn
             yield return overlay.PlaySequence(lines, ShouldDismissTutorialReturnSubtitle);
         }
 
+        IEnumerator HiddenClearFinaleRoutine()
+        {
+            if (Room == null || view == null) yield break;
+
+            introActive = true;
+            CancelUndoHold();
+            if (hudGroup != null)
+            {
+                hudGroup.alpha = 0f;
+                hudGroup.interactable = false;
+                hudGroup.blocksRaycasts = false;
+            }
+
+            Vector2 centerPos = Room.Root.TransformPoint(Room.Cell(HiddenCell));
+            Vector2 wideTarget = world != null ? (Vector2)world.position : Vector2.zero;
+            float playZoom = Mathf.Max(6.5f, 9.2f / Mathf.Max(.5f, view.aspect));
+            float wideZoom = Mathf.Max(10.5f, 13.5f / Mathf.Max(.5f, view.aspect));
+
+            // Prepare outward flood wave: hide newly flooded water tiles until Beat 2 rolls out from (10, 9).
+            var floodTiles = new List<(int WaterIndex, float Dist)>();
+            float maxFloodDist = 1f;
+            if (IsHubFlooded && Room.Water != null && Room.State != null)
+            {
+                int w = Room.Level.Width;
+                for (int i = 0; i < Room.Water.Length && i < Room.State.Water.Length; i++)
+                {
+                    int cell = Room.State.Water[i];
+                    if (cell < 0 || WasPreFloodWaterCell(cell)) continue;
+                    int x = cell % w;
+                    int y = cell / w;
+                    float dist = Mathf.Sqrt((x - HiddenX) * (x - HiddenX) + (y - HiddenY) * (y - HiddenY));
+                    floodTiles.Add((i, dist));
+                    if (dist > maxFloodDist) maxFloodDist = dist;
+                    var drop = Room.Water[i];
+                    if (drop != null)
+                    {
+                        Size(drop, 0f);
+                        var c = drop.color;
+                        c.a = 0f;
+                        drop.color = c;
+                    }
+                }
+            }
+
+            FocusCamera(centerPos);
+            view.orthographicSize = playZoom * .94f;
+
+            while (WaterFx.Busy) yield return null;
+
+            Sprite glow = GetSoftGlowSprite();
+            Vector2 orbStart = centerPos + new Vector2(0f, .06f);
+            Vector2 orbHover = centerPos + new Vector2(0f, .62f);
+            var outerHalo = SpawnFxSprite("FinaleWarmHalo", orbStart, glow, .30f, FishSortingOrder + 3);
+            var innerCore = SpawnFxSprite("FinaleWarmCore", orbStart, glow, .14f, FishSortingOrder + 4);
+            outerHalo.color = new Color(1f, .86f, .46f, 0f);
+            innerCore.color = new Color(1f, .98f, .86f, 0f);
+
+            var chime = Resources.Load<AudioClip>("Audio/VibraphoneTriad");
+            if (chime != null && splashSource != null)
+            {
+                var mix = AudioMixConfig.Current;
+                float sfxVol = (mix != null ? mix.masterSfx : 1f) * AudioMixConfig.EffectsVolume;
+                splashSource.PlayOneShot(chime, .42f * sfxVol);
+            }
+            StartCoroutine(PlaySoftRipple(centerPos, 2.25f, 1.15f));
+
+            bool skipped = false;
+            float elapsed = 0f;
+            bool SkipPressed() =>
+                elapsed >= .80f &&
+                (Keyboard.current?.anyKey.wasPressedThisFrame == true ||
+                 Mouse.current?.leftButton.wasPressedThisFrame == true);
+
+            // Beat 1 (0.0s - 1.6s): Warm golden light rises from the seaweed and hovers serenely over the fish.
+            const float beat1Duration = 1.60f;
+            for (float t = 0f; t < beat1Duration; t += Time.unscaledDeltaTime)
+            {
+                elapsed += Time.unscaledDeltaTime;
+                if (SkipPressed()) { skipped = true; break; }
+                float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / beat1Duration));
+                float pulse = 1f + .08f * Mathf.Sin(elapsed * 5.2f);
+                Vector2 orbPos = Vector2.Lerp(orbStart, orbHover, k);
+                outerHalo.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+                innerCore.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+                Size(outerHalo, Mathf.Lerp(.30f, 1.45f, k) * pulse);
+                Size(innerCore, Mathf.Lerp(.14f, .46f, k) * pulse);
+                outerHalo.color = new Color(1f, .87f, .48f, Mathf.Lerp(0f, .58f, k));
+                innerCore.color = new Color(1f, .98f, .86f, Mathf.Lerp(0f, .94f, k));
+                if (upperMatte != null && lowerMatte != null)
+                    upperMatte.rectTransform.sizeDelta = lowerMatte.rectTransform.sizeDelta = new Vector2(0f, 86f * k);
+                FocusCamera(centerPos);
+                view.orthographicSize = Mathf.Lerp(playZoom * .94f, playZoom, k);
+                yield return null;
+            }
+
+            // Beat 2 (1.6s - 5.0s): Smoothly pull camera out to the full lit-up hall while showing「潮回来了。」.
+            bool subtitleCancelled = false;
+            Coroutine subtitleRoutine = null;
+            if (!skipped && hudCanvas != null)
+            {
+                var overlay = StorySubtitleOverlay.Create(hudCanvas);
+                var lines = new[]
+                {
+                    new StorySubtitleOverlay.Line(
+                        "潮回来了。",
+                        holdSeconds: 2.6f,
+                        textColor: new Color32(252, 244, 214, 255),
+                        accentColor: new Color32(246, 204, 128, 215)),
+                };
+                subtitleRoutine = StartCoroutine(overlay.PlaySequence(lines, () => subtitleCancelled || Room == null));
+            }
+
+            const float beat2Duration = 3.40f;
+            const float floodStart = .20f;
+            const float floodSpan = 2.45f;
+            const float tilePopDuration = .32f;
+            float nextWaveSplashAt = .35f;
+            if (!skipped)
+            {
+                for (float t = 0f; t < beat2Duration; t += Time.unscaledDeltaTime)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    if (SkipPressed()) { skipped = true; subtitleCancelled = true; break; }
+                    float zoomK = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / 2.2f));
+                    float pulse = 1f + .09f * Mathf.Sin(elapsed * 4.4f);
+                    float bob = .06f * Mathf.Sin(elapsed * 2.2f);
+                    Vector2 orbPos = orbHover + new Vector2(0f, bob);
+                    outerHalo.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+                    innerCore.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+                    Size(outerHalo, 1.45f * pulse);
+                    Size(innerCore, .46f * pulse);
+                    outerHalo.color = new Color(1f, .87f, .48f, .58f);
+                    innerCore.color = new Color(1f, .98f, .86f, .94f);
+                    FocusCamera(Vector2.Lerp(centerPos, wideTarget, zoomK));
+                    view.orthographicSize = Mathf.Lerp(playZoom, wideZoom, zoomK);
+
+                    // Roll clear water outward from the central golden seaweed across the whole hall.
+                    if (floodTiles.Count > 0 && t >= floodStart)
+                    {
+                        float waveProgress = Mathf.Clamp01((t - floodStart) / floodSpan);
+                        if (t >= nextWaveSplashAt && waveProgress < .95f)
+                        {
+                            PlaySplash();
+                            nextWaveSplashAt = t + .58f;
+                        }
+                        for (int i = 0; i < floodTiles.Count; i++)
+                        {
+                            var entry = floodTiles[i];
+                            var drop = Room.Water[entry.WaterIndex];
+                            if (drop == null) continue;
+                            float triggerTime = floodStart + (entry.Dist / maxFloodDist) * (floodSpan - tilePopDuration);
+                            float localK = Mathf.Clamp01((t - triggerTime) / tilePopDuration);
+                            if (localK <= 0f) continue;
+                            float ease = Mathf.SmoothStep(0f, 1f, localK);
+                            float popScale = ease + .08f * Mathf.Sin(localK * Mathf.PI);
+                            Size(drop, popScale);
+                            Color tint = HubWaterTint(true);
+                            tint.a *= ease;
+                            drop.color = tint;
+                        }
+                    }
+
+                    yield return null;
+                }
+            }
+
+            // Beat 3 (5.0s - 6.2s): Golden light settles gently back into the seaweed; camera & HUD return.
+            const float beat3Duration = 1.20f;
+            if (!skipped)
+            {
+                Vector2 returnTarget = CameraTarget();
+                Vector2 fromPos = view.transform.position;
+                float fromZoom = view.orthographicSize;
+                for (float t = 0f; t < beat3Duration; t += Time.unscaledDeltaTime)
+                {
+                    elapsed += Time.unscaledDeltaTime;
+                    if (SkipPressed()) { skipped = true; subtitleCancelled = true; break; }
+                    float k = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / beat3Duration));
+                    Vector2 orbPos = Vector2.Lerp(orbHover, orbStart, k);
+                    outerHalo.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+                    innerCore.transform.position = new Vector3(orbPos.x, orbPos.y, 0f);
+                    Size(outerHalo, Mathf.Lerp(1.45f, .28f, k));
+                    Size(innerCore, Mathf.Lerp(.46f, .10f, k));
+                    outerHalo.color = new Color(1f, .87f, .48f, .58f * (1f - k));
+                    innerCore.color = new Color(1f, .98f, .86f, .94f * (1f - k));
+                    if (upperMatte != null && lowerMatte != null)
+                        upperMatte.rectTransform.sizeDelta = lowerMatte.rectTransform.sizeDelta = new Vector2(0f, 86f * (1f - k));
+                    if (hudGroup != null) hudGroup.alpha = k;
+                    FocusCamera(Vector2.Lerp(fromPos, returnTarget, k));
+                    view.orthographicSize = Mathf.Lerp(fromZoom, playZoom, k);
+                    yield return null;
+                }
+            }
+
+            subtitleCancelled = true;
+            for (int i = 0; i < floodTiles.Count; i++)
+            {
+                var drop = Room.Water[floodTiles[i].WaterIndex];
+                if (drop == null) continue;
+                Size(drop, 1f);
+                drop.color = HubWaterTint(true);
+            }
+            if (outerHalo != null) Destroy(outerHalo.gameObject);
+            if (innerCore != null) Destroy(innerCore.gameObject);
+            if (upperMatte != null && lowerMatte != null)
+                upperMatte.rectTransform.sizeDelta = lowerMatte.rectTransform.sizeDelta = Vector2.zero;
+            FocusCamera(CameraTarget());
+            view.orthographicSize = playZoom;
+            if (hudGroup != null)
+            {
+                hudGroup.alpha = 1f;
+                hudGroup.interactable = true;
+                hudGroup.blocksRaycasts = true;
+            }
+            if (status != null)
+                status.text = "潮已归来。可随时在潮汐大厅重游任意章节。";
+            introActive = false;
+            RefreshGuideBeacon();
+        }
+
         bool ShouldDismissChapterGuideSubtitle(int nextTarget) =>
             Room == null ||
             passageFocus != null ||
@@ -2818,25 +3281,25 @@ namespace WaterTurn
                         holdSeconds: 4.4f, textColor: guideText, accentColor: guideAccent);
                 case 1:
                     return new StorySubtitleOverlay.Line(
-                        prefix: "游到南侧井底，按",
-                        keycapIndex: 0,
-                        keycapKey: Key.Q,
-                        suffix: "转室让水压住感应格开闸进第02章",
+                        prefix: "游到南侧大门附近，按",
+                        keycapIndex: 1,
+                        keycapKey: Key.E,
+                        suffix: "旋转房间让水压住按钮打开闸门",
                         holdSeconds: 6.2f, textColor: guideText, accentColor: guideAccent);
                 case 2:
                     return new StorySubtitleOverlay.Line(
-                        prefix: "按",
+                        prefix: "对准东侧传送门按",
                         keycapIndex: 1,
                         keycapKey: Key.E,
-                        suffix: "借水穿过东侧传送门，顺单向阀向上进第03章",
+                        suffix: "乘着水传送过去",
                         holdSeconds: 6.0f, textColor: guideText, accentColor: guideAccent);
                 case 3:
                     return new StorySubtitleOverlay.Line(
-                        "沿北侧静水穿过水桥站上泉眼，转室召来内室水进第04章",
+                        "那里有一座桥，顺着桥游过去",
                         holdSeconds: 6.0f, textColor: guideText, accentColor: guideAccent);
                 case 4:
                     return new StorySubtitleOverlay.Line(
-                        "把东南侧湿箱推过泉眼压上重压板，开闸进第05章",
+                        "推一推东南侧木箱，打开闸门",
                         holdSeconds: 6.0f, textColor: guideText, accentColor: guideAccent);
                 case HiddenPalace:
                     return new StorySubtitleOverlay.Line(
@@ -4078,20 +4541,54 @@ namespace WaterTurn
                 int baseFrame = Mathf.FloorToInt(Time.unscaledTime * 7f);
                 if (tutorialSeal != null && tutorialPortalIdle != null)
                     tutorialSeal.sprite = tutorialPortalIdle[baseFrame % tutorialPortalIdle.Length];
-                if (hiddenSeaweed != null && GameSession.HiddenUnlocked)
+                if (hiddenSeaweed != null)
                 {
-                    var hiddenFrames = PortalFramesFor(0, true) ?? PortalFramesFor(0, false);
-                    if (hiddenFrames != null && hiddenFrames.Length > 0)
-                        hiddenSeaweed.sprite = hiddenFrames[baseFrame % hiddenFrames.Length];
-                    float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * 2.6f);
-                    hiddenSeaweed.color = Color.Lerp(new Color32(246, 210, 114, 255),
-                        new Color32(255, 240, 178, 255), wave);
-                    if (hiddenSeaweedGlow != null)
+                    bool fishNear = Room != null && Room.Fish != null &&
+                        Vector2.Distance(Room.Fish.transform.position, hiddenSeaweed.transform.position) < .85f;
+                    float targetAlphaScale = fishNear ? .50f : 1f;
+                    hiddenSeaweedAlphaScale = Mathf.Lerp(hiddenSeaweedAlphaScale, targetAlphaScale,
+                        1f - Mathf.Exp(-14f * Time.unscaledDeltaTime));
+
+                    if (GameSession.HiddenUnlocked)
                     {
-                        if (hubGuideRingFrames != null && hubGuideRingFrames.Length > 0)
-                            hiddenSeaweedGlow.sprite = hubGuideRingFrames[baseFrame % hubGuideRingFrames.Length];
-                        Size(hiddenSeaweedGlow, Mathf.Lerp(1.24f, 1.46f, wave));
-                        hiddenSeaweedGlow.color = new Color(1f, .87f, .48f, Mathf.Lerp(.24f, .52f, wave));
+                        bool hasCustom = hiddenSeaweedAwakeFrames != null && hiddenSeaweedAwakeFrames.Length > 0;
+                        var hiddenFrames = hasCustom
+                            ? hiddenSeaweedAwakeFrames
+                            : (PortalFramesFor(0, true) ?? PortalFramesFor(0, false));
+                        if (hiddenFrames != null && hiddenFrames.Length > 0)
+                        {
+                            int seaweedFrame = hasCustom
+                                ? Mathf.FloorToInt(Time.unscaledTime * 5f) % hiddenFrames.Length
+                                : baseFrame % hiddenFrames.Length;
+                            hiddenSeaweed.sprite = hiddenFrames[seaweedFrame];
+                        }
+                        float waveSpeed = GameSession.HiddenCleared ? 1.8f : 2.6f;
+                        float wave = .5f + .5f * Mathf.Sin(Time.unscaledTime * waveSpeed);
+                        Color baseColor = hasCustom
+                            ? Color.Lerp(new Color32(246, 238, 222, 255), Color.white, wave)
+                            : Color.Lerp(new Color32(246, 210, 114, 255), new Color32(255, 240, 178, 255), wave);
+                        baseColor.a *= hiddenSeaweedAlphaScale;
+                        hiddenSeaweed.color = baseColor;
+                        if (hiddenSeaweedGlow != null)
+                        {
+                            if (hubGuideRingFrames != null && hubGuideRingFrames.Length > 0)
+                                hiddenSeaweedGlow.sprite = hubGuideRingFrames[baseFrame % hubGuideRingFrames.Length];
+                            float minGlow = GameSession.HiddenCleared ? 1.32f : 1.24f;
+                            float maxGlow = GameSession.HiddenCleared ? 1.54f : 1.46f;
+                            float minAlpha = GameSession.HiddenCleared ? .34f : .24f;
+                            float maxAlpha = GameSession.HiddenCleared ? .58f : .52f;
+                            Size(hiddenSeaweedGlow, Mathf.Lerp(minGlow, maxGlow, wave));
+                            hiddenSeaweedGlow.color = new Color(1f, .87f, .48f, Mathf.Lerp(minAlpha, maxAlpha, wave));
+                        }
+                    }
+                    else
+                    {
+                        bool hasCustom = hiddenSeaweedDormantFrames != null && hiddenSeaweedDormantFrames.Length > 0;
+                        Color baseColor = hasCustom
+                            ? (Color)new Color32(230, 224, 210, 225)
+                            : (Color)new Color32(138, 128, 102, 190);
+                        baseColor.a *= hiddenSeaweedAlphaScale;
+                        hiddenSeaweed.color = baseColor;
                     }
                 }
                 for (int i = 0; i < palaceSeals.Length; i++)

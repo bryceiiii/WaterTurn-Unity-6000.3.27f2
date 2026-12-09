@@ -110,7 +110,9 @@ namespace WaterTurn
         static readonly char[] ValveChars = {'^', '>', 'v', '<'};
         public bool HasValve => Tiles.IndexOfAny(ValveChars) >= 0;
 
-        public Level(string name, string hint, params string[] rows)
+        public Level(string name, string hint, params string[] rows) : this(name, hint, rows, false) { }
+
+        public Level(string name, string hint, string[] rows, bool allowNoExit)
         {
             Name = name;
             Hint = hint;
@@ -158,7 +160,7 @@ namespace WaterTurn
                 if (tile == 'P' || tile == '~' || tile == 'B' || tile == 'b' || tile == 'o' || tile == 'O') water.Add(p);
                 if (tile == 'B' || tile == 'b' || tile == 'C' || tile == 'O') boxes.Add(p);
             }
-            if (rider < 0 || Exit < 0) throw new ArgumentException(name);
+            if (rider < 0 || (!allowNoExit && Exit < 0)) throw new ArgumentException(name);
             boxes.Sort();
             Start = new Position(water.ToArray(), rider, boxes.ToArray(), 0, false, false);
         }

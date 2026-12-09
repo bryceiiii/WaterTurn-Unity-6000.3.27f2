@@ -1546,9 +1546,12 @@ namespace WaterTurn
                             tutorialSigns = new LevelOneSigns(boardFrame, roundedSprite);
                         else tutorialSigns.Reset();
                     }
-                    if (practiceSigns == null)
-                        practiceSigns = new TutorialPracticeSigns(boardFrame, roundedSprite, current.Hint);
-                    else practiceSigns.Reset();
+                    if (LevelHints.CollectMechanisms(current).Count == 0)
+                    {
+                        if (practiceSigns == null)
+                            practiceSigns = new TutorialPracticeSigns(boardFrame, roundedSprite, current.Hint);
+                        else practiceSigns.Reset();
+                    }
                 }
                 ApplyMinimalLevelLayout();
                 overlay?.OnLevelLoaded();
@@ -2328,8 +2331,6 @@ namespace WaterTurn
                 yield return exitView.Release();
             else
                 yield return new WaitForSecondsRealtime(.35f);
-            if (!IsTutorial && index >= Campaign.VisibleLevels)
-                yield return ShowHiddenClearPopup();
             if (IsTutorial)
             {
                 int nextStep = TutorialStep + 1;
@@ -2359,68 +2360,6 @@ namespace WaterTurn
                 }
                 WaterFx.GoToHub(index);
             }
-        }
-
-        IEnumerator ShowHiddenClearPopup()
-        {
-            if (hud == null)
-            {
-                yield return new WaitForSecondsRealtime(1.6f);
-                yield break;
-            }
-            var root = new GameObject("HiddenClearPopup", typeof(RectTransform), typeof(CanvasGroup));
-            var rect = (RectTransform)root.transform;
-            rect.SetParent(hud.transform, false);
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-            rect.SetAsLastSibling();
-
-            var group = root.GetComponent<CanvasGroup>();
-            group.alpha = 0f;
-            group.blocksRaycasts = true;
-
-            var veil = HubUi.NewImage(rect, "Veil", Vector2.zero, Vector2.zero, null, new Color32(6, 15, 22, 190));
-            veil.rectTransform.anchorMin = Vector2.zero;
-            veil.rectTransform.anchorMax = Vector2.one;
-            veil.rectTransform.offsetMin = Vector2.zero;
-            veil.rectTransform.offsetMax = Vector2.zero;
-
-            var card = HubUi.NewImage(rect, "Card", Vector2.zero, new Vector2(360, 112), roundedSprite,
-                new Color32(14, 30, 42, 240));
-            card.type = Image.Type.Sliced;
-
-            var caption = HubUi.NewText(card.rectTransform, "Caption", "潮回来了。", 34,
-                new Color32(252, 244, 214, 255), TextAnchor.MiddleCenter, Vector2.zero, new Vector2(320, 80));
-            var outline = caption.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color32(5, 14, 22, 255);
-            outline.effectDistance = new Vector2(2, -2);
-
-            const float fadeIn = .45f;
-            for (float t = 0f; t < fadeIn; t += Time.unscaledDeltaTime)
-            {
-                group.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / fadeIn));
-                yield return null;
-            }
-            group.alpha = 1f;
-
-            const float hold = 1.9f;
-            for (float t = 0f; t < hold; t += Time.unscaledDeltaTime)
-            {
-                if (t >= .45f && (Keyboard.current?.anyKey.wasPressedThisFrame == true ||
-                    Mouse.current?.leftButton.wasPressedThisFrame == true))
-                    break;
-                yield return null;
-            }
-
-            const float fadeOut = .35f;
-            for (float t = 0f; t < fadeOut; t += Time.unscaledDeltaTime)
-            {
-                group.alpha = 1f - Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / fadeOut));
-                yield return null;
-            }
-            Destroy(root);
         }
 
         void SetHudStatus(string message)
@@ -2615,7 +2554,7 @@ namespace WaterTurn
                     PlayerPrefs.SetInt(GameSession.HiddenUnlockedKey, 1);
                 PlayerPrefs.Save();
                 SetHudStatus(index >= Campaign.VisibleLevels
-                    ? "潮回来了。"
+                    ? "隐藏关完成，即将返回大厅。"
                     : index == Campaign.VisibleLevels - 1
                         ? "通关！全部二十五关已完成。"
                         : GameSession.NextLevelAfterClear(index) >= 0 ? "到达出口，即将进入下一关。" : "本章完成，即将返回地图。");

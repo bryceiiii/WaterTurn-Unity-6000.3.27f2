@@ -49,6 +49,7 @@ namespace WaterTurn
         public static int PalaceLevelsCleared { get; private set; }
         public const string HiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v2";
         const string LegacyHiddenUnlockedKey = "WaterTurn.HiddenUnlocked.v1";
+        const string HiddenDebugForceLockKey = "WaterTurn.HiddenDebugForceLock.v1";
         public const string HiddenClearedKey = "WaterTurn.HiddenCleared.v1";
         public const string HubPearlKey = "WaterTurn.HubPearl.v1";
         internal const string HubControlsSeenKey = "WaterTurn.HubControlsSeen.v1";
@@ -170,6 +171,7 @@ namespace WaterTurn
             PlayerPrefs.DeleteKey(ChapterClearedMaskKey);
             PlayerPrefs.DeleteKey(HiddenUnlockedKey);
             PlayerPrefs.DeleteKey(LegacyHiddenUnlockedKey);
+            PlayerPrefs.DeleteKey(HiddenDebugForceLockKey);
             PlayerPrefs.DeleteKey(HiddenClearedKey);
             PlayerPrefs.DeleteKey(HubPearlKey);
             PlayerPrefs.DeleteKey(HubControlsSeenKey);
@@ -227,7 +229,23 @@ namespace WaterTurn
         }
 
         public static bool HiddenUnlocked =>
-            AllMainLevelsCleared || PlayerPrefs.GetInt(HiddenUnlockedKey, 0) == 1;
+            PlayerPrefs.GetInt(HiddenDebugForceLockKey, 0) == 0 &&
+            (AllMainLevelsCleared || PlayerPrefs.GetInt(HiddenUnlockedKey, 0) == 1);
+
+        public static void DebugSetHiddenUnlocked(bool unlocked)
+        {
+            if (unlocked)
+            {
+                PlayerPrefs.DeleteKey(HiddenDebugForceLockKey);
+                PlayerPrefs.SetInt(HiddenUnlockedKey, 1);
+            }
+            else
+            {
+                PlayerPrefs.DeleteKey(HiddenUnlockedKey);
+                PlayerPrefs.SetInt(HiddenDebugForceLockKey, 1);
+            }
+            PlayerPrefs.Save();
+        }
 
         public static bool HiddenCleared => PlayerPrefs.GetInt(HiddenClearedKey, 0) == 1;
 

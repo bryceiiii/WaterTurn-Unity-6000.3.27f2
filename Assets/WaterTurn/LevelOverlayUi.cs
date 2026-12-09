@@ -1196,16 +1196,26 @@ namespace WaterTurn
         void ShowFirstTimeMechanismToast()
         {
             DismissMechanismToastImmediately();
-            if (getIsTutorial != null && getIsTutorial()) return;
+            bool isTutorial = getIsTutorial != null && getIsTutorial();
             var level = getCurrentLevel();
             if (level == null) return;
 
-            int seen = PlayerPrefs.GetInt(GameSession.SeenMechanismsKey, 0);
-            var unseen = LevelHints.CollectUnseenMechanisms(level, seen, out int updatedMask);
-            if (unseen.Count == 0) return;
+            List<MechanismSpec> unseen;
+            if (isTutorial)
+            {
+                // Tutorial levels always show their mechanism toast and do not consume main-campaign seen state.
+                unseen = LevelHints.CollectMechanisms(level);
+                if (unseen.Count == 0) return;
+            }
+            else
+            {
+                int seen = PlayerPrefs.GetInt(GameSession.SeenMechanismsKey, 0);
+                unseen = LevelHints.CollectUnseenMechanisms(level, seen, out int updatedMask);
+                if (unseen.Count == 0) return;
 
-            PlayerPrefs.SetInt(GameSession.SeenMechanismsKey, updatedMask);
-            PlayerPrefs.Save();
+                PlayerPrefs.SetInt(GameSession.SeenMechanismsKey, updatedMask);
+                PlayerPrefs.Save();
+            }
 
             // Show at most 2 new mechanisms per toast to stay unobtrusive below the board.
             int count = Mathf.Min(unseen.Count, 2);
@@ -1249,8 +1259,9 @@ namespace WaterTurn
                 y -= rowH + 8f;
             }
 
-            mechanismToastRoutine = host.StartCoroutine(
-                AnimateTransientBanner(mechanismToast, mechanismToastGroup, 0.30f, 4.4f, 0.65f, destroyOnEnd: true));
+            mechanismToastRoutine = host.StartCoroutine(isTutorial
+                ? FadeInPersistentToast(mechanismToast, mechanismToastGroup, 0.30f)
+                : AnimateTransientBanner(mechanismToast, mechanismToastGroup, 0.30f, 4.4f, 0.65f, destroyOnEnd: true));
         }
 
         public void DismissMechanismToastSoon()
@@ -1330,6 +1341,21 @@ namespace WaterTurn
                 hintCallout = null;
                 hintCalloutGroup = null;
             }
+        }
+
+        IEnumerator FadeInPersistentToast(RectTransform target, CanvasGroup group, float fadeIn)
+        {
+            if (target == null || group == null) yield break;
+            target.gameObject.SetActive(true);
+            group.alpha = 0f;
+            for (float t = 0f; t < fadeIn; t += Time.unscaledDeltaTime)
+            {
+                if (group == null) yield break;
+                group.alpha = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(t / fadeIn));
+                yield return null;
+            }
+            if (group != null) group.alpha = 1f;
+            mechanismToastRoutine = null;
         }
 
         IEnumerator FadeOutAndDestroyToast()
@@ -1467,7 +1493,7 @@ namespace WaterTurn
             for (int i = hintContentRoot.childCount - 1; i >= 0; i--)
                 UnityEngine.Object.Destroy(hintContentRoot.GetChild(i).gameObject);
 
-            // ----- Stage 1: Visual Goal + Mechanism Icon Cards + Observation Focus -----
+            // ----- Stage 1: Visual Goal + Mechanism Icon Cards -----
             var stage1 = CreateSectionCard(hintContentRoot, "Stage1", "① 观察与机制");
             stage1Section = stage1;
 
@@ -1504,11 +1530,6 @@ namespace WaterTurn
                 desc.lineSpacing = 1.18f;
                 AddLayoutSize(desc.gameObject, 200f, rowH, flexibleWidth: 1f);
             }
-
-            // Stage 1 observation cue
-            var focus = CreateFlowText(stage1, "Focus", LevelHints.GetStage1Focus(levelIndex, level),
-                18, PaperText, TextAnchor.UpperLeft, FontStyle.Normal);
-            focus.lineSpacing = 1.24f;
 
             // ----- Stage 2: Live Solver Next Move -----
             stage3Section = CreateSectionCard(hintContentRoot, "Stage3", "② 当前局面下一步");

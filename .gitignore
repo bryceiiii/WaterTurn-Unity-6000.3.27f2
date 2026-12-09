@@ -169,3 +169,6 @@ Scenes_backup_*/
 
 # AI 生成的海报/概念图草稿（不入库，本地保留）
 /generated-images/
+
+# 宣传/演示视频母带（体积大，不入库）
+/WaterTurn_Demo_*.mp4

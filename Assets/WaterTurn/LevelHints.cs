@@ -36,9 +36,8 @@ namespace WaterTurn
     }
 
     /// <summary>
-    /// Supplies structured 2-stage hint metadata and authentic in-game mechanism icons.
-    /// Stage 1 focuses on core mechanisms and concise observation targets;
-    /// Stage 2 is solved dynamically from the live board via <see cref="Puzzle.SearchRoutes"/>.
+    /// Supplies visual goal, authentic in-game mechanism icons, and rule descriptions for the hint panel.
+    /// Next-move hints are solved dynamically from the live board via <see cref="Puzzle.SearchRoutes"/>.
     /// </summary>
     internal static class LevelHints
     {
@@ -50,54 +49,6 @@ namespace WaterTurn
         static Sprite waterSprite;
         static Sprite crateFallbackSprite;
         static bool atlasLookedUp;
-
-        static readonly string[] Stage1Focuses =
-        {
-            "看哪侧墙能让两水靠拢",
-            "分清哪格载鱼哪格垫刺",
-            "海绵可吸走多余空水",
-            "空水停刺上可替鱼刹车",
-            "留意右刺与出口下水道",
-            "看哪格水能停在按钮上",
-            "先清会误压按钮的空水",
-            "看哪股水压钮时鱼过闸",
-            "空水先过闸，双水卡钮",
-            "留意石柱后避绵垫水位",
-            "单向阀箭头朝下才通水",
-            "看两门位置与石柱对齐",
-            "看传送落点与出口阀向",
-            "看左上按钮与出口阀向",
-            "看反向按钮与两换乘点",
-            "左室避绵保水再送水桥",
-            "看双桥泉眼与右室海绵",
-            "让水桥两侧同时靠上水",
-            "看泉眼与出口左上凹位",
-            "找两池水同时贴桥角度",
-            "借固定泉眼接通两侧水",
-            "木箱换向时可借用泉眼",
-            "看海绵上方空位与挡水",
-            "看能绕到箱后的共用格",
-            "看箱过窄口后的绕后路",
-            "看双箱离水定型挡水位",
-        };
-
-        static readonly string[] TutorialFocuses =
-        {
-            "观察上水与出口折角",
-            "看哪格水能停在井下",
-            "借泉眼等活水靠过来",
-            "空水穿刺，小鱼避刺",
-        };
-
-        public static string GetStage1Focus(int levelIndex, Level level)
-        {
-            int tutStep = GameSession.TutorialStepOf(levelIndex);
-            if (tutStep >= 0 && tutStep < TutorialFocuses.Length)
-                return TutorialFocuses[tutStep];
-            if (levelIndex >= 0 && levelIndex < Stage1Focuses.Length)
-                return Stage1Focuses[levelIndex];
-            return "先看机关与出口间阻隔";
-        }
 
         public static List<MechanismSpec> CollectMechanisms(Level level)
         {
@@ -113,7 +64,7 @@ namespace WaterTurn
                     "吸干流进来的整格水。"));
             if (hasGrate)
                 list.Add(new MechanismSpec(MechanismKind.Spike, "地刺",
-                    "小鱼碰上地刺会失死亡。"));
+                    "水可直接流过；小鱼碰上地刺会死亡。"));
             if (level.HasValve)
                 list.Add(new MechanismSpec(MechanismKind.Valve, "单向阀",
                     "只放行顺着箭头方向的水。"));
