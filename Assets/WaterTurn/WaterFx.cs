@@ -248,7 +248,7 @@ namespace WaterTurn
             cardRoot = NewLayer("ClearCard");
             cardRoot.anchorMin = cardRoot.anchorMax = new Vector2(.5f, .5f);
             cardRoot.pivot = new Vector2(.5f, .5f);
-            var frameSize = new Vector2(468f, 392f);
+            var frameSize = new Vector2(520f, 424f);
             cardRoot.sizeDelta = frameSize;
             cardRoot.anchoredPosition = Vector2.zero;
             cardGroup = cardRoot.gameObject.AddComponent<CanvasGroup>();
@@ -274,18 +274,18 @@ namespace WaterTurn
             var mutedCol = new Color32(126, 158, 170, 255);
             var goldCol = new Color32(255, 226, 140, 255);
 
-            // Minimal header: level index only (e.g. "09" or "EX"), aligned to 12px pixel font grid
-            cardTitle = NewText(cardRoot, "LevelNumber", "", 36, titleCol,
-                new Vector2(0f, 150f), new Vector2(240f, 48f), TextAnchor.MiddleCenter, font);
+            // Minimal header: level index only (e.g. "09" or "EX"), aligned to 12px pixel font grid (42*2 = 84)
+            cardTitle = NewText(cardRoot, "LevelNumber", "", 42, titleCol,
+                new Vector2(0f, 164f), new Vector2(260f, 52f), TextAnchor.MiddleCenter, font);
 
             // 3 Pixel Tide Pearls seated inside permanent carved-stone recessed sockets
             for (int i = 0; i < cardBeads.Length; i++)
             {
-                float bx = (i - 1) * 88f;
+                float bx = (i - 1) * 92f;
                 var beadGo = new GameObject("Bead " + i, typeof(RectTransform));
                 var beadRect = (RectTransform)beadGo.transform;
                 beadRect.SetParent(cardRoot, false);
-                beadRect.anchoredPosition = new Vector2(bx, 86f);
+                beadRect.anchoredPosition = new Vector2(bx, 96f);
                 beadRect.sizeDelta = new Vector2(72f, 72f);
 
                 var empty = HubUi.NewImage(beadRect, "Socket", Vector2.zero, new Vector2(72f, 72f),
@@ -304,46 +304,46 @@ namespace WaterTurn
                 cardBeads[i] = (beadRect, glow, empty, lit);
             }
 
-            // Compact rounded inlay (396 x 132)
-            CardImage("Stat Inlay", new Vector2(0f, -28f), new Vector2(396f, 132f), Color.white, inlaySprite, 4.5f);
+            // Compact rounded inlay (448 x 150)
+            CardImage("Stat Inlay", new Vector2(0f, -30f), new Vector2(448f, 150f), Color.white, inlaySprite, 4.5f);
 
-            float[] rowYs = { 13f, -28f, -69f };
+            float[] rowYs = { 18f, -30f, -78f };
             Color[] rowValCols = { valCol, accent, goldCol };
             for (int i = 0; i < cardRows.Length; i++)
             {
                 float y = rowYs[i];
                 if (i > 0)
-                    CardImage("Divider " + i, new Vector2(0f, Mathf.Round(y + 21f)), new Vector2(356f, 1f),
+                    CardImage("Divider " + i, new Vector2(0f, Mathf.Round(y + 24f)), new Vector2(404f, 1f),
                         new Color32(46, 74, 88, 200));
 
                 var row = new GameObject("Stat " + i, typeof(RectTransform), typeof(CanvasGroup));
                 var rowRect = (RectTransform)row.transform;
                 rowRect.SetParent(cardRoot, false);
                 rowRect.anchoredPosition = new Vector2(0f, y);
-                rowRect.sizeDelta = new Vector2(396f, 40f);
+                rowRect.sizeDelta = new Vector2(448f, 46f);
 
-                var label = NewText(rowRect, "Label", "", 18, labelCol,
-                    new Vector2(-124f, 0f), new Vector2(100f, 38f), TextAnchor.MiddleLeft, font);
-                var value = NewText(rowRect, "Value", "", 18, rowValCols[i],
-                    new Vector2(62f, 0f), new Vector2(220f, 38f), TextAnchor.MiddleRight, font);
-                var suffix = NewText(rowRect, "Suffix", "", 12, mutedCol,
-                    new Vector2(142f, 0f), new Vector2(68f, 38f), TextAnchor.MiddleRight, font);
+                var label = NewText(rowRect, "Label", "", 24, labelCol,
+                    new Vector2(-148f, 0f), new Vector2(100f, 44f), TextAnchor.MiddleLeft, font);
+                var value = NewText(rowRect, "Value", "", 24, rowValCols[i],
+                    new Vector2(60f, 0f), new Vector2(240f, 44f), TextAnchor.MiddleRight, font);
+                var suffix = NewText(rowRect, "Suffix", "", 18, mutedCol,
+                    new Vector2(165f, 0f), new Vector2(70f, 44f), TextAnchor.MiddleRight, font);
 
                 if (i == 2)
                 {
                     var badgeBg = new GameObject("NewRecord", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image));
                     var badgeRect = (RectTransform)badgeBg.transform;
                     badgeRect.SetParent(rowRect, false);
-                    badgeRect.anchoredPosition = new Vector2(137f, 0f);
-                    badgeRect.sizeDelta = new Vector2(78f, 28f);
+                    badgeRect.anchoredPosition = new Vector2(154f, 0f);
+                    badgeRect.sizeDelta = new Vector2(92f, 34f);
                     var badgeImg = badgeBg.GetComponent<Image>();
                     badgeImg.sprite = inlaySprite;
                     badgeImg.type = inlaySprite != null ? Image.Type.Sliced : Image.Type.Simple;
                     badgeImg.pixelsPerUnitMultiplier = 6f;
                     badgeImg.color = new Color32(72, 178, 192, 235);
                     badgeImg.raycastTarget = false;
-                    NewText(badgeRect, "Text", "新纪录", 18, titleCol,
-                        Vector2.zero, new Vector2(78f, 28f), TextAnchor.MiddleCenter, font);
+                    NewText(badgeRect, "Text", "新纪录", 24, titleCol,
+                        Vector2.zero, new Vector2(92f, 34f), TextAnchor.MiddleCenter, font);
                     cardNewRecordBadge = badgeBg;
                     cardNewRecordBadge.SetActive(false);
                 }
@@ -351,8 +351,8 @@ namespace WaterTurn
                 cardRows[i] = (row.GetComponent<CanvasGroup>(), label, value, suffix);
             }
 
-            // Dual rounded footer buttons aligned with inlay [-198..+198]: Replay (156) + gap (16) + Continue (224)
-            var replayImage = CardImage("Replay", new Vector2(-120f, -138f), new Vector2(156f, 46f),
+            // Dual rounded footer buttons aligned with inlay [-224..+224]: Replay (180) + gap (18) + Continue (250)
+            var replayImage = CardImage("Replay", new Vector2(-134f, -152f), new Vector2(180f, 52f),
                 new Color32(214, 232, 240, 255), inlaySprite, 5f);
             replayImage.raycastTarget = true;
             var replayBtn = replayImage.gameObject.AddComponent<Button>();
@@ -360,10 +360,10 @@ namespace WaterTurn
             replayBtn.navigation = new Navigation { mode = Navigation.Mode.None };
             replayBtn.onClick.AddListener(() => cardOutcome = ClearCardOutcome.Replay);
             InteractionAudio.BindButton(replayBtn);
-            NewText(replayImage.rectTransform, "Label", "重玩  R", 18, valCol,
-                new Vector2(0f, 0f), new Vector2(148f, 40f), TextAnchor.MiddleCenter, font);
+            NewText(replayImage.rectTransform, "Label", "重玩  R", 24, valCol,
+                new Vector2(0f, 0f), new Vector2(170f, 46f), TextAnchor.MiddleCenter, font);
 
-            var continueImage = CardImage("Continue", new Vector2(86f, -138f), new Vector2(224f, 46f),
+            var continueImage = CardImage("Continue", new Vector2(99f, -152f), new Vector2(250f, 52f),
                 Color.white, continueSprite, 5f);
             continueImage.raycastTarget = true;
             var continueBtn = continueImage.gameObject.AddComponent<Button>();
@@ -371,8 +371,8 @@ namespace WaterTurn
             continueBtn.navigation = new Navigation { mode = Navigation.Mode.None };
             continueBtn.onClick.AddListener(() => cardOutcome = ClearCardOutcome.Continue);
             InteractionAudio.BindButton(continueBtn);
-            cardAction = NewText(continueImage.rectTransform, "Label", "", 18, new Color32(16, 43, 55, 255),
-                new Vector2(0f, 0f), new Vector2(210f, 40f), TextAnchor.MiddleCenter, font);
+            cardAction = NewText(continueImage.rectTransform, "Label", "", 24, new Color32(16, 43, 55, 255),
+                new Vector2(0f, 0f), new Vector2(236f, 46f), TextAnchor.MiddleCenter, font);
 
             cardRoot.gameObject.SetActive(false);
         }
@@ -1062,9 +1062,9 @@ namespace WaterTurn
             }
 
             // Populate minimal 3 rows: 步数 / 提示 / 最佳
-            SetCardRow(0, "步数", rating.Moves.ToString(), "/ " + rating.ExcellentMoves, valueRightOffset: 118f);
-            SetCardRow(1, "提示", rating.Hints.ToString(), "", valueRightOffset: 176f);
-            SetCardRow(2, "最佳", $"{bestBeads}珠 · {bestMoves}步", "", valueRightOffset: isNewRecord ? 88f : 176f);
+            SetCardRow(0, "步数", rating.Moves.ToString(), "/ " + rating.ExcellentMoves, valueRightOffset: 134f);
+            SetCardRow(1, "提示", rating.Hints.ToString(), "/ " + rating.ExcellentHints, valueRightOffset: 134f);
+            SetCardRow(2, "最佳", $"{bestBeads}珠 · {bestMoves}步", "", valueRightOffset: isNewRecord ? 96f : 200f);
             if (cardNewRecordBadge != null) cardNewRecordBadge.SetActive(isNewRecord);
 
             for (int i = 0; i < cardRows.Length; i++)

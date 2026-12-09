@@ -11,8 +11,18 @@ namespace WaterTurn
         public readonly int ParMoves;
         public readonly int ExcellentMoves;
         public readonly int GoodMoves;
+        public readonly int ExcellentHints;
+        public readonly int GoodHints;
 
-        public LevelRatingResult(int beads, int moves, int hints, int parMoves, int excellentMoves, int goodMoves)
+        public LevelRatingResult(
+            int beads,
+            int moves,
+            int hints,
+            int parMoves,
+            int excellentMoves,
+            int goodMoves,
+            int excellentHints,
+            int goodHints)
         {
             Beads = beads;
             Moves = moves;
@@ -20,6 +30,8 @@ namespace WaterTurn
             ParMoves = parMoves;
             ExcellentMoves = excellentMoves;
             GoodMoves = goodMoves;
+            ExcellentHints = excellentHints;
+            GoodHints = goodHints;
         }
     }
 
@@ -46,9 +58,13 @@ namespace WaterTurn
             29,
         };
 
-        // Optional per-level manual threshold overrides: levelIndex -> (excellentMoves, goodMoves).
+        // Optional per-level manual step threshold overrides: levelIndex -> (excellentMoves, goodMoves).
         static readonly Dictionary<int, (int excellent, int good)> ThresholdOverrides =
-            new Dictionary<int, (int excellent, int good)>();
+            new Dictionary<int, (int, int)>();
+
+        // Optional per-level manual hint threshold overrides: levelIndex -> (excellentHints, goodHints).
+        static readonly Dictionary<int, (int excellent, int good)> HintOverrides =
+            new Dictionary<int, (int, int)>();
 
         public static int GetParMoves(int levelIndex, Level level = null)
         {
@@ -80,6 +96,24 @@ namespace WaterTurn
             return Math.Max(par + 2, scaled);
         }
 
+        public static int GetExcellentHints(int levelIndex, int parMoves)
+        {
+            if (HintOverrides.TryGetValue(levelIndex, out var custom))
+                return Math.Max(0, custom.excellent);
+            if (parMoves <= 10) return 0;
+            if (parMoves <= 20) return 1;
+            return 2;
+        }
+
+        public static int GetGoodHints(int levelIndex, int parMoves)
+        {
+            if (HintOverrides.TryGetValue(levelIndex, out var custom))
+                return Math.Max(GetExcellentHints(levelIndex, parMoves), custom.good);
+            if (parMoves <= 10) return 2;
+            if (parMoves <= 20) return 3;
+            return 5;
+        }
+
         public static LevelRatingResult Evaluate(int levelIndex, Level level, int moves, int hints)
         {
             int safeMoves = Math.Max(1, moves);
@@ -87,16 +121,18 @@ namespace WaterTurn
             int par = GetParMoves(levelIndex, level);
             int excellent = GetExcellentMoves(levelIndex, par);
             int good = GetGoodMoves(levelIndex, par);
+            int excellentHints = GetExcellentHints(levelIndex, par);
+            int goodHints = GetGoodHints(levelIndex, par);
 
             int beads;
-            if (safeHints == 0 && safeMoves <= excellent)
+            if (safeHints <= excellentHints && safeMoves <= excellent)
                 beads = 3;
-            else if (safeHints <= 1 && safeMoves <= good)
+            else if (safeHints <= goodHints && safeMoves <= good)
                 beads = 2;
             else
                 beads = 1;
 
-            return new LevelRatingResult(beads, safeMoves, safeHints, par, excellent, good);
+            return new LevelRatingResult(beads, safeMoves, safeHints, par, excellent, good, excellentHints, goodHints);
         }
     }
 }

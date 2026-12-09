@@ -23,7 +23,7 @@ namespace WaterTurn
         readonly AudioSource source;
         readonly AudioSource dynamicSource;
         readonly AudioClip sponge, gateOpen, gateClose, crate, portal, portalLegacy, death;
-        readonly AudioClip roomRotate, buttonHover, buttonClick, levelClear;
+        readonly AudioClip roomRotate, buttonHover, buttonClick, levelClear, threeStarClear;
         readonly AudioClip sensorPress, waterBridge, palaceLit;
         readonly AudioClip heavyPlatePress, valveReverse;
 
@@ -73,6 +73,7 @@ namespace WaterTurn
             buttonHover = Resources.Load<AudioClip>("Audio/ButtonHover");
             buttonClick = Resources.Load<AudioClip>("Audio/ButtonClick");
             levelClear = Resources.Load<AudioClip>("Audio/LevelClear");
+            threeStarClear = Resources.Load<AudioClip>("Audio/ThreeStarClear");
             sensorPress = Resources.Load<AudioClip>("Audio/SensorPress");
             waterBridge = Resources.Load<AudioClip>("Audio/WaterBridge");
             palaceLit = Resources.Load<AudioClip>("Audio/PalaceLit");
@@ -98,15 +99,20 @@ namespace WaterTurn
 
         public void PlayRatingBead(int beadIndex)
         {
-            AudioClip clip = beadIndex >= 2 && palaceLit != null ? palaceLit : (sensorPress ?? buttonClick);
+            if (beadIndex >= 2)
+            {
+                AudioClip starClip = threeStarClear ?? levelClear;
+                if (starClip != null)
+                    PlaySteadyOneShot(starClip, MixOr(m => m.threeStarClear, AudioMixConfig.DefaultThreeStarClear));
+                return;
+            }
+            AudioClip clip = sensorPress ?? buttonClick;
             if (clip == null) return;
             AudioSource target = dynamicSource != null ? dynamicSource : source;
             if (target == null) return;
             if (target == dynamicSource)
                 target.pitch = 1f + Mathf.Clamp(beadIndex, 0, 2) * .09f;
-            float baseVol = clip == palaceLit
-                ? MixOr(m => m.palaceLit, AudioMixConfig.DefaultPalaceLit) * .65f
-                : MixOr(m => m.sensorPress, AudioMixConfig.DefaultSensorPress) * .8f;
+            float baseVol = MixOr(m => m.ratingBead, AudioMixConfig.DefaultRatingBead);
             target.PlayOneShot(clip, AudioMixConfig.Scale(baseVol));
         }
 

@@ -85,7 +85,11 @@ namespace WaterTurn
         [Header("UI 与通关")]
         [Range(0f, 1.5f)] public float buttonHover = .16f;
         [Range(0f, 1.5f)] public float buttonClick = .30f;
-        [Range(0f, 1.5f)] public float levelClear = .38f;
+        [Range(0f, 1.5f), Tooltip("小鱼进入出口漩涡时的通关音效（LevelClear）")] public float levelClear = .38f;
+        internal const float DefaultRatingBead = .46f;
+        [Range(0f, 1.5f), Tooltip("结算卡第 1~2 颗潮珠点亮音效")] public float ratingBead = DefaultRatingBead;
+        internal const float DefaultThreeStarClear = .55f;
+        [Range(0f, 1.5f), Tooltip("结算卡满 3 珠（三星通关）音效（ThreeStarClear）")] public float threeStarClear = DefaultThreeStarClear;
         internal const float DefaultPalaceLit = .56f;
         [Range(0f, 1.5f)] public float palaceLit = DefaultPalaceLit;
 
