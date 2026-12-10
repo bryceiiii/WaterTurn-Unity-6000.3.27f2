@@ -273,6 +273,7 @@ namespace WaterTurn
         public static bool ChapterDoorUnlocked(int chapter)
         {
             if (chapter < 0 || chapter >= HubRooms.Chapters.Length) return false;
+            if (GameSession.ReviewerMode) return true;
             if (!PrologueDone) return chapter == 0;
             return chapter == 0 || GameSession.LevelsCleared >= chapter * Campaign.LevelsPerChapter;
         }

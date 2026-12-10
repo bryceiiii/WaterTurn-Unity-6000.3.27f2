@@ -175,3 +175,7 @@ Scenes_backup_*/
 
 # 商店页宣传截图（体积大，不入库，本地保留）
 /StoreScreenshots/
+
+# WebGL 瘦身移出的第三方原始素材包与原片母带（本地保留，不入库且脱离 Assets/ 避免 Unity 扫描）
+/Art/RawPacks/
+/Art/Video/*.mp4

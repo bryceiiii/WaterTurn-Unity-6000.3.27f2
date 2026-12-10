@@ -28,9 +28,10 @@ namespace WaterTurn
 
         readonly MonoBehaviour host;
         readonly Action onClosed;
-        readonly RectTransform root, main, confirm, beadRow;
+        readonly bool inHall;
+        readonly RectTransform root, main, confirm, reviewerPage, beadRow;
         readonly RectTransform audioPage, displayPage, controlsPage;
-        readonly Button audioTab, displayTab, controlsTab, screenMode, vsync;
+        readonly Button audioTab, displayTab, controlsTab, screenMode, vsync, reviewerToggleButton, reviewerFooterButton;
         readonly Image audioTabWaterline, displayTabWaterline, controlsTabWaterline;
         readonly Button[] beadButtons;
         readonly Image[] beadSockets, beadCores;
@@ -127,7 +128,7 @@ namespace WaterTurn
             audioPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Audio"));
             displayPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Display"));
             controlsPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Controls"));
-            bool inHall = leave == null;
+            inHall = leave == null;
             AddControl("WASD / 方向键", "游动", 0);
             AddControl("Q / E", inHall && GameSession.NeedsTutorial ? "教程后解锁旋转" : "左转 / 右转", 1);
             AddControl("Z", "撤销", 2);
@@ -138,8 +139,16 @@ namespace WaterTurn
             effects = AddVolume("游戏音效", 168, false, out effectsReadout);
             Forge.ForgeUi.Label(displayPage, "显示模式", 16, Paper, TextAnchor.MiddleLeft, 26, 117, 160, 40);
             screenMode = PixelButton(displayPage, "", 16, ButtonBlue, Paper, 320, 117, 164, 40, ToggleFullscreen);
-            Forge.ForgeUi.Label(displayPage, "垂直同步", 16, Paper, TextAnchor.MiddleLeft, 26, 168, 160, 40);
-            vsync = PixelButton(displayPage, "", 16, ButtonBlue, Paper, 320, 168, 164, 40, ToggleVSync);
+            if (WebRuntimeBridge.IsWebGLBuild)
+            {
+                Forge.ForgeUi.Label(displayPage, "评审直达", 16, Paper, TextAnchor.MiddleLeft, 26, 168, 160, 40);
+                vsync = PixelButton(displayPage, "", 16, ButtonBlue, Aqua, 320, 168, 164, 40, ToggleReviewerMode);
+            }
+            else
+            {
+                Forge.ForgeUi.Label(displayPage, "垂直同步", 16, Paper, TextAnchor.MiddleLeft, 26, 168, 160, 40);
+                vsync = PixelButton(displayPage, "", 16, ButtonBlue, Paper, 320, 168, 164, 40, ToggleVSync);
+            }
 
             Forge.ForgeUi.Box(main, "Action Separator", ButtonBlue, 20, 226, 464, 1);
             if (leave != null)
@@ -151,8 +160,22 @@ namespace WaterTurn
 
             PixelButton(main, "重置进度", 16, ButtonBlue, Paper, 20, footerY, 228, 38,
                 () => Ask("确定清除所有游戏进度？", ResetProgress));
-            PixelButton(main, "结束游戏", 16, DangerPlate, Danger, 256, footerY, 228, 38,
-                () => Ask("确定结束游戏？", Quit));
+            if (WebRuntimeBridge.IsWebGLBuild)
+            {
+                reviewerFooterButton = PixelButton(main, "章节直达", 16, TabActive, Aqua, 256, footerY, 228, 38,
+                    OpenReviewerPage);
+            }
+            else
+            {
+                PixelButton(main, "结束游戏", 16, DangerPlate, Danger, 256, footerY, 228, 38,
+                    () => Ask("确定结束游戏？", Quit));
+            }
+
+            reviewerPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(panel.transform, "Reviewer Jump"));
+            Forge.ForgeUi.Label(reviewerPage, "评审章节直达 · 选择要体验的章节", 15, Aqua,
+                TextAnchor.MiddleLeft, 22, 62, 460, 28, false);
+            BuildReviewerGrid(reviewerPage, footerY, out reviewerToggleButton);
+            reviewerPage.gameObject.SetActive(false);
 
             confirm = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(panel.transform, "Confirmation"));
             confirmMessage = Forge.ForgeUi.Label(confirm, "", 22, Paper, TextAnchor.MiddleCenter, 20, 108, 464, 72);
@@ -264,14 +287,20 @@ namespace WaterTurn
             SelectTab(controlsTab, controlsTabWaterline, page == Page.Controls);
             if (page != Page.Display) return;
             Forge.ForgeUi.SetLabel(screenMode, FullscreenEnabled ? "全屏" : "窗口");
-            Forge.ForgeUi.SetLabel(vsync, QualitySettings.vSyncCount > 0 ? "开启" : "关闭");
+            if (WebRuntimeBridge.IsWebGLBuild)
+                Forge.ForgeUi.SetLabel(vsync, GameSession.ReviewerMode ? "全解锁：开" : "全解锁：关");
+            else
+                Forge.ForgeUi.SetLabel(vsync, QualitySettings.vSyncCount > 0 ? "开启" : "关闭");
         }
 
-        static bool FullscreenEnabled => PlayerPrefs.GetInt(FullscreenKey, Screen.fullScreen ? 1 : 0) != 0;
+        static bool FullscreenEnabled => WebRuntimeBridge.IsWebGLBuild
+            ? WebRuntimeBridge.IsFullscreen()
+            : PlayerPrefs.GetInt(FullscreenKey, Screen.fullScreen ? 1 : 0) != 0;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void RestoreDisplaySettings()
         {
+            if (WebRuntimeBridge.IsWebGLBuild) return;
             if (PlayerPrefs.HasKey(FullscreenKey))
                 Screen.fullScreenMode = FullscreenEnabled ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
             if (PlayerPrefs.HasKey(VSyncKey))
@@ -280,6 +309,12 @@ namespace WaterTurn
 
         void ToggleFullscreen()
         {
+            if (WebRuntimeBridge.IsWebGLBuild)
+            {
+                WebRuntimeBridge.ToggleWebFullscreen();
+                ShowPage(Page.Display);
+                return;
+            }
             bool fullscreen = !FullscreenEnabled;
             Screen.fullScreenMode = fullscreen ? FullScreenMode.FullScreenWindow : FullScreenMode.Windowed;
             PlayerPrefs.SetInt(FullscreenKey, fullscreen ? 1 : 0);
@@ -293,6 +328,98 @@ namespace WaterTurn
             PlayerPrefs.SetInt(VSyncKey, QualitySettings.vSyncCount);
             PlayerPrefs.Save();
             ShowPage(Page.Display);
+        }
+
+        void BuildReviewerGrid(Transform parent, int footerY, out Button toggleBtn)
+        {
+            const int cols = 4;
+            const int cellW = 110;
+            const int cellH = 42;
+            const int gapX = 8;
+            const int gapY = 10;
+            const int startX = 20;
+            const int startY = 98;
+
+            var entries = new (string label, Action action)[]
+            {
+                ("00 教学", () => JumpToReviewerTarget(() => GameSession.EnterTutorial(0))),
+                ("01 引水", () => JumpToReviewerTarget(() => GameSession.EnterLevel(GameSession.BeginHubChapter(0)))),
+                ("02 开关", () => JumpToReviewerTarget(() => GameSession.EnterLevel(GameSession.BeginHubChapter(1)))),
+                ("03 通行", () => JumpToReviewerTarget(() => GameSession.EnterLevel(GameSession.BeginHubChapter(2)))),
+                ("04 换乘", () => JumpToReviewerTarget(() => GameSession.EnterLevel(GameSession.BeginHubChapter(3)))),
+                ("05 沉箱", () => JumpToReviewerTarget(() => GameSession.EnterLevel(GameSession.BeginHubChapter(4)))),
+                ("EX 隐藏", () => JumpToReviewerTarget(() => { GameSession.EndChapterRun(); GameSession.EnterLevel(Campaign.VisibleLevels); })),
+                ("返回大厅", () => JumpToReviewerTarget(() => GameSession.EnterHub(-1))),
+            };
+
+            for (int i = 0; i < entries.Length; i++)
+            {
+                int col = i % cols;
+                int row = i / cols;
+                int x = startX + col * (cellW + gapX);
+                int y = startY + row * (cellH + gapY);
+                Color tone = i == 6 ? TabActive : ButtonBlue;
+                Color textCol = i == 6 ? Aqua : Paper;
+                PixelButton(parent, entries[i].label, 14, tone, textCol, x, y, cellW, cellH, entries[i].action);
+            }
+
+            Forge.ForgeUi.Label(parent, "提示：进入任意章节后，按 Esc 可点顶部潮珠切换该章内 1–5 关。", 12, Muted,
+                TextAnchor.MiddleLeft, 22, 198, 460, 24, false);
+
+            toggleBtn = PixelButton(parent, "", 15, ButtonBlue, Aqua, 20, footerY, 228, 38, ToggleReviewerMode);
+            PixelButton(parent, "返回暂停页", 15, ButtonBlue, Paper, 256, footerY, 228, 38, Back);
+        }
+
+        void RefreshReviewerLabels()
+        {
+            bool on = GameSession.ReviewerMode;
+            if (reviewerToggleButton != null)
+                Forge.ForgeUi.SetLabel(reviewerToggleButton, on ? "全解锁模式：开启" : "全解锁模式：关闭");
+            if (reviewerFooterButton != null)
+                Forge.ForgeUi.SetLabel(reviewerFooterButton, on ? "章节直达 · 已解锁" : "章节直达");
+            if (WebRuntimeBridge.IsWebGLBuild && vsync != null)
+                Forge.ForgeUi.SetLabel(vsync, on ? "全解锁：开" : "全解锁：关");
+        }
+
+        void OpenReviewerPage()
+        {
+            EventSystem.current?.SetSelectedGameObject(null);
+            hoveredBead = -1;
+            if (beadHoverRing != null) beadHoverRing.gameObject.SetActive(false);
+            RefreshReviewerLabels();
+            main.gameObject.SetActive(false);
+            confirm.gameObject.SetActive(false);
+            reviewerPage.gameObject.SetActive(true);
+        }
+
+        void ToggleReviewerMode()
+        {
+            bool next = !GameSession.ReviewerMode;
+            GameSession.SetReviewerMode(next);
+            RefreshReviewerLabels();
+            if (inHall && !WaterFx.Busy)
+            {
+                Close(notifyClosed: false);
+                WaterFx.GoToHub(-1);
+                return;
+            }
+            if (beadCount > 0)
+            {
+                for (int i = 0; i < beadCount; i++)
+                {
+                    if (next) beadUnlocked[i] = true;
+                    beadButtons[i].interactable = i != beadCurrentStep && beadUnlocked[i];
+                }
+            }
+        }
+
+        void JumpToReviewerTarget(Action navigate)
+        {
+            if (WaterFx.Busy) return;
+            if (!GameSession.ReviewerMode)
+                GameSession.SetReviewerMode(true);
+            Close(notifyClosed: false);
+            navigate?.Invoke();
         }
 
         static void AddBeadPointerEvent(EventTrigger trigger, EventTriggerType type, Action handler)
@@ -446,7 +573,9 @@ namespace WaterTurn
             confirmed = null;
             hoveredBead = -1;
             confirm.gameObject.SetActive(false);
+            reviewerPage.gameObject.SetActive(false);
             main.gameObject.SetActive(true);
+            RefreshReviewerLabels();
             music.SetValueWithoutNotify(AudioMixConfig.MusicVolume);
             effects.SetValueWithoutNotify(AudioMixConfig.EffectsVolume);
             musicReadout.text = Percent(music.value);
@@ -467,7 +596,7 @@ namespace WaterTurn
 
         public void Back()
         {
-            if (!confirm.gameObject.activeSelf)
+            if (!confirm.gameObject.activeSelf && !reviewerPage.gameObject.activeSelf)
             {
                 Close();
                 return;
@@ -476,7 +605,9 @@ namespace WaterTurn
             confirmed = null;
             hoveredBead = -1;
             confirm.gameObject.SetActive(false);
+            reviewerPage.gameObject.SetActive(false);
             main.gameObject.SetActive(true);
+            RefreshReviewerLabels();
         }
 
         public void Close() => Close(notifyClosed: true);

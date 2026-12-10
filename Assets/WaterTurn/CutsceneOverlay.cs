@@ -27,7 +27,13 @@ namespace WaterTurn
 
         const int SortingOrder = 4500;
         const float DefaultAspect = 1344f / 768f;
+#if UNITY_WEBGL && !UNITY_EDITOR
+        const float PrepareTimeoutSeconds = 10.0f;
+        const float StartPlayWaitSeconds = 1.2f;
+#else
         const float PrepareTimeoutSeconds = 4.0f;
+        const float StartPlayWaitSeconds = 0.6f;
+#endif
         const float SkipGuardSeconds = 0.8f;
         const float HoldSkipSeconds = 0.6f;
         const float SecondTapDebounceSeconds = 0.18f;
@@ -349,7 +355,7 @@ namespace WaterTurn
 
                 // Wait up to a few frames for playback to actually tick so fade-in never exposes an empty frame.
                 float startWait = 0f;
-                while (!player.isPlaying && !failed && !videoFinished && startWait < 0.6f)
+                while (!player.isPlaying && !failed && !videoFinished && startWait < StartPlayWaitSeconds)
                 {
                     startWait += Time.unscaledDeltaTime;
                     yield return null;

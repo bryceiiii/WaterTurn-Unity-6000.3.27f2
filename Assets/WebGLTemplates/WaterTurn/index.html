@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="转潮 TIDE TURN —— 2D 旋转重力水流解谜游戏在线试玩展示" />
+  <title>转潮 · TIDE TURN</title>
+  <link rel="icon" type="image/png" href="TemplateData/poster.png" />
+  <link rel="stylesheet" href="TemplateData/style.css" />
+</head>
+<body>
+  <div class="wt-backdrop" aria-hidden="true"></div>
+
+  <!-- 移动端引导页：不浪费流量加载 WASM，给评审/观众一个高完成度宣传展示与一键复制链接 -->
+  <main id="wt-mobile-gate" class="wt-mobile-gate" hidden>
+    <div class="wt-mobile-card">
+      <div class="wt-mobile-poster-wrap">
+        <img src="TemplateData/poster.png" alt="转潮 TIDE TURN 宣传图" class="wt-mobile-poster" />
+        <div class="wt-mobile-poster-fade"></div>
+        <span class="wt-mobile-tag">PC 浏览器在线试玩</span>
+      </div>
+      <div class="wt-mobile-body">
+        <p class="wt-eyebrow">TIDE TURN · 2D 水流旋转解谜</p>
+        <h1 class="wt-mobile-title">转潮</h1>
+        <p class="wt-mobile-desc">
+          转动整座海底遗迹，借水势与机关引导小鱼穿行五重海殿。本作针对键盘与大屏视野设计，请移步<strong>电脑浏览器</strong>打开链接以获得完整音画与手感体验。
+        </p>
+        <div class="wt-mobile-actions">
+          <button id="wt-copy-link" type="button" class="wt-btn wt-btn-primary">复制当前链接到电脑打开</button>
+          <button id="wt-force-desktop" type="button" class="wt-btn wt-btn-ghost">当前设备配有键盘，仍要尝试加载</button>
+        </div>
+        <p id="wt-copy-feedback" class="wt-copy-feedback" role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </main>
+
+  <!-- 桌面端沉浸式作品展示框 -->
+  <div id="wt-shell" class="wt-shell">
+    <section id="wt-stage" class="wt-stage" aria-label="转潮游戏画面">
+      <canvas id="unity-canvas" tabindex="0" aria-label="转潮 TIDE TURN 游戏画布"></canvas>
+
+      <!-- 自定义水韵加载 & 点击进入（解封浏览器音视频自动播放）遮罩 -->
+      <div id="wt-overlay" class="wt-overlay">
+        <div class="wt-overlay-bg"></div>
+        <div class="wt-overlay-content">
+          <p class="wt-eyebrow">WATER PUZZLE · INTERACTIVE SHOWCASE</p>
+          <h1 class="wt-logo">转潮 <span class="wt-logo-en">TIDE TURN</span></h1>
+          <p class="wt-subtitle">旋转房间 · 借水成路 · 探秘五重海底遗迹</p>
+
+          <div id="wt-progress-block" class="wt-progress-block">
+            <div class="wt-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div id="wt-progress-fill" class="wt-progress-fill"></div>
+            </div>
+            <div class="wt-progress-meta">
+              <span id="wt-status-text">正在唤醒深海潮汐…</span>
+              <span id="wt-progress-pct">0%</span>
+            </div>
+          </div>
+
+          <div id="wt-enter-block" class="wt-enter-block" hidden>
+            <button id="wt-enter-btn" type="button" class="wt-btn wt-btn-enter">
+              <span class="wt-enter-dot" aria-hidden="true"></span>
+              <span>点击进入转潮</span>
+            </button>
+            <p class="wt-enter-hint">点击按钮或按 Enter / Space 进入，并同步开启背景音乐与开场影像</p>
+          </div>
+
+          <div id="wt-error-block" class="wt-error-block" hidden>
+            <p id="wt-error-text" class="wt-error-text"></p>
+            <button id="wt-retry-btn" type="button" class="wt-btn wt-btn-ghost">重新加载</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 全屏模式悬浮退出提示按钮 -->
+      <button id="wt-fs-exit-pill" type="button" class="wt-fs-exit-pill" hidden>退出全屏</button>
+    </section>
+
+    <!-- 极简底栏：标题 + 评审态提示 + 键位速查 + 全屏按钮 -->
+    <footer class="wt-footer">
+      <div class="wt-footer-left">
+        <span class="wt-brand-dot" aria-hidden="true"></span>
+        <span class="wt-brand-name">转潮 · TIDE TURN</span>
+        <span id="wt-reviewer-badge" class="wt-badge" hidden title="评审模式已启用：全章节已解锁，按 Esc 可直接切章">
+          评审直达模式 · Esc 切章
+        </span>
+      </div>
+
+      <div class="wt-controls" aria-label="基础操作键位">
+        <span><kbd>WASD</kbd> 游动</span>
+        <span><kbd>Q</kbd><kbd>E</kbd> 旋转</span>
+        <span><kbd>Z</kbd> 撤销</span>
+        <span><kbd>R</kbd> 重开</span>
+        <span><kbd>H</kbd> 提示</span>
+        <span><kbd>Esc</kbd> 暂停 / 选关</span>
+      </div>
+
+      <div class="wt-footer-right">
+        <button id="wt-fullscreen-btn" type="button" class="wt-tool-btn" title="切换全屏">全屏展示</button>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    window.WATERTURN_CONFIG = {
+      buildUrl: "Build",
+      loaderUrl: "Build/{{{ LOADER_FILENAME }}}",
+      unityConfig: {
+        arguments: [],
+        dataUrl: "Build/{{{ DATA_FILENAME }}}",
+        frameworkUrl: "Build/{{{ FRAMEWORK_FILENAME }}}",
+#if USE_THREADS
+        workerUrl: "Build/{{{ WORKER_FILENAME }}}",
+#endif
+#if USE_WASM
+        codeUrl: "Build/{{{ CODE_FILENAME }}}",
+#endif
+#if SYMBOLS_FILENAME
+        symbolsUrl: "Build/{{{ SYMBOLS_FILENAME }}}",
+#endif
+        streamingAssetsUrl: "StreamingAssets",
+        companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
+        productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
+        productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
+        matchWebGLToCanvasSize: true,
+        autoSyncPersistentDataPath: true
+      }
+    };
+  </script>
+  <script src="TemplateData/app.js"></script>
+</body>
+</html>

@@ -37,5 +37,5 @@ MonoBehaviour:
   buttonClick: 0.3
   levelClear: 0
   ratingBead: 0.46
-  threeStarClear: 0.55
+  threeStarClear: 0.28
   palaceLit: 0.56
