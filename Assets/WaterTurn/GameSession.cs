@@ -66,44 +66,6 @@ namespace WaterTurn
         const string PalaceLevelMaskKey = "WaterTurn.PalaceLevelMask.v1";
         const string LevelBestBeadsPrefix = "WaterTurn.LevelBestBeads.v1.";
         const string LevelBestMovesPrefix = "WaterTurn.LevelBestMoves.v1.";
-        const string ReviewerModeKey = "WaterTurn.ReviewerMode.v1";
-
-        static bool reviewerModeSession;
-        static bool reviewerModeInitialized;
-        static bool skipIntroFromUrl;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
-        static void InitializeRuntimeFlags()
-        {
-            reviewerModeInitialized = true;
-            bool urlReview = WebRuntimeBridge.HasUrlFlag("review") || WebRuntimeBridge.HasUrlFlag("reviewer");
-            skipIntroFromUrl = WebRuntimeBridge.HasUrlFlag("skipintro");
-            if (urlReview)
-                reviewerModeSession = true;
-            else
-                reviewerModeSession = PlayerPrefs.GetInt(ReviewerModeKey, 0) == 1;
-
-            WebRuntimeBridge.NotifyReviewerMode(reviewerModeSession);
-        }
-
-        public static bool ReviewerMode
-        {
-            get
-            {
-                if (!reviewerModeInitialized) InitializeRuntimeFlags();
-                return reviewerModeSession;
-            }
-        }
-
-        public static void SetReviewerMode(bool enabled)
-        {
-            reviewerModeInitialized = true;
-            reviewerModeSession = enabled;
-            if (enabled) PlayerPrefs.SetInt(ReviewerModeKey, 1);
-            else PlayerPrefs.DeleteKey(ReviewerModeKey);
-            PlayerPrefs.Save();
-            WebRuntimeBridge.NotifyReviewerMode(enabled);
-        }
 
         public static bool IsChapterCleared(int chapter)
         {
@@ -181,7 +143,7 @@ namespace WaterTurn
         internal static int TutorialStepsCleared => NeedsTutorial
             ? Mathf.Clamp(PlayerPrefs.GetInt(TutorialStepsKey), 0, TutorialCount) : TutorialCount;
 
-        internal static bool HasVisitedTutorial => ReviewerMode || TutorialStepsCleared > 0 ||
+        internal static bool HasVisitedTutorial => TutorialStepsCleared > 0 ||
             PlayerPrefs.GetInt(TutorialVisitedKey) == 1;
 
         internal static void RecordTutorialStepClear(int step)
@@ -204,14 +166,14 @@ namespace WaterTurn
 
         internal static bool IsPalaceStepUnlocked(int chapter, int step) =>
             step >= 0 && step < PalaceStepCount(chapter) &&
-            (ReviewerMode || step == 0 || IsPalaceStepCleared(chapter, step) ||
+            (step == 0 || IsPalaceStepCleared(chapter, step) ||
                 IsPalaceStepCleared(chapter, step - 1));
 
         public static bool NeedsTutorial =>
-            !ReviewerMode && LevelsCleared == 0 && PlayerPrefs.GetInt(TutorialCompletedKey, 0) == 0;
+            LevelsCleared == 0 && PlayerPrefs.GetInt(TutorialCompletedKey, 0) == 0;
 
         public static bool NeedsOpening =>
-            !skipIntroFromUrl && PlayerPrefs.GetInt(OpeningSeenKey, 0) == 0 && LevelsCleared == 0 && !HasVisitedTutorial;
+            PlayerPrefs.GetInt(OpeningSeenKey, 0) == 0 && LevelsCleared == 0 && !HasVisitedTutorial;
 
         public static void MarkOpeningSeen()
         {
@@ -289,7 +251,6 @@ namespace WaterTurn
         }
 
         public static bool HasChapterKnowledge(int chapter) =>
-            ReviewerMode ||
             chapter >= Campaign.VisibleLevels / Campaign.LevelsPerChapter ||
             LevelsCleared > chapter * Campaign.LevelsPerChapter ||
             (PlayerPrefs.GetInt(KnowledgeKey, 0) & (1 << chapter)) != 0;
@@ -313,7 +274,7 @@ namespace WaterTurn
 
         public static bool HiddenUnlocked =>
             PlayerPrefs.GetInt(HiddenDebugForceLockKey, 0) == 0 &&
-            (ReviewerMode || AllMainLevelsCleared || PlayerPrefs.GetInt(HiddenUnlockedKey, 0) == 1);
+            (AllMainLevelsCleared || PlayerPrefs.GetInt(HiddenUnlockedKey, 0) == 1);
 
         public static void DebugSetHiddenUnlocked(bool unlocked)
         {

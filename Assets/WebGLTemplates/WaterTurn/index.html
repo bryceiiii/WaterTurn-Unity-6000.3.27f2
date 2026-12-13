@@ -10,9 +10,7 @@
   <link rel="stylesheet" href="TemplateData/style.css" />
 </head>
 <body>
-  <div class="wt-backdrop" aria-hidden="true"></div>
-
-  <!-- 移动端引导页：不浪费流量加载 WASM，给评审/观众一个高完成度宣传展示与一键复制链接 -->
+  <!-- 移动端引导页：不下载 WASM，引导观众移步电脑浏览器体验 -->
   <main id="wt-mobile-gate" class="wt-mobile-gate" hidden>
     <div class="wt-mobile-card">
       <div class="wt-mobile-poster-wrap">
@@ -35,71 +33,27 @@
     </div>
   </main>
 
-  <!-- 桌面端沉浸式作品展示框 -->
-  <div id="wt-shell" class="wt-shell">
-    <section id="wt-stage" class="wt-stage" aria-label="转潮游戏画面">
-      <canvas id="unity-canvas" tabindex="0" aria-label="转潮 TIDE TURN 游戏画布"></canvas>
+  <!-- 桌面端全视口沉浸画布 -->
+  <div id="wt-stage" class="wt-stage">
+    <canvas id="unity-canvas" tabindex="0" aria-label="转潮 TIDE TURN 游戏画布"></canvas>
 
-      <!-- 自定义水韵加载 & 点击进入（解封浏览器音视频自动播放）遮罩 -->
-      <div id="wt-overlay" class="wt-overlay">
-        <div class="wt-overlay-bg"></div>
-        <div class="wt-overlay-content">
-          <p class="wt-eyebrow">WATER PUZZLE · INTERACTIVE SHOWCASE</p>
-          <h1 class="wt-logo">转潮 <span class="wt-logo-en">TIDE TURN</span></h1>
-          <p class="wt-subtitle">旋转房间 · 借水成路 · 探秘五重海底遗迹</p>
-
-          <div id="wt-progress-block" class="wt-progress-block">
-            <div class="wt-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
-              <div id="wt-progress-fill" class="wt-progress-fill"></div>
-            </div>
-            <div class="wt-progress-meta">
-              <span id="wt-status-text">正在唤醒深海潮汐…</span>
-              <span id="wt-progress-pct">0%</span>
-            </div>
-          </div>
-
-          <div id="wt-enter-block" class="wt-enter-block" hidden>
-            <button id="wt-enter-btn" type="button" class="wt-btn wt-btn-enter">
-              <span class="wt-enter-dot" aria-hidden="true"></span>
-              <span>点击进入转潮</span>
-            </button>
-            <p class="wt-enter-hint">点击按钮或按 Enter / Space 进入，并同步开启背景音乐与开场影像</p>
-          </div>
-
-          <div id="wt-error-block" class="wt-error-block" hidden>
-            <p id="wt-error-text" class="wt-error-text"></p>
-            <button id="wt-retry-btn" type="button" class="wt-btn wt-btn-ghost">重新加载</button>
-          </div>
+    <!-- 极简无文字加载层：纯深海暗底 + 呼吸水光圆点 + 细进度条 -->
+    <div id="wt-overlay" class="wt-overlay">
+      <div id="wt-loader" class="wt-loader">
+        <div class="wt-orb-wrap" aria-hidden="true">
+          <span class="wt-orb-ring"></span>
+          <span class="wt-orb-core"></span>
+        </div>
+        <div class="wt-progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <div id="wt-progress-fill" class="wt-progress-fill"></div>
         </div>
       </div>
 
-      <!-- 全屏模式悬浮退出提示按钮 -->
-      <button id="wt-fs-exit-pill" type="button" class="wt-fs-exit-pill" hidden>退出全屏</button>
-    </section>
-
-    <!-- 极简底栏：标题 + 评审态提示 + 键位速查 + 全屏按钮 -->
-    <footer class="wt-footer">
-      <div class="wt-footer-left">
-        <span class="wt-brand-dot" aria-hidden="true"></span>
-        <span class="wt-brand-name">转潮 · TIDE TURN</span>
-        <span id="wt-reviewer-badge" class="wt-badge" hidden title="评审模式已启用：全章节已解锁，按 Esc 可直接切章">
-          评审直达模式 · Esc 切章
-        </span>
+      <div id="wt-error-block" class="wt-error-block" hidden>
+        <p id="wt-error-text" class="wt-error-text"></p>
+        <button id="wt-retry-btn" type="button" class="wt-btn wt-btn-ghost">重新加载</button>
       </div>
-
-      <div class="wt-controls" aria-label="基础操作键位">
-        <span><kbd>WASD</kbd> 游动</span>
-        <span><kbd>Q</kbd><kbd>E</kbd> 旋转</span>
-        <span><kbd>Z</kbd> 撤销</span>
-        <span><kbd>R</kbd> 重开</span>
-        <span><kbd>H</kbd> 提示</span>
-        <span><kbd>Esc</kbd> 暂停 / 选关</span>
-      </div>
-
-      <div class="wt-footer-right">
-        <button id="wt-fullscreen-btn" type="button" class="wt-tool-btn" title="切换全屏">全屏展示</button>
-      </div>
-    </footer>
+    </div>
   </div>
 
   <script>

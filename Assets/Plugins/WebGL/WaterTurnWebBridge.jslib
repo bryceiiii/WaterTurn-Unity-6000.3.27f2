@@ -16,10 +16,5 @@ mergeInto(LibraryManager.library, {
   },
   WaterTurn_IsFullscreen: function () {
     return (document.fullscreenElement || document.webkitFullscreenElement) ? 1 : 0;
-  },
-  WaterTurn_SetReviewerBadge: function (active) {
-    if (typeof window.waterTurnSetReviewerBadge === "function") {
-      window.waterTurnSetReviewerBadge(active !== 0);
-    }
   }
 });

@@ -44,10 +44,7 @@ try {
     }
 
     Write-Host ""
-    Write-Host "部署完成！分享链接时：" -ForegroundColor Green
-    Write-Host "  • 普通展示链接：直接使用上方输出的 HTTPS 地址"
-    Write-Host "  • 评审直达链接：在地址末尾加上 ?review=1（全章节解锁 + Esc 一键切章）"
-    Write-Host "  • 跳过开场视频：在地址末尾加上 ?review=1&skipintro=1"
+    Write-Host "部署完成！直接使用上方输出的 HTTPS 地址即可在线体验。" -ForegroundColor Green
 }
 finally {
     Pop-Location

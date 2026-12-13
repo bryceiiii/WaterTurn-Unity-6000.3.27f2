@@ -5,7 +5,7 @@
  *
  * Usage:
  *   node Tools/WebGL/preview-webgl.mjs
- *   node Tools/WebGL/preview-webgl.mjs --port 4173 --dir Builds/WebGL --review
+ *   node Tools/WebGL/preview-webgl.mjs --port 4173 --dir Builds/WebGL
  */
 
 import http from "node:http";
@@ -20,7 +20,6 @@ function getArg(name, fallback) {
 }
 const port = Number(getArg("--port", "4173")) || 4173;
 const rootDir = path.resolve(process.cwd(), getArg("--dir", "Builds/WebGL"));
-const openReview = args.includes("--review");
 const noOpen = args.includes("--no-open");
 
 if (!fs.existsSync(path.join(rootDir, "index.html"))) {
@@ -130,22 +129,19 @@ const server = http.createServer((req, res) => {
 
 server.listen(port, "127.0.0.1", () => {
   const baseUrl = `http://127.0.0.1:${port}/`;
-  const reviewUrl = `${baseUrl}?review=1`;
   console.log("");
   console.log("  WaterTurn WebGL 本地预览已启动");
   console.log(`  目录：${rootDir}`);
-  console.log(`  普通玩家链接：${baseUrl}`);
-  console.log(`  评审直达链接：${reviewUrl}`);
+  console.log(`  预览地址：${baseUrl}`);
   console.log("  按 Ctrl+C 停止服务");
   console.log("");
 
   if (!noOpen) {
-    const target = openReview ? reviewUrl : baseUrl;
     const cmd = process.platform === "win32"
-      ? `start "" "${target}"`
+      ? `start "" "${baseUrl}"`
       : process.platform === "darwin"
-        ? `open "${target}"`
-        : `xdg-open "${target}"`;
+        ? `open "${baseUrl}"`
+        : `xdg-open "${baseUrl}"`;
     exec(cmd);
   }
 });

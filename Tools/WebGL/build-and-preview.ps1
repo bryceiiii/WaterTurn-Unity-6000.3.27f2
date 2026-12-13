@@ -1,7 +1,6 @@
 param(
     [string]$UnityExe = "D:\UnityEditor\6000.3.27f2\6000.3.27f2\Editor\Unity.exe",
-    [switch]$PreviewAfterBuild,
-    [switch]$ReviewMode
+    [switch]$PreviewAfterBuild
 )
 
 $ErrorActionPreference = "Stop"
@@ -49,8 +48,6 @@ if ($proc.ExitCode -ne 0) {
 
 Write-Host "WebGL 构建完成！" -ForegroundColor Green
 if ($PreviewAfterBuild) {
-    $nodeArgs = @("Tools/WebGL/preview-webgl.mjs")
-    if ($ReviewMode) { $nodeArgs += "--review" }
     Push-Location $RepoRoot
-    try { & node @nodeArgs } finally { Pop-Location }
+    try { & node Tools/WebGL/preview-webgl.mjs } finally { Pop-Location }
 }
