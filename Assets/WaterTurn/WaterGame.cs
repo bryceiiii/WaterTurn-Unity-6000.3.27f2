@@ -372,6 +372,8 @@ namespace WaterTurn
                 new GameObject("WaterTurn").AddComponent<WaterGame>();
         }
 
+        MobileControls mobileControls;
+
         void Awake()
         {
             definition = FindFirstObjectByType<LevelDefinition>();
@@ -398,6 +400,8 @@ namespace WaterTurn
             if (hubMode) EnsureTurnButtons();
             WireHud();
             Load();
+            if (Application.isMobilePlatform && !hubMode)
+                mobileControls = new MobileControls(hudCanvasRect, false);
         }
 
         void EnsureTurnButtons()
@@ -1399,6 +1403,10 @@ namespace WaterTurn
 
         void LateUpdate()
         {
+            if (mobileControls != null) overlay?.FitTouchControls();
+            mobileControls?.Show(!won && !dying && !respawning && !leaving && !inputLocked &&
+                !WaterFx.Busy && !CutsceneOverlay.Active &&
+                (overlay == null || !overlay.IsAnyOverlayOpen || overlay.IsQuickHintOpen));
             waterSurface?.UpdateTransform(geometry);
             UpdateFishUnderwaterVisuals();
         }

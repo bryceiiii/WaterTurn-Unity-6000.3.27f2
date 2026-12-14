@@ -128,12 +128,13 @@ namespace WaterTurn
             displayPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Display"));
             controlsPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Controls"));
             bool inHall = leave == null;
-            AddControl("WASD / 方向键", "游动", 0);
+            bool touch = Application.isMobilePlatform;
+            AddControl(touch ? "左侧方向键" : "WASD / 方向键", "游动", 0);
             AddControl("Q / E", inHall && GameSession.NeedsTutorial ? "教程后解锁旋转" : "左转 / 右转", 1);
-            AddControl("Z", "撤销", 2);
-            AddControl("R", inHall ? "重置大厅" : "重开本关", 3);
-            AddControl("H", "提示", 4);
-            AddControl(inHall ? "Tab" : "Esc", inHall ? "切换潮汐图" : "暂停 / 返回", 5);
+            AddControl(touch ? "按住撤销" : "Z", touch ? "连续撤销" : "撤销", 2);
+            AddControl(touch ? (inHall ? "重置" : "重开") : "R", inHall ? "重置大厅" : "重开本关", 3);
+            AddControl(touch ? (inHall ? "门前点进入" : "提示") : "H", touch && inHall ? "进入关卡" : "提示", 4);
+            AddControl(touch ? (inHall ? "潮汐图" : "暂停") : (inHall ? "Tab" : "Esc"), inHall ? "切换潮汐图" : "暂停 / 返回", 5);
             music = AddVolume("背景音乐", 117, true, out musicReadout);
             effects = AddVolume("游戏音效", 168, false, out effectsReadout);
             Forge.ForgeUi.Label(displayPage, "显示模式", 16, Paper, TextAnchor.MiddleLeft, 26, 117, 160, 40);
@@ -883,13 +884,28 @@ namespace WaterTurn
                 TextAnchor.MiddleCenter, new Vector2(0f, 1f), new Vector2(36f, 34f));
             qText.fontStyle = FontStyle.Bold;
             AddShadowOutline(qText);
+            if (Application.isMobilePlatform)
+            {
+                pauseAnchor.localScale = qRect.localScale = Vector3.one * 1.6f;
+                FitTouchControls();
+            }
         }
+
+        public void FitTouchControls() => MobileControls.FitSafeArea(controls);
 
         Button BuildActionButton(RectTransform parent, string name, string keyLabel, int keyIndex, string actionLabel,
             Vector2 offset, Vector2 size, Action onClick, Texture2D keyTexture = null)
         {
+            // Put the action row beside pause, away from the left thumb.
+            if (Application.isMobilePlatform)
+            {
+                offset = new Vector2(offset.x + 160f, -24f);
+                size.y = 66f;
+            }
             var rect = NewAnchoredRect(parent, name,
                 Vector2.zero, Vector2.zero, Vector2.zero, offset, size);
+            if (Application.isMobilePlatform)
+                rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
             var bg = rect.gameObject.AddComponent<Image>();
             bg.color = new Color32(16, 28, 43, 230);
 

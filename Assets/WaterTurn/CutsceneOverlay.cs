@@ -145,7 +145,7 @@ namespace WaterTurn
 
             var label = labelGo.GetComponent<Text>();
             label.font = HubUi.Font;
-            label.text = "再按或长按 空格 / Esc 跳过";
+            label.text = Application.isMobilePlatform ? "再次轻触或长按屏幕跳过" : "再按或长按 空格 / Esc 跳过";
             label.fontSize = 16;
             label.color = HintTextColor;
             label.alignment = TextAnchor.MiddleRight;
@@ -407,9 +407,9 @@ namespace WaterTurn
                     {
                         var kb = Keyboard.current;
                         var mouse = Mouse.current;
-                        bool skipPressed = kb != null && (kb.escapeKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame);
-                        bool skipHeld = kb != null && (kb.escapeKey.isPressed || kb.spaceKey.isPressed);
-                        bool anyInput = (kb != null && kb.anyKey.wasPressedThisFrame) ||
+                        bool skipPressed = MobileControls.Tapped || kb != null && (kb.escapeKey.wasPressedThisFrame || kb.spaceKey.wasPressedThisFrame);
+                        bool skipHeld = MobileControls.Held || kb != null && (kb.escapeKey.isPressed || kb.spaceKey.isPressed);
+                        bool anyInput = skipPressed || (kb != null && kb.anyKey.wasPressedThisFrame) ||
                                         (mouse != null && mouse.leftButton.wasPressedThisFrame);
 
                         if (!hintShown)
