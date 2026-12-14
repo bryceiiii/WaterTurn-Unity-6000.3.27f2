@@ -318,3 +318,7 @@ WASD / 方向键	WASD / Arrows
 接应之后	After the Crossing
 过桥后先找下一格能载你去出口的水。离开接应水后，试着把它交给海绵。	Find a ride to the exit. Feed the water you left behind to the sponge.
 English	中文
+??????	Tap to continue
+???????????	Tap again or hold to skip
+????	Hold Undo
+?????	Tap Enter

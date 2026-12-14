@@ -49,7 +49,7 @@ namespace WaterTurn
             }
 
             var mouse = Mouse.current;
-            if (mouse != null && mouse.leftButton.wasPressedThisFrame) StartChapter();
+            if (MobileControls.Tapped || mouse != null && mouse.leftButton.wasPressedThisFrame) StartChapter();
         }
 
         public void Show(HubRoomView room, int chapterIndex)

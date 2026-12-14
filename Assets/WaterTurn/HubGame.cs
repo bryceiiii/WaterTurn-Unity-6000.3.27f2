@@ -1344,6 +1344,8 @@ namespace WaterTurn
             fishOnceWait = UnityEngine.Random.Range(vertical ? 6f : 3f, vertical ? 10f : 5f);
         }
 
+        MobileControls mobileControls;
+
         void BuildHud()
         {
             var canvas = new GameObject("Route HUD", typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
@@ -1381,6 +1383,12 @@ namespace WaterTurn
             var controls = ForgeUi.Place(ForgeUi.Node(hud, "Hub Controls"), 32, 28, 216, 36);
             overviewButton = HubKeyButton(controls, "Tab", "潮汐图", 0, 118, ToggleOverview);
             HubKeyButton(controls, "Esc", "暂停", 125, 91, OpenPause);
+            if (Application.isMobilePlatform)
+            {
+                controls.localScale = Vector3.one * 1.45f;
+                palaceLevelPicker.localScale = Vector3.one * 1.8f;
+                mobileControls = new MobileControls(canvas.transform, true);
+            }
 
             var objective = ForgeUi.Box(hud, "Objective", Glass, 25, 88, 326, 186);
             title = ForgeUi.Label(objective.transform, "", 22, Paper, TextAnchor.MiddleLeft, 16, 6, 294, 34);
@@ -2467,7 +2475,7 @@ namespace WaterTurn
             SpriteRenderer palaceRipple = null;
             SpriteRenderer fishRipple = null;
             bool skipped = false;
-            bool SkipPressed() => Keyboard.current != null && Keyboard.current.anyKey.wasPressedThisFrame;
+            bool SkipPressed() => MobileControls.Tapped || Keyboard.current?.anyKey.wasPressedThisFrame == true;
 
             // Beat 1: Brief arrival on the unlit palace portal while iris opens.
             for (float t = 0f; t < .25f; t += Time.unscaledDeltaTime)
@@ -2754,7 +2762,7 @@ namespace WaterTurn
             startTitleWater = waterTitle.gameObject.AddComponent<StartTitleWaterView>();
             languageButton = (RectTransform)ForgeUi.Button(title, "English", 19, Control, Paper,
                 1116, 30, 132, 44, LocalizedLabel.Toggle).transform;
-            titlePrompt = ForgeUi.Label(title, "按任意键继续", 22, Color.white,
+            titlePrompt = ForgeUi.Label(title, Application.isMobilePlatform ? "轻触屏幕继续" : "按任意键继续", 22, Color.white,
                 TextAnchor.MiddleCenter, 320, 650, 640, 42);
         }
 
@@ -3136,7 +3144,7 @@ namespace WaterTurn
             float elapsed = 0f;
             bool SkipPressed() =>
                 elapsed >= .80f &&
-                (Keyboard.current?.anyKey.wasPressedThisFrame == true ||
+                (MobileControls.Tapped || Keyboard.current?.anyKey.wasPressedThisFrame == true ||
                  Mouse.current?.leftButton.wasPressedThisFrame == true);
 
             // Beat 1 (0.0s - 1.6s): Warm golden light rises from the seaweed and hovers serenely over the fish.
@@ -4396,7 +4404,7 @@ namespace WaterTurn
                     float value = .47f + .15f * Mathf.Sin(Time.unscaledTime * 2.8f);
                     titlePrompt.color = new Color(value, value, value);
                     var keyboard = Keyboard.current;
-                    if (keyboard?.spaceKey.isPressed == true ||
+                    if (MobileControls.Tapped || keyboard?.spaceKey.isPressed == true ||
                         keyboard?.anyKey.wasPressedThisFrame == true ||
                         (Mouse.current?.leftButton.wasPressedThisFrame == true &&
                          !RectTransformUtility.RectangleContainsScreenPoint(languageButton, Mouse.current.position.ReadValue())))
@@ -4531,6 +4539,9 @@ namespace WaterTurn
 
         void LateUpdate()
         {
+            mobileControls?.Show(Room != null && !startMenuOpen && !startMenuOverview && !introActive &&
+                !overview && !dying && !respawning && !WaterFx.Busy && !CutsceneOverlay.Active &&
+                pausePanel?.IsOpen != true, !GameSession.NeedsTutorial, AvailablePalace() != NoPalace);
             if (view == null || Room == null) return;
             waterSurface.UpdateTransform(Room.Root);
             AnimateHallFish(Time.unscaledDeltaTime);
