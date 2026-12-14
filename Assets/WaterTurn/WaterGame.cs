@@ -425,14 +425,14 @@ namespace WaterTurn
             var clockwise = source.GetComponentInChildren<Text>(true);
             if (clockwise != null)
             {
-                clockwise.text = "顺时针 空格";
+                LocalizedLabel.Set(clockwise, "顺时针 空格");
                 clockwise.fontSize = 13;
                 FitTurnLabel(clockwise, half, height);
             }
             var counter = clone.GetComponentInChildren<Text>(true);
             if (counter != null)
             {
-                counter.text = "逆时针 Q";
+                LocalizedLabel.Set(counter, "逆时针 Q");
                 counter.fontSize = 13;
                 FitTurnLabel(counter, half, height);
             }
@@ -598,7 +598,7 @@ namespace WaterTurn
 
         public void SetHubStatus(string message)
         {
-            if (hud != null && hud.status != null) hud.status.text = message;
+            if (hud != null && hud.status != null) LocalizedLabel.Set(hud.status, message);
         }
 
         /// <summary>
@@ -615,10 +615,10 @@ namespace WaterTurn
             if (hud.turnLeft != null) hud.turnLeft.interactable = !still;
             foreach (var label in hud.GetComponentsInChildren<Text>(true))
             {
-                if (label.text != null && label.text.StartsWith("重力"))
+                if (label.text != null && (label.text.StartsWith("重力") || label.text.StartsWith("Gravity")))
                 {
                     // 静水大厅没有重力方向可言，那行字直接收起来，省得误导。
-                    label.text = still ? "" : "重力  ↓";
+                    LocalizedLabel.Set(label, still ? "" : "重力  ↓");
                     label.gameObject.SetActive(!still);
                     break;
                 }
@@ -1844,7 +1844,7 @@ namespace WaterTurn
             boardCenter.anchoredPosition =
                 new Vector2(BoardFrameLeft + BoardFrameWidthExpanded * .5f, BoardCenterY);
             boardCenter.localScale = Vector3.one * ZoomScale();
-            if (panelToggleLabel != null) panelToggleLabel.text = "显示面板 ◀";
+            if (panelToggleLabel != null) LocalizedLabel.Set(panelToggleLabel, "显示面板 ◀");
         }
 
         void ApplySidePanelShown()
@@ -1862,7 +1862,7 @@ namespace WaterTurn
             boardFrame.sizeDelta = new Vector2(BoardFrameWidth, BoardFrameHeight);
             boardCenter.anchoredPosition = new Vector2(BoardCenterShownX, BoardCenterY);
             boardCenter.localScale = Vector3.one;
-            if (panelToggleLabel != null) panelToggleLabel.text = "隐藏面板 ▶";
+            if (panelToggleLabel != null) LocalizedLabel.Set(panelToggleLabel, "隐藏面板 ▶");
         }
 
         /// <summary>
@@ -1889,7 +1889,7 @@ namespace WaterTurn
             Vector2 from = body != null ? body.anchoredPosition : Vector2.zero;
             Vector2 to = spongeCell >= 0 ? Point(spongeCell) : from;
 
-            if (hud.status != null) hud.status.text = "海绵把那格水吸了进去 —— 鱼没有水可乘。";
+            if (hud.status != null) LocalizedLabel.Set(hud.status, "海绵把那格水吸了进去 —— 鱼没有水可乘。");
             HideWaterFoam(rider);
 
             // 第 1 拍：水被抽走。前 55% 一边飞一边缩，后 45% 淡出，海绵同步播吸水帧动画。
@@ -2276,7 +2276,7 @@ namespace WaterTurn
             dying = true;
             busy = true;
             interactionAudio.PlayDeath();
-            if (hud.status != null) hud.status.text = reason;
+            if (hud.status != null) LocalizedLabel.Set(hud.status, reason);
             if (fish != null)
             {
                 fish.localScale = new Vector3(fishFacing == FishFacing.Left ? -1f : 1f, 1f, 1f);
@@ -2391,24 +2391,24 @@ namespace WaterTurn
 
         void SetHudStatus(string message)
         {
-            if (hud != null && hud.status != null) hud.status.text = message;
+            if (hud != null && hud.status != null) LocalizedLabel.Set(hud.status, message);
         }
 
         void SetHeader()
         {
             if (hubMode)
             {
-                if (hud.headline != null) hud.headline.text = string.IsNullOrEmpty(hubHeadline) ? "潮汐大厅" : hubHeadline;
-                if (hud.instructions != null) hud.instructions.text = hubHint;
+                if (hud.headline != null) LocalizedLabel.Set(hud.headline, string.IsNullOrEmpty(hubHeadline) ? "潮汐大厅" : hubHeadline);
+                if (hud.instructions != null) LocalizedLabel.Set(hud.instructions, hubHint);
                 return;
             }
             if (hud.headline != null)
-                hud.headline.text = IsStandalone ? current.Name : IsTutorial
+                LocalizedLabel.Set(hud.headline, IsStandalone ? current.Name : IsTutorial
                     ? $"{Mathf.Max(0, TutorialStep) + 1:00} / {GameSession.TutorialCount}  {current.Name}"
                     : index >= Campaign.VisibleLevels
                         ? "EX  " + current.Name
-                        : (index + 1).ToString("00") + "  " + current.Name;
-            if (hud.instructions != null) hud.instructions.text = current.Hint;
+                        : (index + 1).ToString("00") + "  " + current.Name);
+            if (hud.instructions != null) LocalizedLabel.Set(hud.instructions, current.Hint);
         }
 
         void Play(Move move, Key tutorialKey = Key.None)
@@ -3239,8 +3239,8 @@ namespace WaterTurn
                 overlay?.RefreshUndoInteractable(history.Count > 0);
                 return;
             }
-            if (hud.readout != null) hud.readout.text = "步数 " + history.Count;
-            if (hud.mechanism != null) hud.mechanism.text = hubMechanism;
+            if (hud.readout != null) LocalizedLabel.Set(hud.readout, "步数 " + history.Count);
+            if (hud.mechanism != null) LocalizedLabel.Set(hud.mechanism, hubMechanism);
             if (undo != null) undo.interactable = history.Count > 0;
             if (next != null) next.gameObject.SetActive(false);
             for (int i = 0; i < levels.Count; i++)
@@ -3390,7 +3390,7 @@ namespace WaterTurn
             if (sideGroup != null) sideGroup.alpha = alphaTo;
             if (!show) sidePanel.gameObject.SetActive(false);
             if (panelToggleLabel != null)
-                panelToggleLabel.text = show ? "隐藏面板 ▶" : "显示面板 ◀";
+                LocalizedLabel.Set(panelToggleLabel, show ? "隐藏面板 ▶" : "显示面板 ◀");
             panelRoutine = null;
         }
 

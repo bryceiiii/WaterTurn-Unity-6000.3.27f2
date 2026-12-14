@@ -92,17 +92,17 @@ namespace WaterTurn
         void Refresh()
         {
             int cleared = HubProgress.ClearedInChapter(chapter);
-            title.text = "第" + (chapter + 1) + "章 · " + Campaign.Chapters[chapter].Split('/')[1].Trim();
-            range.text = "关卡 " + (chapter * Campaign.LevelsPerChapter + 1).ToString("00") + "–" +
+            LocalizedLabel.Set(title, "第" + (chapter + 1) + "章 · " + Campaign.Chapters[chapter].Split('/')[1].Trim());
+            LocalizedLabel.Set(range, "关卡 " + (chapter * Campaign.LevelsPerChapter + 1).ToString("00") + "–" +
                          (chapter * Campaign.LevelsPerChapter + Campaign.LevelsPerChapter).ToString("00") +
-                         "   ·   " + cleared + " / " + Campaign.LevelsPerChapter;
+                         "   ·   " + cleared + " / " + Campaign.LevelsPerChapter);
             for (int i = 0; i < pips.Length; i++)
             {
                 pips[i].color = i < cleared
                     ? new Color32(120, 239, 234, 255)
                     : new Color(1f, 1f, 1f, .18f);
             }
-            prompt.text = cleared >= Campaign.LevelsPerChapter ? "E / Enter   重玩本章" : "E / Enter   继续本章";
+            LocalizedLabel.Set(prompt, cleared >= Campaign.LevelsPerChapter ? "E / Enter   重玩本章" : "E / Enter   继续本章");
         }
 
         void EnsureVisuals()

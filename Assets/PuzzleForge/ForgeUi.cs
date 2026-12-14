@@ -50,7 +50,7 @@ namespace WaterTurn.Forge
             var rt = Place(Node(parent, "Label"), x, y, width, height);
             var text = rt.gameObject.AddComponent<Text>();
             text.font = UiFont;
-            text.text = content;
+            LocalizedLabel.Set(text, content);
             text.fontSize = size;
             text.color = color;
             text.alignment = anchor;
@@ -89,7 +89,7 @@ namespace WaterTurn.Forge
         public static void SetLabel(Button button, string caption)
         {
             var text = TextOf(button);
-            if (text != null) text.text = caption;
+            if (text != null) LocalizedLabel.Set(text, caption);
         }
 
         public static void SetBg(Button button, Color color)

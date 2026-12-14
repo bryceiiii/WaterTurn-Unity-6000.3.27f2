@@ -363,6 +363,7 @@ namespace WaterTurn
         Transform hudCanvas;
         CanvasGroup startMenu;
         Text titleSubtitle, titlePrompt;
+        RectTransform languageButton;
         Image startWaterBaseImage;
         StartTitleWaterView startTitleWater;
         SceneMusic titleMusic;
@@ -503,18 +504,18 @@ namespace WaterTurn
                     }
                     else
                     {
-                        status.text = GameSession.HiddenCleared
+                        LocalizedLabel.Set(status, GameSession.HiddenCleared
                             ? "静水仍在中央微微发亮。"
-                            : "已从隐藏关返回潮汐大厅。";
+                            : "已从隐藏关返回潮汐大厅。");
                     }
                 }
                 else
                 {
                     int ch = Campaign.Chapter(returned);
                     if (ch >= 0 && ch < Palaces.Length)
-                        status.text = GameSession.IsChapterCleared(ch)
+                        LocalizedLabel.Set(status, GameSession.IsChapterCleared(ch)
                             ? $"已通关第 {ch + 1} 章。可继续旋转大厅探索其余宫殿。"
-                            : $"已从第 {ch + 1} 章返回潮汐大厅。";
+                            : $"已从第 {ch + 1} 章返回潮汐大厅。");
                 }
             }
             else if (showTitle)
@@ -1762,7 +1763,7 @@ namespace WaterTurn
             ClearHubRotatePrompt();
             if (GameSession.NeedsTutorial && (move == Move.TurnLeft || move == Move.Turn))
             {
-                status.text = "完成 00 教程后解锁大厅旋转。";
+                LocalizedLabel.Set(status, "完成 00 教程后解锁大厅旋转。");
                 return;
             }
             var room = Room;
@@ -1777,8 +1778,8 @@ namespace WaterTurn
             }
             if (next == null)
             {
-                status.text = block == Block.Arrow ? "只能沿箭头穿过单向阀。" :
-                    block == Block.Crate ? "箱子前方没有可以推入的格子。" : "小鱼只能游向有水的格子。";
+                LocalizedLabel.Set(status, block == Block.Arrow ? "只能沿箭头穿过单向阀。" :
+                    block == Block.Crate ? "箱子前方没有可以推入的格子。" : "小鱼只能游向有水的格子。");
                 return;
             }
 
@@ -1959,17 +1960,17 @@ namespace WaterTurn
             }
 
             if (!start.PlateGate && next.PlateGate)
-                status.text = "木箱压住重压板，第 5 章石闸 H 已永久打开！";
+                LocalizedLabel.Set(status, "木箱压住重压板，第 5 章石闸 H 已永久打开！");
             else if (start.Gate != next.Gate)
-                status.text = next.Gate ? "时效感应格被压住，第 3 章石闸 D 已打开。" : "感应格失去压力，石闸 D 关闭。";
+                LocalizedLabel.Set(status, next.Gate ? "时效感应格被压住，第 3 章石闸 D 已打开。" : "感应格失去压力，石闸 D 关闭。");
             else if (Puzzle.Reversed(room.Level, start) != Puzzle.Reversed(room.Level, next))
-                status.text = Puzzle.Reversed(room.Level, next) ? "反向按钮已按下，单向阀翻转 180°。" : "反向按钮松开，单向阀恢复。";
+                LocalizedLabel.Set(status, Puzzle.Reversed(room.Level, next) ? "反向按钮已按下，单向阀翻转 180°。" : "反向按钮松开，单向阀恢复。");
             else if (!GameSession.HiddenUnlocked && FishTouchedCell(room.Level, start.Fish, next.Fish, HiddenCell))
-                status.text = "这里的水不动。";
+                LocalizedLabel.Set(status, "这里的水不动。");
             else if (GameSession.HiddenUnlocked && next.Fish == HiddenCell)
-                status.text = "金色海草在静水中微微发亮。";
+                LocalizedLabel.Set(status, "金色海草在静水中微微发亮。");
             else
-                status.text = "";
+                LocalizedLabel.Set(status, "");
             RefreshGuidance();
         }
 
@@ -1995,7 +1996,7 @@ namespace WaterTurn
             dying = true;
             busy = true;
             interactionAudio.PlayDeath();
-            status.text = reason;
+            LocalizedLabel.Set(status, reason);
             if (Room.Fish != null)
             {
                 Room.Fish.color = Paper;
@@ -2014,7 +2015,7 @@ namespace WaterTurn
             yield return WaterFx.Instance.DeathTide(FishScreenPoint(), opening: true);
             respawning = false;
             busy = false;
-            status.text = "已回到潮汐大厅起点。";
+            LocalizedLabel.Set(status, "已回到潮汐大厅起点。");
         }
 
         Vector2 FishScreenPoint() => view.WorldToScreenPoint(
@@ -2182,11 +2183,11 @@ namespace WaterTurn
             Color fishColor = room.Fish.color;
             Color waterColor = riderWater.color;
             sceneTitle.enabled = true;
-            sceneTitle.text = tutorial
+            LocalizedLabel.Set(sceneTitle, tutorial
                 ? "基础教程"
                 : hidden
                     ? "EX · 回声"
-                    : ChapterThemeTitle(level >= Campaign.VisibleLevels ? Campaign.Chapter(level) : palace);
+                    : ChapterThemeTitle(level >= Campaign.VisibleLevels ? Campaign.Chapter(level) : palace));
             var seal = tutorial ? tutorialSeal : hidden ? hiddenSeaweed : palaceSeals[palace];
             var frames = tutorial
                 ? tutorialPortalIdle
@@ -2298,7 +2299,7 @@ namespace WaterTurn
             bool hasCustomSeaweed = hiddenSeaweedAwakeFrames != null && hiddenSeaweedAwakeFrames.Length > 0;
 
             sceneTitle.enabled = true;
-            sceneTitle.text = "EX · 回声";
+            LocalizedLabel.Set(sceneTitle, "EX · 回声");
             Color titleWarm = new Color32(252, 242, 210, 255);
 
             Sprite glow = GetSoftGlowSprite();
@@ -2550,7 +2551,7 @@ namespace WaterTurn
                 if (hubRippleFrames != null && hubRippleFrames.Length > 0)
                     fishRipple = SpawnFxSprite("FishAbsorbRipple", fishPos, hubRippleFrames[0], 1.85f, 14);
                 if (status != null)
-                    status.text = $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。";
+                    LocalizedLabel.Set(status, $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。");
 
                 bool splashSpawned = false;
                 for (float t = 0f; t < beatDuration; t += Time.unscaledDeltaTime)
@@ -2669,9 +2670,9 @@ namespace WaterTurn
                 hudGroup.blocksRaycasts = true;
             }
             if (status != null)
-                status.text = GameSession.HiddenUnlocked
+                LocalizedLabel.Set(status, GameSession.HiddenUnlocked
                     ? "大厅中央的金色海草苏醒了。"
-                    : $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。";
+                    : $"已通关第 {chapter + 1} 章。可继续旋转大厅探索其余宫殿。");
             introActive = false;
             RefreshGuideBeacon();
             ScheduleHubRotatePrompt();
@@ -2751,6 +2752,8 @@ namespace WaterTurn
             var waterTitle = ForgeUi.Fill(ForgeUi.Node(title, "Title Water View"));
             waterTitle.gameObject.AddComponent<RawImage>();
             startTitleWater = waterTitle.gameObject.AddComponent<StartTitleWaterView>();
+            languageButton = (RectTransform)ForgeUi.Button(title, "English", 19, Control, Paper,
+                1116, 30, 132, 44, LocalizedLabel.Toggle).transform;
             titlePrompt = ForgeUi.Label(title, "按任意键继续", 22, Color.white,
                 TextAnchor.MiddleCenter, 320, 650, 640, 42);
         }
@@ -3297,7 +3300,7 @@ namespace WaterTurn
                 hudGroup.blocksRaycasts = true;
             }
             if (status != null)
-                status.text = "潮已归来。可随时在潮汐大厅重游任意章节。";
+                LocalizedLabel.Set(status, "潮已归来。可随时在潮汐大厅重游任意章节。");
             introActive = false;
             RefreshGuideBeacon();
         }
@@ -4155,15 +4158,15 @@ namespace WaterTurn
         {
             if (GameSession.NeedsTutorial)
             {
-                title.text = "潮汐大厅 · 目标 00";
-                goal.text = "从出生点向上游到 00 门下，按 F 进入基础操作教程。";
+                LocalizedLabel.Set(title, "潮汐大厅 · 目标 00");
+                LocalizedLabel.Set(goal, "从出生点向上游到 00 门下，按 F 进入基础操作教程。");
                 return;
             }
             var spec = Palaces[targetChapter];
-            title.text = $"潮汐大厅 · 目标 {(targetChapter + 1):00}";
-            goal.text = overview
+            LocalizedLabel.Set(title, $"潮汐大厅 · 目标 {(targetChapter + 1):00}");
+            LocalizedLabel.Set(goal, overview
                 ? "五座宫殿环绕潮汐大厅。按 Tab 返回探索，或点击下方 1–5 切换提示。"
-                : spec.Guide;
+                : spec.Guide);
         }
 
         void UpdateSpatialGuidance()
@@ -4395,7 +4398,8 @@ namespace WaterTurn
                     var keyboard = Keyboard.current;
                     if (keyboard?.spaceKey.isPressed == true ||
                         keyboard?.anyKey.wasPressedThisFrame == true ||
-                        (Mouse.current?.leftButton.wasPressedThisFrame ?? false))
+                        (Mouse.current?.leftButton.wasPressedThisFrame == true &&
+                         !RectTransformUtility.RectangleContainsScreenPoint(languageButton, Mouse.current.position.ReadValue())))
                         EnterFromStartMenu();
                 }
                 return;
@@ -4862,7 +4866,7 @@ namespace WaterTurn
             busy = false;
             moveRoutine = null;
             ScheduleHubRotatePrompt();
-            status.text = "已恢复到上一步。";
+            LocalizedLabel.Set(status, "已恢复到上一步。");
         }
 
         void ResetStateImmediate()
@@ -4919,7 +4923,7 @@ namespace WaterTurn
             yield return new WaitForSecondsRealtime(WaterFx.BlackHoldSeconds);
             yield return WaterFx.OpenAt(focus);
             busy = false;
-            status.text = "已回到潮汐大厅起点。";
+            LocalizedLabel.Set(status, "已回到潮汐大厅起点。");
         }
 
         void Hint()
@@ -4942,7 +4946,7 @@ namespace WaterTurn
             string destination = tutorial ? "00 教程" : $"第 {targetChapter + 1} 章";
             if ((tutorial && Room.State.Fish == targetExit) || (!tutorial && PalaceAt(Room.State.Fish) == targetChapter))
             {
-                status.text = $"按 F 进入{destination}。";
+                LocalizedLabel.Set(status, $"按 F 进入{destination}。");
                 return;
             }
             string route = FindSwimRoute(Room.Level, Room.State, targetExit);
@@ -4950,11 +4954,11 @@ namespace WaterTurn
                 route = Puzzle.SolveTo(Room.Level, targetExit, Room.State);
             if (string.IsNullOrEmpty(route))
             {
-                status.text = $"当前水路无法到达{destination}。按 Z 回退或 R 重置。";
+                LocalizedLabel.Set(status, $"当前水路无法到达{destination}。按 Z 回退或 R 重置。");
                 return;
             }
             string[] keys = { "↑", "→", "↓", "←", "E 顺时针转", "Q 逆时针转" };
-            status.text = $"去{destination}({route.Length}步)：下一步 {keys[route[0] - '0']}";
+            LocalizedLabel.Set(status, $"去{destination}({route.Length}步)：下一步 {keys[route[0] - '0']}");
         }
 
         public static string FindSwimRoute(Level level, Position start, int targetCell)

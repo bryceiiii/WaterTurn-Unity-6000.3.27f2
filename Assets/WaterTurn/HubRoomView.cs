@@ -322,7 +322,7 @@ namespace WaterTurn
         {
             EnsurePrompt();
             if (promptRoot == null) return;
-            promptText.text = message;
+            LocalizedLabel.Set(promptText, message);
             promptText.color = available
                 ? new Color32(220, 255, 250, 255)
                 : new Color32(156, 174, 175, 235);
@@ -374,7 +374,7 @@ namespace WaterTurn
                 if (door.action == HubDoorAction.Hidden)
                 {
                     bool open = GameSession.HiddenUnlocked;
-                    label.text = open ? "隐藏" : "隐藏 · 锁";
+                    LocalizedLabel.Set(label, open ? "隐藏" : "隐藏 · 锁");
                     label.color = open
                         ? new Color32(255, 214, 140, 255)
                         : new Color32(128, 142, 144, 190);
@@ -382,7 +382,7 @@ namespace WaterTurn
                 else
                 {
                     bool open = HubProgress.ChapterDoorUnlocked(door.chapter);
-                    label.text = "第" + (door.chapter + 1) + "章" + (open ? "" : " · 锁");
+                    LocalizedLabel.Set(label, "第" + (door.chapter + 1) + "章" + (open ? "" : " · 锁"));
                     label.color = open
                         ? new Color32(120, 239, 234, 255)
                         : new Color32(128, 142, 144, 190);

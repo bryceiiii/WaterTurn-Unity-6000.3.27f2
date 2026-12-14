@@ -196,7 +196,15 @@ namespace WaterTurn
             for (int i = 0; i < lines.Length; i++)
             {
                 if (shouldDismiss != null && shouldDismiss()) break;
-                yield return PlaySingleLine(lines[i], shouldDismiss);
+                // A language switch changes both text width and the typewriter character count.
+                bool wasEnglish;
+                do
+                {
+                    wasEnglish = LocalizedLabel.English;
+                    yield return PlaySingleLine(lines[i], () =>
+                        wasEnglish != LocalizedLabel.English || shouldDismiss?.Invoke() == true);
+                }
+                while (wasEnglish != LocalizedLabel.English && shouldDismiss?.Invoke() != true);
                 if (i + 1 < lines.Length && gapBetweenLines > 0f)
                 {
                     for (float t = 0f; t < gapBetweenLines; t += Time.unscaledDeltaTime)
@@ -236,7 +244,9 @@ namespace WaterTurn
             lineGroup.interactable = false;
             lineGroup.blocksRaycasts = false;
 
-            Text prefixText = CreateStyledText(holderRect, "Prefix", line.Prefix, line.TextColor);
+            string prefix = LocalizedLabel.Translate(line.Prefix);
+            string suffix = LocalizedLabel.Translate(line.Suffix);
+            Text prefixText = CreateStyledText(holderRect, "Prefix", prefix, line.TextColor);
             Text suffixText = null;
             RawImage keycapImage = null;
             Texture2D keycapTex = line.HasKeycap ? TutorialKeycaps.Texture : null;
@@ -246,7 +256,7 @@ namespace WaterTurn
             if (useKeycap)
             {
                 float prefixW = prefixText.preferredWidth;
-                suffixText = CreateStyledText(holderRect, "Suffix", line.Suffix, line.TextColor);
+                suffixText = CreateStyledText(holderRect, "Suffix", suffix, line.TextColor);
                 float suffixW = suffixText.preferredWidth;
 
                 contentWidth = prefixW + KeycapSideGap + KeycapSize + KeycapSideGap + suffixW;
@@ -272,13 +282,17 @@ namespace WaterTurn
             else
             {
                 string combined = line.HasKeycap
-                    ? line.Prefix + "W" + line.Suffix
-                    : line.Prefix;
+                    ? prefix + "W" + suffix
+                    : prefix;
                 prefixText.text = combined;
                 contentWidth = prefixText.preferredWidth;
                 prefixText.rectTransform.sizeDelta = new Vector2(contentWidth + 16f, 48f);
                 prefixText.rectTransform.anchoredPosition = new Vector2(0f, TextCenterY);
             }
+
+            float available = rootRect.rect.width * 0.92f;
+            if (available > 0f && contentWidth > available)
+                holderRect.localScale = Vector3.one * (available / contentWidth);
 
             // Feathered luminous hairline anchored just below the text.
             float ruleWidth = Mathf.Clamp(contentWidth * 0.72f, 180f, 520f);
@@ -305,7 +319,7 @@ namespace WaterTurn
             prefixText.text = MaskRichText(prefixSource, 0);
             if (suffixText != null) suffixText.text = MaskRichText(suffixSource, 0);
 
-            float revealDuration = totalSteps / CharsPerSecond;
+            float revealDuration = totalSteps / (LocalizedLabel.English ? 36f : CharsPerSecond);
             float keycapPopElapsed = -1f;
             float elapsed = 0f;
             int lastShown = -1;

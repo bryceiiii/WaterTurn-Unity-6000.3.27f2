@@ -423,7 +423,7 @@ namespace WaterTurn
             rect.anchoredPosition = new Vector2(Mathf.Round(position.x), Mathf.Round(position.y));
             var text = go.GetComponent<Text>();
             text.font = font;
-            text.text = value;
+            LocalizedLabel.Set(text, value);
             text.fontSize = size * CardTextSupersample;
             text.color = color;
             text.alignment = anchor;
@@ -1048,8 +1048,8 @@ namespace WaterTurn
             EventSystem.current?.SetSelectedGameObject(null);
             cardRoot.gameObject.SetActive(true);
             cardRoot.SetAsLastSibling();
-            cardTitle.text = levelTag;
-            cardAction.text = action + "  ↵";
+            LocalizedLabel.Set(cardTitle, levelTag);
+            LocalizedLabel.Set(cardAction, action + "  ↵");
 
             // Reset all 3 slots to permanent carved-stone sockets before sequential pearl reveal.
             for (int i = 0; i < cardBeads.Length; i++)
@@ -1167,8 +1167,8 @@ namespace WaterTurn
         {
             var row = cardRows[index];
             row.group.gameObject.SetActive(true);
-            row.label.text = label;
-            row.value.text = value;
+            LocalizedLabel.Set(row.label, label);
+            LocalizedLabel.Set(row.value, value);
             row.suffix.text = suffix;
             row.suffix.gameObject.SetActive(!string.IsNullOrEmpty(suffix));
             // Position supersampled value box so its visual right edge lands at valueRightOffset.

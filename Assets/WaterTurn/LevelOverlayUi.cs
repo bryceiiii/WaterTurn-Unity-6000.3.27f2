@@ -76,7 +76,7 @@ namespace WaterTurn
 
             main = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(panel.transform, "Actions"));
             int maxBeads = Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount);
-            beadRow = Forge.ForgeUi.Place(Forge.ForgeUi.Node(main, "Header Chapter Beads"), 84, 0, 290, 50);
+            beadRow = Forge.ForgeUi.Place(Forge.ForgeUi.Node(main, "Header Chapter Beads"), 84, 0, 180, 50);
             beadActiveGlow = HubUi.NewImage(beadRow, "ActiveGlow", Vector2.zero, new Vector2(40f, 40f),
                 HubArt.Glow, Color.clear);
             beadActiveGlow.raycastTarget = false;
@@ -134,6 +134,7 @@ namespace WaterTurn
             AddControl("R", inHall ? "重置大厅" : "重开本关", 3);
             AddControl("H", "提示", 4);
             AddControl(inHall ? "Tab" : "Esc", inHall ? "切换潮汐图" : "暂停 / 返回", 5);
+            PixelButton(panel.transform, "English", 15, ButtonBlue, Paper, 268, 8, 104, 35, LocalizedLabel.Toggle);
             music = AddVolume("背景音乐", 117, true, out musicReadout);
             effects = AddVolume("游戏音效", 168, false, out effectsReadout);
             Forge.ForgeUi.Label(displayPage, "显示模式", 16, Paper, TextAnchor.MiddleLeft, 26, 117, 160, 40);
@@ -520,7 +521,7 @@ namespace WaterTurn
             EventSystem.current?.SetSelectedGameObject(null);
             hoveredBead = -1;
             if (beadHoverRing != null) beadHoverRing.gameObject.SetActive(false);
-            confirmMessage.text = message;
+            LocalizedLabel.Set(confirmMessage, message);
             confirmed = action;
             main.gameObject.SetActive(false);
             confirm.gameObject.SetActive(true);
@@ -805,7 +806,7 @@ namespace WaterTurn
             hintStage = 2;
             ApplyHintStageVisibility();
             stage1Section.gameObject.SetActive(false);
-            hintHeaderText.text = "下一步提示";
+            LocalizedLabel.Set(hintHeaderText, "下一步提示");
             StartLiveSolverForStage3();
         }
 
@@ -1211,8 +1212,8 @@ namespace WaterTurn
         {
             EnsureStandaloneBanner();
             if (entryRoutine != null) host.StopCoroutine(entryRoutine);
-            entryTitle.text = "备选关卡完成";
-            entryChapter.text = $"步数 {steps}";
+            LocalizedLabel.Set(entryTitle, "备选关卡完成");
+            LocalizedLabel.Set(entryChapter, $"步数 {steps}");
             entryRoutine = host.StartCoroutine(AnimateTransientBanner(entryBanner, entryGroup, 0.25f, 2.5f, 0.55f));
         }
 
@@ -1585,7 +1586,7 @@ namespace WaterTurn
         void ApplyHintStageVisibility()
         {
             if (hintHeaderText != null)
-                hintHeaderText.text = $"提示 · {hintStage} / 2";
+                LocalizedLabel.Set(hintHeaderText, $"提示 · {hintStage} / 2");
             if (stage3Section != null)
                 stage3Section.gameObject.SetActive(hintStage >= 2);
 
@@ -1594,7 +1595,7 @@ namespace WaterTurn
                 bool canAdvance = hintStage < 2;
                 hintAdvanceButton.gameObject.SetActive(canAdvance);
                 if (canAdvance && hintAdvanceLabel != null)
-                    hintAdvanceLabel.text = "推演当前下一步 (2/2)";
+                    LocalizedLabel.Set(hintAdvanceLabel, "推演当前下一步 (2/2)");
             }
 
             if (hintStage < 2) StopSolver();
@@ -1880,7 +1881,7 @@ namespace WaterTurn
             go.transform.SetParent(parent, false);
             var text = go.GetComponent<Text>();
             text.font = HubUi.Font;
-            text.text = content;
+            LocalizedLabel.Set(text, content);
             text.fontSize = size;
             text.color = color;
             text.alignment = align;

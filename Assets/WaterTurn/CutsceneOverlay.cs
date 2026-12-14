@@ -145,7 +145,7 @@ namespace WaterTurn
 
             var label = labelGo.GetComponent<Text>();
             label.font = HubUi.Font;
-            label.text = "再按或长按 空格 / Esc 跳过";
+            LocalizedLabel.Set(label, "再按或长按 空格 / Esc 跳过");
             label.fontSize = 16;
             label.color = HintTextColor;
             label.alignment = TextAnchor.MiddleRight;

@@ -63,7 +63,7 @@ namespace WaterTurn
             rt.sizeDelta = box;
             var text = go.GetComponent<Text>();
             text.font = Font;
-            text.text = content;
+            LocalizedLabel.Set(text, content);
             text.fontSize = size;
             text.color = color;
             text.alignment = align;

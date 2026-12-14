@@ -1,0 +1,320 @@
+先游，再转	Swim, Then Turn
+先按 W 上游，再按 E、Q 转动房间。	Swim up with W, then rotate with E or Q.
+汇合与刹车	Merge and Brake
+让两格水汇合。	Merge the two water tiles.
+站泉等水	Wait on the Spring
+利用泉眼固定不动的水格换乘。	Use the fixed spring tile to switch water.
+水过鱼不过	Water Passes, Fish Don't
+转动房间避开地刺。	Rotate the room to avoid the spikes.
+01 / 引水	01 / Channeling
+引水	Channeling
+02 / 开关	02 / Switches
+开关	Switches
+03 / 通行	03 / Passage
+通行	Passage
+04 / 换乘	04 / Transfer
+换乘	Transfer
+05 / 沉箱	05 / Crates
+沉箱	Crates
+EX / 回声	EX / Echo
+回声	Echo
+借水转弯	Turn with Water
+先转动房间，让两格水靠在一起。游到另一格水，再转动房间去出口。	Rotate the room so the two water tiles meet. Swim to the other tile, then rotate to reach the exit.
+海绵与地刺	Sponge and Spikes
+海绵会把流进去的整格水吸干，吸掉就回不来了。两格水缺一不可——先想清楚哪一格是船、哪一格是垫子；地刺只伤鱼。	A sponge drains any water tile that flows into it for good. You need both tiles—decide which is your boat and which is your cushion; spikes only harm the fish.
+一饮而尽	Drink It Dry
+海绵不只是陷阱——它会把顺流撞过来的多格空水一口气全部吸干。先让下方两格空水借地刺顶到上层搭起水桥，游到下侧后一转，让海绵把多余的水一饮而尽，小鱼就能直达出口。	Sponges aren't just traps—they drain multiple empty water tiles that flow into them all at once. Use the spikes to stack the lower two empty tiles upward, swim underneath and rotate so the sponge drinks the excess dry, clearing a path to the exit.
+以水垫刺	Water Cushion
+空水停在尖刺上不会消失，反而能替身后的小鱼挡住尖刺。先换位到空水身后，借尖刺刹住车再顶进顶层两块海绵之间；最后把多余空水送进海绵吸干，游向有水的出口。	Empty water stops safely on spikes and shields the fish behind it. Switch behind the empty water, brake against the spikes to push between the top sponges, then feed the extra water to a sponge and swim to the flooded exit.
+借绵改道	Reroute by Sponge
+先向上换乘，避开起点两侧的地刺。海绵清掉两格水后，观察剩下的水能把小鱼卡在哪些位置。	Switch upward first to avoid the spikes flanking the start. After the sponge clears two water tiles, see where the remaining water can anchor the fish.
+借水开闸	Water-Powered Gate
+先把左室的空水送到墙角，压住时效按钮。右室的小鱼过闸后，沿着折角转向出口。	Send the empty water in the left chamber into the corner to hold the timed button. Once the fish passes the gate on the right, follow the bend to the exit.
+清场再开门	Clear Before Opening
+海绵会把流进去的水吸干，永久少一格。先想清楚哪几股空水会误压按钮，把它们送进海绵，只留一股压住闸门。	Sponges permanently drain any water that enters them. Figure out which empty water tiles would trip the button by mistake, feed them to the sponge, and keep just one to hold the gate.
+指定触发者	Chosen Trigger
+两条滑道都能到按钮，关键是让哪一股水去压。把用不上的空水吸进海绵，压错了闸门就开在没用的那一趟。	Both lanes reach the button—what matters is which water presses it. Drain the unneeded empty water into the sponge, or the gate will open on the wrong turn.
+先铺水，再过闸	Lay Water, Pass Gate
+出口躲在闸门后方右侧，不能一次直穿到达。先放一格空水穿过关闭的石闸在门后铺位接应，再用左列双水卡住时效按钮开闸，趁小鱼被接应水刹停时换乘前往出口。	The exit hides to the right behind the gate, out of reach in one pass. Send an empty water tile through the closed gate to wait behind it, hold the timed button with the two left tiles, then brake against the waiting water and switch toward the exit.
+舍水保位	Sacrifice to Hold
+左下空水紧贴海绵，贸然右转会过早失水陷入死路。先借左下垫水把上方落水卡停在石柱后的安全位，再让垫水功成身退喂给海绵，最后用留下的三格水完成双水卡钮过闸。	The bottom-left water sits right next to a sponge—turning right too soon drains it into a dead end. Use it first to catch the upper water safely behind the pillar, then feed it to the sponge and use the remaining three tiles to hold the button and clear the gate.
+只认一个方向	One Way Only
+箭头只放顺着它的水，逆着、侧着都过不去。水永远朝屏幕下方流，房间转一次箭头也跟着转——所以同一道阀只有一个朝向是通的。	Arrows only let water pass in their direction, blocking reverse or side flow. Water always falls downward while arrows rotate with the room—so each valve only opens in one orientation.
+错位之门	Offset Portals
+两扇蓝色光环是对称互通的传送门：水流进去后会从另一扇门下方流出，被挡时先右后左溢出；小鱼随水下落经过出口即可过关。先换到下方水格，把两格水经左上门送到右上角，再借石柱对准正中出口下落。	The two blue rings are linked portals: water enters one and exits below the other, spilling right then left if blocked; the fish clears the stage by falling past the exit. Switch to the lower tile, route two tiles through the top-left portal to the top-right, then align with the pillar to drop through the center exit.
+认路的阀	Guided by the Valve
+单向阀只放顺着箭头的水，逆着它会像墙一样把水挡住。先让右室的空水借单向阀背面刹停，经传送门送回左室垫在小鱼头顶，换乘后再顺着箭头穿过单向阀直达出口。	A one-way valve blocks reverse flow like a wall. Brake the right chamber's empty water against the back of the valve, send it through the portal above the fish, then switch and ride with the arrow through the valve to the exit.
+绕远按钮	Detour Button
+红钮在左上角，压住它全场阀门才会翻向。合理调度三块水：让其中一块经传送门绕到红钮，再送小鱼穿过翻向后的出口阀。	The red button in the top-left flips every valve when pressed. Route one of your three water tiles through the portal to press it, then guide the fish through the flipped exit valve.
+翻阀过闸	Flip and Pass
+出口被单向阀封住，必须先让空水压住红钮翻转全场阀门。借助传送门与两次游动换乘，先送空水到位，再带小鱼穿阀过关。	The exit is sealed by a one-way valve—press the red button with empty water to flip all valves first. Use the portal and two swim transfers to position the empty water, then lead the fish through.
+弃舟渡桥	Abandon Boat
+左室海绵会把流进去的水吸干。先在左室换乘保住载鱼之水、让旧水功成身退，再借对岸接应水穿过水桥前往出口。	The sponge in the left chamber drains any water that enters it. Switch water there to save your ride and let the old tile go, then use the waiting water across the water bridge to reach the exit.
+夹泉双桥	Spring Between Bridges
+泉眼夹在两座水桥之间，右室海绵就贴在桥边。先清掉右室多余的水并安排好接应位，再借泉眼连穿双桥避开海绵抵达出口。	A spring sits between two water bridges, with a sponge right beside the right bridge. Clear the extra water on the right and set up a landing tile, then use the spring to cross both bridges past the sponge to the exit.
+借位搭桥	Bridge by Gap
+出口左上方的空位，能替另一格水刹住车。泉眼可以安心落脚，但对岸的水还得先停到水桥边。	The empty space up-left of the exit can brake another water tile. You can rest safely on the spring, but the far-side water must stop beside the water bridge first.
+水桥换道	Bridge Transfer
+水桥连接两池水，过鱼不过水。转动房间，让水桥两侧都有水，小鱼才能游过去，再借另一池的水到达出口。	A water bridge links two pools, letting fish cross while blocking water. Rotate the room so water touches both sides of the bridge, swim across, and ride the other pool to the exit.
+水桥渡水	Across the Bridge
+同一套水桥，换一条路：先把水送到水桥两侧，让小鱼游到对岸，再借另一池水到达出口。	Same water bridge, different route: bring water to both sides of the bridge, swim the fish across, then take the other pool to the exit.
+不会走的桥	Unmoving Bridge
+先让水靠上泉眼，再游到桥上。泉眼会留在原地，可以站在上面转动房间，等另一侧的水靠过来。	Bring water up to the spring first, then swim onto it. The spring stays put while you rotate the room and wait for water on the other side.
+借泉转箱	Spring-Fed Crate
+先借泉眼给箱底保水，再把木箱推上重压板。闸门打开后，看看压板下方还留着哪一格。	Use the spring to keep water under the crate, then push it onto the pressure plate. Once the gate opens, check which tile remains below the plate.
+借水双箱	Twin Crates
+把左箱推到海绵上方截住活水。顺着这格水滑到右箱旁，再沿泉眼绕到箱后，把它推上重压板。	Push the left crate above the sponge to catch the flowing water. Slide along it to the right crate, loop around via the spring, and push it onto the pressure plate.
+岔口回环	Forked Loop
+同一格有时要停箱，有时要通行。推箱前，想想下一次换向时小鱼该站在哪里。	The same tile must sometimes hold a crate and sometimes stay clear. Before pushing, think where the fish needs to stand on the next rotation.
+三箱回廊	Three-Crate Corridor
+三块重压板分在回廊各处。先看哪些地方能绕到木箱两侧，哪些地方只能从一端推进去。	Three pressure plates are scattered through the corridor. Check where you can flank a crate and where it can only be pushed from one side.
+叠锁回声	Echoes of the Lock
+把两只木箱分别推离泉眼，在关键位置干化成永久挡水障碍：上箱凌空定型对准石闸，下箱卡住时效按钮；同时别忘了主动喂海绵清场，并提前送空水穿过关闸垫住门后地刺。	Push both crates off the springs to lock them dry at key spots: align the upper crate in midair with the stone gate, and wedge the lower crate onto the timed button. Don't forget to feed the sponge to clear space and send empty water through the closed gate to cover the spikes behind it.
+海绵	Sponge
+吸干流进来的整格水。	Drains any water tile that flows into it.
+地刺	Spikes
+水可直接流过；小鱼碰上地刺会死亡。	Water flows right through; deadly to the fish.
+单向阀	One-Way Valve
+只放行顺着箭头方向的水。	Only lets water pass in the arrow's direction.
+传送门	Portal
+两门对称互通；水流进后从另一门下方流出。	Linked pair; water entering one exits below the other.
+反向按钮	Reverse Button
+让全场单向阀箭头翻转 180°。	Flips all one-way valve arrows by 180°.
+时效按钮	Timed Button
+有水压住时开启石闸门，水离开便关闭。	Opens the stone gate while pressed by water; closes when dry.
+石闸门	Stone Gate
+水可直接流过；闸门关闭时小鱼经过会失败。	Water passes freely; the fish fails if it hits a closed gate.
+泉眼	Spring
+固定不动的水格，旋转房间也不会滑走。	A fixed water tile that stays put when rotating.
+木箱	Crate
+不随重力下落；箱底有水时小鱼可推动。	Ignores gravity; the fish can push it when water is underneath.
+重压板	Pressure Plate
+压住后永久开启闸门。	Permanently opens the gate once pressed.
+水桥	Water Bridge
+过鱼不过水，穿过时落点须有水。	Lets fish pass but blocks water; needs water on the landing side.
+珍珠	Pearl
+先游过去拾取，出口才会开启。	Swim over to collect it to unlock the exit.
+再按或长按 空格 / Esc 跳过	Tap again or hold Space / Esc to skip
+第	Ch.\s
+章 · 	 ·\s
+关卡 	Level\s
+E / Enter   重玩本章	E / Enter   Replay Chapter
+E / Enter   继续本章	E / Enter   Continue Chapter
+Esc 返回中央大厅	Esc   Return to Hub
+一·引水	I · Channeling
+可沿下侧静水道直接游到门前进入 01；也可旋转绕过尖刺 G 进入。	Swim along the lower still water to enter 01, or rotate past spikes G.
+二·开关	II · Switches
+沿大厅静水游进西南竖井，按 E 顺时针转一次让左侧的水压住时效格 s 开闸 D，再游到门前静水格进入 02。	Swim into the SW shaft, press E to rotate clockwise so left water presses sensor s to open gate D, then swim to 02.
+三·通行	III · Passage
+沿大厅静水游至东侧：经传送门 1→2 穿门后向上顺单向阀 ↑ 进入 03。	Swim east in the hub: warp through portal 1→2, then swim up through valve ↑ to enter 03.
+四·换乘	IV · Transfer
+沿北侧静水直抵水桥 M：穿过 M 站上泉眼 o，转室召来内室水换乘进 04。	Swim north to water bridge M: cross M onto spring o, rotate to draw inner water, and transfer to 04.
+五·沉箱	V · Crates
+沿大厅静水游至东南侧：把湿箱 B 推过泉眼 o 压上重压板 X，永久开闸 H 进 05。	Swim SE in the hub: push wet crate B across spring o onto plate X to permanently open gate H for 05.
+静水仍在中央微微发亮。	Still water shimmers softly at the center.
+已从隐藏关返回潮汐大厅。	Returned to Tide Hall from the secret stage.
+已通关第 {0} 章。可继续旋转大厅探索其余宫殿。	Chapter {0} cleared. Keep rotating the hall to explore other palaces.
+已从第 {0} 章返回潮汐大厅。	Returned to Tide Hall from Chapter {0}.
+潮汐大厅	Tide Hall
+旋转大厅并顺水游向五座宫殿入口。	Rotate the hall and swim toward the five palace entrances.
+潮汐图	Tide Map
+暂停	Pause
+完成 00 教程后解锁大厅旋转。	Clear Tutorial 00 to unlock hall rotation.
+只能沿箭头穿过单向阀。	Can only pass a one-way valve along its arrow.
+箱子前方没有可以推入的格子。	No space ahead to push the crate into.
+小鱼只能游向有水的格子。	The fish can only swim into water tiles.
+小鱼撞上了尖刺 —— 冷光一闪。	The fish hit the spikes — a cold flash.
+小鱼碰到了闭合石闸 —— 冷光一闪。	The fish hit a closed stone gate — a cold flash.
+木箱压住重压板，第 5 章石闸 H 已永久打开！	Crate pressed the plate — Ch. 5 stone gate H is permanently open!
+时效感应格被压住，第 3 章石闸 D 已打开。	Timed sensor pressed — Ch. 3 stone gate D is open.
+感应格失去压力，石闸 D 关闭。	Sensor released — stone gate D closed.
+反向按钮已按下，单向阀翻转 180°。	Reverse button pressed — valves flipped 180°.
+反向按钮松开，单向阀恢复。	Reverse button released — valves restored.
+这里的水不动。	The water here stays still.
+金色海草在静水中微微发亮。	Golden seaweed shimmers in the still water.
+已回到潮汐大厅起点。	Returned to the Tide Hall start.
+基础教程	Basics
+EX · 回声	EX · Echo
+大厅中央的金色海草苏醒了。	The golden seaweed at the center has awakened.
+第 {0} 章 · {1}	Ch. {0} · {1}
+按任意键继续	Press any key to continue
+潮退了，五座宫殿的水道也断了	The tide has ebbed, severing the five palaces' channels
+按	Press
+向上游进第00章	to swim up to Ch. 00
+向左游进第01章，唤醒五座宫殿的潮水	to swim left to Ch. 01 and wake the tides
+潮回来了。	The tide has returned.
+潮已归来。可随时在潮汐大厅重游任意章节。	The tide is back. Replay any chapter from Tide Hall anytime.
+沿左下静水游到门前进入第01章	Swim along the bottom-left still water to enter Ch. 01
+游到南侧大门附近，按	At the south gate, press
+旋转房间让水压住按钮打开闸门	to flood the switch and open the gate
+对准东侧传送门按	Face the east portal and press
+乘着水传送过去	to ride the current through
+那里有一座桥，顺着桥游过去	There's a bridge ahead—swim across it
+推一推东南侧木箱，打开闸门	Push the SE crate to open the gate
+大厅中央的金色海草亮了，游过去看看吧	The central golden seaweed is glowing—swim over to check it out
+继续探索潮汐大厅的其余宫殿	Keep exploring the remaining palaces in Tide Hall
+五座宫殿的潮水都醒了	All five palaces' tides are awake
+第一道潮水醒了——往南去第02章	First tide awakened — head south for Ch. 02
+第二座宫殿亮了——往东去第03章	Second palace lit — head east for Ch. 03
+第三道水道通了——往北去第04章	Third channel open — head north for Ch. 04
+只剩最后一座宫殿——往东南去第05章	One palace left — head southeast for Ch. 05
+第 {0} 章的潮水醒了——前往第 {1} 章	Ch. {0} tide awakened — head to Ch. {1}
+进入	Enter
+潮汐大厅 · 目标 00	Tide Hall · Target 00
+从出生点向上游到 00 门下，按 F 进入基础操作教程。	Swim up from spawn to Gate 00 and press F to start the basics tutorial.
+潮汐大厅 · 目标 {0}	Tide Hall · Target {0}
+五座宫殿环绕潮汐大厅。按 Tab 返回探索，或点击下方 1–5 切换提示。	Five palaces surround Tide Hall. Press Tab to return, or click 1–5 below for hints.
+返回探索	Return
+已恢复到上一步。	Undid last move.
+00 教程	00 Tutorial
+第 {0} 章	Ch. {0}
+按 F 进入{0}。	Press F to enter {0}.
+当前水路无法到达{0}。按 Z 回退或 R 重置。	Cannot reach {0} from here. Press Z to undo or R to reset.
+E 顺时针转	E Rotate CW
+Q 逆时针转	Q Rotate CCW
+去{0}({1}步)：下一步 {2}	To {0} ({1} moves): Next {2}
+隐藏关	Secret Stage
+隔栅	Grates
+塞与阀	Plugs & Valves
+回潮	Returning Tide
+开闸	Gatekeeping
+游到任意一座潮心旁，按 E / Enter 进入对应的章节。大厅的水是静水：几条窄水道彼此相通，鱼可以沿水路往来。	Swim beside any Tide Core and press E / Enter to enter its chapter. The hall's still water connects narrow channels for the fish to roam.
+中央大厅 · 四角石室与南北大厅	Central Hall · Corner Chambers & N/S Halls
+先解开本章的机关房。到达潮心后，按 Enter 或 E 连续挑战 	Solve the chamber puzzle first. Reach the Tide Core, then press Enter or E to start\s
+E / Enter   进入隐藏水道	E / Enter   Enter Secret Channel
+潮心沉寂 · 完成第 01 关后开启	Tide Core dormant · Clear Level 01 to unlock
+重玩第	Replay Ch.\s
+共鸣并开始第	Resonate & Start Ch.\s
+章	\0
+E / Enter   进入第	E / Enter   Enter Ch.\s
+潮心沉寂 · 先完成第	Tide Core dormant · Clear Ch.\s
+隐藏潮心正在低声回响。	The secret Tide Core echoes softly.
+潮心与你共鸣。	The Tide Core resonates with you.
+章的潮心已经苏醒。	's Tide Core is awake.
+这道潮心还没有回应。	This Tide Core does not respond yet.
+隐藏潮心仍在沉睡：先完成全部二十五关。	The secret Tide Core sleeps: clear all 25 levels first.
+潮心沉寂：先完成第	Tide Core dormant: clear Ch.\s
+章的四关。	's levels first.
+已经在潮汐大厅。	Already in Tide Hall.
+潮心已唤醒。	Tide Core awakened.
+潮心	Tide Core
+隐藏	Secret
+隐藏 · 锁	Secret · Locked
+ · 锁	 · Locked
+先完成前一章的四个关卡，这道门才会回应。	Clear the previous chapter's levels to unlock this gate.
+隐藏水道还没有苏醒。	The secret channel is still dormant.
+逆时针	CCW
+顺时针	CW
+撤销	Undo
+向上游	Up
+返回	Back
+音量	Audio
+画面	Display
+操作说明	Controls
+WASD / 方向键	WASD / Arrows
+游动	Swim
+教程后解锁旋转	Rotation unlocks after tutorial
+左转 / 右转	Rotate CCW / CW
+重置大厅	Reset Hall
+重开本关	Restart Level
+提示	Hint
+切换潮汐图	Toggle Tide Map
+暂停 / 返回	Pause / Back
+背景音乐	Music
+游戏音效	SFX
+显示模式	Display Mode
+垂直同步	VSync
+重置进度	Reset Progress
+确定清除所有游戏进度？	Erase all game progress?
+结束游戏	Quit Game
+确定结束游戏？	Quit the game?
+取消	Cancel
+确认	Confirm
+全屏	Fullscreen
+窗口	Windowed
+开启	On
+关闭	Off
+下一步提示	Next-Move Hint
+重开	Restart
+备选关卡完成	Alt Stage Cleared
+步数 {0}	Moves {0}
+卡关时可按\n查看下一步提示	Stuck? Press\nfor next-move hint
+提示 · 1 / 2	Hint · 1 / 2
+推演当前下一步 (2/2)	Solve Next Move (2/2)
+按 H / Esc 收起提示	Press H / Esc to close
+① 观察与机制	① Rules & Mechanics
+先取珍珠，再送小鱼进出口	Get the pearl, then exit
+送小鱼到达出口	Reach the exit
+② 当前局面下一步	② Next Move
+提示 · {0} / 2	Hint · {0} / 2
+无法读取当前局面，建议按 Z 撤销或按 R 重开。	Cannot read current state. Try Z to undo or R to restart.
+小鱼已经到达出口。	The fish has reached the exit.
+正在推演当前局面…	Analyzing current state…
+当前局面较复杂，推演超时。建议按 Z 撤销几步，或按 R 重开本关。	Search timed out. Try Z to undo a few moves or R to restart.
+当前局面已无解。建议按 Z 撤销上一步，或按 R 重开本关。	No solution from here. Try Z to undo or R to restart.
+向上游一格 (W / ↑)	Swim up 1 tile (W / ↑)
+向右游一格 (D / →)	Swim right 1 tile (D / →)
+向下游一格 (S / ↓)	Swim down 1 tile (S / ↓)
+向左游一格 (A / ←)	Swim left 1 tile (A / ←)
+顺时针旋转房间 (E / 空格)	Rotate CW (E / Space)
+逆时针旋转房间	Rotate CCW
+逆时针旋转房间 (Q)	Rotate CCW (Q)
+撤销一步 (Z)	Undo (Z)
+重开本关 (R)	Restart (R)
+返回大厅	Return to Hub
+离开宫殿	Leave Palace
+新纪录	New Best
+重玩  R	Retry  R
+步数	Moves
+最佳	Best
+{0}珠 · {1}步	{0} P · {1} M
+逆时针 / Q	CCW / Q
+顺时针 空格	CW Space
+逆时针 Q	CCW Q
+重力	Gravity
+重力  ↓	Gravity  ↓
+游到潮心旁，按 E / Enter 共鸣。	Swim beside the Tide Core and press E / Enter to resonate.
+把鱼送到黑色圆角出口。	Guide the fish to the dark rounded exit.
+显示面板 ◀	Show Panel ◀
+隐藏面板 ▶	Hide Panel ▶
+海绵把那格水吸了进去 —— 鱼没有水可乘。	The sponge drained that tile — no water left for the fish.
+海绵把那格水吸干了 —— 鱼跟着一起没了。	The sponge drained that tile dry — taking the fish with it.
+小鱼碰到了闸门 —— 冷光一闪。	The fish hit the gate — a cold flash.
+下一关	Next Level
+箱子前面没有可以推入的位置。	No space ahead to push the crate into.
+单向阀只放行顺着箭头的方向，鱼要沿箭头游进去。	One-way valves only allow passage along the arrow.
+鱼只能进入相邻的水格——水桥能穿，但落点必须是水。	The fish can only enter adjacent water—water bridges passable only into water.
+鱼只能进入相邻的水格。	The fish can only enter adjacent water tiles.
+潮心就在旁边。按 E / Enter 共鸣。	Tide Core nearby. Press E / Enter to resonate.
+水已落定。	Water settled.
+备选关卡完成。	Alt stage cleared.
+教学过关，即将进入下一关。	Tutorial cleared — advancing to next stage.
+教程完成，即将进入潮汐大厅。	Tutorials complete — entering Tide Hall.
+隐藏关完成，即将返回大厅。	Secret stage cleared — returning to hub.
+通关！全部二十五关已完成。	Victory! All 25 levels cleared.
+到达出口，即将进入下一关。	Exit reached — advancing to next level.
+本章完成，即将返回地图。	Chapter complete — returning to map.
+小鱼撞上了危险障碍。	The fish hit a hazard.
+海绵吸走了一格水 —— 它不会再回来了。	The sponge drained a water tile — gone for good.
+已收集珍珠。现在可以交付了。	Pearl collected. Head for the exit.
+箱子压住重压格，闸门已打开。	Crate pressed the plate — gate opened.
+时效按钮进水，闸门已打开。	Timed button flooded — gate opened.
+先收集珍珠，出口才会开启。	Collect the pearl first to unlock the exit.
+箱子已穿过传送门，留意另一端的水路。	Crate warped through portal — check the other side.
+箱子已移位，留意新的水路。	Crate shifted — check the new water path.
+当前局面无解	No Solution
+撤回	Undo
+步数 	Moves\s
+这个局面走不到出口。撤销一步，试试另一条路线。	No path to the exit from here. Undo and try another route.
+下一步可以	Next move:
+向上游。	Swim up.
+向右游。	Swim right.
+向下游。	Swim down.
+向左游。	Swim left.
+顺时针转动房间。	Rotate the room CW.
+逆时针转动房间。	Rotate the room CCW.
+先清后渡	Clear the Crossing
+先看哪一格水会挡在小鱼前面，再让海绵腾出位置。两岸都贴上水桥时才能换乘。	Let the sponge clear the blocking tile. Water must touch both ends of the bridge.
+接应之后	After the Crossing
+过桥后先找下一格能载你去出口的水。离开接应水后，试着把它交给海绵。	Find a ride to the exit. Feed the water you left behind to the sponge.
+English	中文
