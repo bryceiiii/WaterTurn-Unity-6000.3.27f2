@@ -145,7 +145,7 @@ namespace WaterTurn
 
             var label = labelGo.GetComponent<Text>();
             label.font = HubUi.Font;
-            LocalizedLabel.Set(label, Application.isMobilePlatform ? "再次轻触或长按屏幕跳过" : "再按或长按 空格 / Esc 跳过");
+            LocalizedLabel.Set(label, WebRuntimeBridge.UseTouchControls ? "再次轻触或长按屏幕跳过" : "再按或长按 空格 / Esc 跳过");
             label.fontSize = 16;
             label.color = HintTextColor;
             label.alignment = TextAnchor.MiddleRight;
@@ -249,6 +249,14 @@ namespace WaterTurn
         {
             if (prepareStarted || player == null) return;
             prepareStarted = true;
+
+            if (WebRuntimeBridge.IsWeChatMiniGame)
+            {
+                // Local StreamingAssets MP4 is excluded from the WeChat MiniGame subpackage;
+                // skip cleanly so startup transitions straight into the Chapter Hall without delay.
+                failed = true;
+                return;
+            }
 
             string url = ResolveStreamingUrl(relativePath, out bool missing);
             if (missing || string.IsNullOrEmpty(url))

@@ -1,5 +1,9 @@
 mergeInto(LibraryManager.library, {
+  WaterTurn_IsWeChatMiniGame: function () {
+    return (typeof GameGlobal !== "undefined" && typeof wx !== "undefined") ? 1 : 0;
+  },
   WaterTurn_ToggleFullscreen: function () {
+    if (typeof GameGlobal !== "undefined" && typeof wx !== "undefined") return;
     if (typeof window.waterTurnToggleFullscreen === "function") {
       window.waterTurnToggleFullscreen();
       return;
@@ -15,6 +19,7 @@ mergeInto(LibraryManager.library, {
     }
   },
   WaterTurn_IsFullscreen: function () {
+    if (typeof GameGlobal !== "undefined" && typeof wx !== "undefined") return 1;
     return (document.fullscreenElement || document.webkitFullscreenElement) ? 1 : 0;
   }
 });

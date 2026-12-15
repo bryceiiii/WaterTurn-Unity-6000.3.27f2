@@ -1383,7 +1383,7 @@ namespace WaterTurn
             var controls = ForgeUi.Place(ForgeUi.Node(hud, "Hub Controls"), 32, 28, 216, 36);
             overviewButton = HubKeyButton(controls, "Tab", "潮汐图", 0, 118, ToggleOverview);
             HubKeyButton(controls, "Esc", "暂停", 125, 91, OpenPause);
-            if (Application.isMobilePlatform)
+            if (WebRuntimeBridge.UseTouchControls)
             {
                 controls.localScale = Vector3.one * 1.45f;
                 palaceLevelPicker.localScale = Vector3.one * 1.8f;
@@ -2760,9 +2760,10 @@ namespace WaterTurn
             var waterTitle = ForgeUi.Fill(ForgeUi.Node(title, "Title Water View"));
             waterTitle.gameObject.AddComponent<RawImage>();
             startTitleWater = waterTitle.gameObject.AddComponent<StartTitleWaterView>();
+            float langX = WebRuntimeBridge.IsWeChatMiniGame ? 960 : 1116;
             languageButton = (RectTransform)ForgeUi.Button(title, "English", 19, Control, Paper,
-                1116, 30, 132, 44, LocalizedLabel.Toggle).transform;
-            titlePrompt = ForgeUi.Label(title, Application.isMobilePlatform ? "轻触屏幕继续" : "按任意键继续", 22, Color.white,
+                langX, 30, 132, 44, LocalizedLabel.Toggle).transform;
+            titlePrompt = ForgeUi.Label(title, WebRuntimeBridge.UseTouchControls ? "轻触屏幕继续" : "按任意键继续", 22, Color.white,
                 TextAnchor.MiddleCenter, 320, 650, 640, 42);
         }
 

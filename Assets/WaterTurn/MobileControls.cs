@@ -33,9 +33,10 @@ namespace WaterTurn
             if (!hall) return;
 
             enter = KeyButton(root, "f", "F  进入", -126, 204, 204, 88).gameObject;
-            KeyButton(root, "z", "撤销", -308, -58, 104, 68);
-            KeyButton(root, "r", "重置", -194, -58, 104, 68);
-            KeyButton(root, "h", "提示", -80, -58, 104, 68);
+            int topRightShift = WebRuntimeBridge.IsWeChatMiniGame ? -168 : 0;
+            KeyButton(root, "z", "撤销", -308 + topRightShift, -58, 104, 68);
+            KeyButton(root, "r", "重置", -194 + topRightShift, -58, 104, 68);
+            KeyButton(root, "h", "提示", -80 + topRightShift, -58, 104, 68);
         }
 
         void Arrow(string key, int index, int x, int y)

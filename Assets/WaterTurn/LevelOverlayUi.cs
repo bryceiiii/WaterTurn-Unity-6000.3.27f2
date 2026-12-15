@@ -128,7 +128,7 @@ namespace WaterTurn
             displayPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Display"));
             controlsPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Controls"));
             bool inHall = leave == null;
-            bool touch = Application.isMobilePlatform;
+            bool touch = WebRuntimeBridge.UseTouchControls;
             AddControl(touch ? "左侧方向键" : "WASD / 方向键", "游动", 0);
             AddControl("Q / E", inHall && GameSession.NeedsTutorial ? "教程后解锁旋转" : "左转 / 右转", 1);
             AddControl(touch ? "按住撤销" : "Z", touch ? "连续撤销" : "撤销", 2);
@@ -863,9 +863,10 @@ namespace WaterTurn
             HubGame.HubKeyButton(pauseAnchor, "Esc", "暂停", 0, 91, OpenPause);
 
             // Question-mark icon button (?)
+            float hintOffsetX = WebRuntimeBridge.IsWeChatMiniGame ? -210f : -24f;
             var qRect = NewAnchoredRect(controls, "Btn_Hint",
                 Vector2.one, Vector2.one, Vector2.one,
-                new Vector2(-24f, -28f), new Vector2(38f, 36f));
+                new Vector2(hintOffsetX, -28f), new Vector2(38f, 36f));
             hintButtonBg = qRect.gameObject.AddComponent<Image>();
             hintButtonBg.sprite = rounded;
             hintButtonBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
@@ -885,7 +886,7 @@ namespace WaterTurn
                 TextAnchor.MiddleCenter, new Vector2(0f, 1f), new Vector2(36f, 34f));
             qText.fontStyle = FontStyle.Bold;
             AddShadowOutline(qText);
-            if (Application.isMobilePlatform)
+            if (WebRuntimeBridge.UseTouchControls)
             {
                 pauseAnchor.localScale = qRect.localScale = Vector3.one * 1.6f;
                 FitTouchControls();
@@ -898,14 +899,14 @@ namespace WaterTurn
             Vector2 offset, Vector2 size, Action onClick, Texture2D keyTexture = null)
         {
             // Put the action row beside pause, away from the left thumb.
-            if (Application.isMobilePlatform)
+            if (WebRuntimeBridge.UseTouchControls)
             {
                 offset = new Vector2(offset.x + 160f, -24f);
                 size.y = 66f;
             }
             var rect = NewAnchoredRect(parent, name,
                 Vector2.zero, Vector2.zero, Vector2.zero, offset, size);
-            if (Application.isMobilePlatform)
+            if (WebRuntimeBridge.UseTouchControls)
                 rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
             var bg = rect.gameObject.AddComponent<Image>();
             bg.color = new Color32(16, 28, 43, 230);

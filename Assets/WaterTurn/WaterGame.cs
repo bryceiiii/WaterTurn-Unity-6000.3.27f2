@@ -400,7 +400,7 @@ namespace WaterTurn
             if (hubMode) EnsureTurnButtons();
             WireHud();
             Load();
-            if (Application.isMobilePlatform && !hubMode)
+            if (WebRuntimeBridge.UseTouchControls && !hubMode)
                 mobileControls = new MobileControls(hudCanvasRect, false);
         }
 
