@@ -77,7 +77,7 @@ namespace WaterTurn.Editor
             PlayerSettings.WebGL.debugSymbolMode = WebGLDebugSymbolMode.Off;
         }
 
-        static (int audioUpdated, int textureUpdated) ApplyWebGLAssetOverrides()
+        internal static (int audioUpdated, int textureUpdated) ApplyWebGLAssetOverrides()
         {
             int audioUpdated = 0;
             int textureUpdated = 0;

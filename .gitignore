@@ -184,3 +184,11 @@ Scenes_backup_*/
 /Marketing/itch_webgl_src/
 /Marketing/*.zip
 /Marketing/media/
+
+# 微信小游戏转换插件导出时生成的临时字体瘦身缓存
+/TextToolDatas/
+
+# 微信小游戏转换插件（第三方开发工具，内嵌包约 133MB，不纳入版本库）。
+# 换机器时在 Package Manager 用 Add package from git URL 安装：
+# https://github.com/wechat-miniprogram/minigame-tuanjie-transform-sdk.git
+/Packages/com.qq.weixin.minigame/
