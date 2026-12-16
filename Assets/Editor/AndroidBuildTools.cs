@@ -1,22 +1,32 @@
+using System;
 using System.IO;
 using System.Linq;
 using UnityEditor;
 using UnityEditor.Build;
 using UnityEditor.Build.Reporting;
+using UnityEngine;
 
 namespace WaterTurn.Editor
 {
     public static class AndroidBuildTools
     {
-        // Run with -batchmode -quit -buildTarget Android -executeMethod WaterTurn.Editor.AndroidBuildTools.BuildApk
+        private const string ProductNameCn = "转潮";
+        private const string CompanyNameCn = "lkkkll的工作室";
+        private const string PackageId = "com.lkkkll.tideturn";
+        private const string IconAssetPath = "Assets/Resources/Art/Fish/WaterTurn logo.png";
+
+        // Run with -batchmode -quit -nographics -buildTarget Android -executeMethod WaterTurn.Editor.AndroidBuildTools.BuildApk
         public static void BuildApk()
         {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
                 throw new BuildFailedException("Start Unity with -buildTarget Android.");
 
             var android = NamedBuildTarget.Android;
-            if (PlayerSettings.GetApplicationIdentifier(android) == "com.DefaultCompany.urp_2d")
-                PlayerSettings.SetApplicationIdentifier(android, "com.waterturn.game");
+            PlayerSettings.companyName = CompanyNameCn;
+            PlayerSettings.productName = ProductNameCn;
+            PlayerSettings.bundleVersion = "1.0.0";
+            PlayerSettings.Android.bundleVersionCode = 1;
+            PlayerSettings.SetApplicationIdentifier(android, PackageId);
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -24,15 +34,41 @@ namespace WaterTurn.Editor
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
             PlayerSettings.allowedAutorotateToPortrait = false;
             PlayerSettings.allowedAutorotateToPortraitUpsideDown = false;
+
+            var iconTex = AssetDatabase.LoadAssetAtPath<Texture2D>(IconAssetPath);
+            if (iconTex != null)
+            {
+                PlayerSettings.SetIcons(NamedBuildTarget.Unknown, new[] { iconTex }, IconKind.Any);
+            }
+
+            // Optional release keystore signing via environment variables (keeps secrets out of git)
+            var ksPath = Environment.GetEnvironmentVariable("WATERTURN_KEYSTORE_PATH");
+            var ksPass = Environment.GetEnvironmentVariable("WATERTURN_KEYSTORE_PASS");
+            var keyAlias = Environment.GetEnvironmentVariable("WATERTURN_KEY_ALIAS");
+            var keyPass = Environment.GetEnvironmentVariable("WATERTURN_KEY_PASS");
+            if (!string.IsNullOrEmpty(ksPath) && File.Exists(ksPath) && !string.IsNullOrEmpty(ksPass))
+            {
+                PlayerSettings.Android.useCustomKeystore = true;
+                PlayerSettings.Android.keystoreName = ksPath;
+                PlayerSettings.Android.keystorePass = ksPass;
+                PlayerSettings.Android.keyaliasName = string.IsNullOrEmpty(keyAlias) ? "tideturn" : keyAlias;
+                PlayerSettings.Android.keyaliasPass = string.IsNullOrEmpty(keyPass) ? ksPass : keyPass;
+            }
+            else
+            {
+                PlayerSettings.Android.useCustomKeystore = false;
+            }
+
             EditorUserBuildSettings.buildAppBundle = false;
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
 
             Directory.CreateDirectory("Builds/Android");
+            var outputPath = "Builds/Android/TideTurn_TapTap_v1.0.0.apk";
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray(),
                 target = BuildTarget.Android,
-                locationPathName = "Builds/Android/WaterTurn.apk",
+                locationPathName = outputPath,
                 options = BuildOptions.None
             });
             if (report.summary.result != BuildResult.Succeeded)

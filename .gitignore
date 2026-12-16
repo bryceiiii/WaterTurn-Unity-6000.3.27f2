@@ -184,6 +184,7 @@ Scenes_backup_*/
 /Marketing/itch_webgl_src/
 /Marketing/*.zip
 /Marketing/media/
+/Marketing/taptap/
 
 # 微信小游戏转换插件导出时生成的临时字体瘦身缓存
 /TextToolDatas/
