@@ -2,6 +2,9 @@ using System;
 using System.Collections;
 using UnityEngine;
 using UnityEngine.UI;
+#if TAPADN_ENABLED && UNITY_ANDROID && !UNITY_EDITOR
+using Dirichlet.Ad;
+#endif
 
 namespace WaterTurn
 {
@@ -18,10 +21,10 @@ namespace WaterTurn
         // TapADN (Dirichlet) 配置：开通 TapADN 后台后填入真实参数，并在
         // PlayerSettings -> Scripting Define Symbols (Android) 添加 TAPADN_ENABLED
         // =====================================================================
-        public const string TapAdnMediaId = "1119837";
+        public const long TapAdnMediaId = 1119837L;
         public const string TapAdnMediaName = "转潮";
         public const string TapAdnMediaKey = "bo2hIpE2ZoAGlbmPFQSJgCnBC0ph7wjy2s3jsXYWpLSy9ljfJiCnjMrV4mc7T96n";
-        public const string TapAdnRewardAdUnitId = "1084794";
+        public const long TapAdnRewardAdUnitId = 1084794L;
 
         /// <summary>
         /// In Unity Editor, set to true to preview the rewarded-ad unlock flow locally.
@@ -144,36 +147,154 @@ namespace WaterTurn
         }
 
 #if TAPADN_ENABLED && UNITY_ANDROID && !UNITY_EDITOR
-        // ---------------------------------------------------------------------
-        // TapADN (Dirichlet) 真实 SDK 接入位：
-        // 导入 TapADN Unity SDK 后，按 SDK 实际命名空间（如 TapTap.TapAd / TapADN）
-        // 取消下方注释即可完成真机激励视频接入。
-        // ---------------------------------------------------------------------
+        DirichletAdNative adNative;
+        DirichletRewardVideoAd cachedRewardAd;
+        bool isLoadingRewardAd;
+        bool sdkInitInProgress;
+
         void InitTapAdnSdk()
         {
-            Debug.Log($"[AdService] TapADN Init requested: mediaId={TapAdnMediaId}, adUnit={TapAdnRewardAdUnitId}");
-            // var config = new TapAdConfig.Builder()
-            //     .MediaId(TapAdnMediaId)
-            //     .MediaName(TapAdnMediaName)
-            //     .MediaKey(TapAdnMediaKey)
-            //     .MediaVersion("1")
-            //     .Channel("TapTap")
-            //     .EnableDebugLog(Debug.isDebugBuild)
-            //     .Build();
-            // TapAdSdk.Init(config, null);
+            if (DirichletAdSdk.IsInitialized || sdkInitInProgress) return;
+            sdkInitInProgress = true;
+
+            var config = new DirichletAdConfig.Builder()
+                .WithMediaId(TapAdnMediaId)
+                .WithMediaName(TapAdnMediaName)
+                .WithMediaKey(TapAdnMediaKey)
+                .EnableDebug(Debug.isDebugBuild)
+                .Build();
+
+            DirichletAdSdk.Init(
+                config,
+                onSuccess: result =>
+                {
+                    sdkInitInProgress = false;
+                    Debug.Log($"[AdService] Dirichlet SDK initialized: {result?.Message}");
+                    DirichletAdSdk.RequestPermissionIfNecessary();
+                    adNative = DirichletAdManager.CreateAdNative();
+                    PreloadTapAdnRewardVideo();
+                },
+                onFailure: error =>
+                {
+                    sdkInitInProgress = false;
+                    Debug.LogError($"[AdService] Dirichlet SDK init failed: {error?.Code} {error?.Message}");
+                });
+        }
+
+        DirichletAdRequest BuildRewardRequest()
+        {
+            return new DirichletAdRequest.Builder()
+                .WithSpaceId(TapAdnRewardAdUnitId)
+                .WithRewardName("level_hints")
+                .WithRewardAmount(1)
+                .Build();
         }
 
         void PreloadTapAdnRewardVideo()
         {
-            // TapAdSdk.LoadRewardVideoAd(TapAdnRewardAdUnitId, ...);
+            if (!DirichletAdSdk.IsInitialized || isLoadingRewardAd) return;
+            if (cachedRewardAd != null && cachedRewardAd.IsLoaded) return;
+
+            if (adNative == null)
+                adNative = DirichletAdManager.CreateAdNative();
+
+            isLoadingRewardAd = true;
+            adNative.LoadRewardVideoAd(
+                BuildRewardRequest(),
+                onLoaded: ad =>
+                {
+                    isLoadingRewardAd = false;
+                    cachedRewardAd = ad;
+                    Debug.Log("[AdService] Rewarded video preloaded.");
+                },
+                onFailure: error =>
+                {
+                    isLoadingRewardAd = false;
+                    Debug.LogWarning($"[AdService] Rewarded video preload failed: {error?.Code} {error?.Message}");
+                });
         }
 
         void ShowTapAdnRewardVideo(Action onRewarded, Action<string> onFailedOrCancelled)
         {
-            // 若预加载广告未就绪，触发重新加载并提示用户稍后重试；
-            // 就绪后调用 Show()，在 OnRewardVerify(rewardVerify == true) 时回调 onRewarded，
-            // 并在 OnAdClose 后自动调用 PreloadTapAdnRewardVideo() 预加载下一条。
-            onFailedOrCancelled?.Invoke("TapADN SDK 尚未导入，请导入 SDK 并配置真实广告位 ID。");
+            if (!DirichletAdSdk.IsInitialized)
+            {
+                InitTapAdnSdk();
+                onFailedOrCancelled?.Invoke("广告组件正在初始化，请稍后再试。");
+                return;
+            }
+
+            if (cachedRewardAd != null && cachedRewardAd.IsLoaded)
+            {
+                var adToShow = cachedRewardAd;
+                cachedRewardAd = null;
+                PresentRewardAd(adToShow, onRewarded, onFailedOrCancelled);
+                return;
+            }
+
+            if (adNative == null)
+                adNative = DirichletAdManager.CreateAdNative();
+
+            isShowingAd = true;
+            adNative.LoadRewardVideoAd(
+                BuildRewardRequest(),
+                onLoaded: ad =>
+                {
+                    isShowingAd = false;
+                    PresentRewardAd(ad, onRewarded, onFailedOrCancelled);
+                },
+                onFailure: error =>
+                {
+                    isShowingAd = false;
+                    Debug.LogWarning($"[AdService] Rewarded video load failed: {error?.Code} {error?.Message}");
+                    onFailedOrCancelled?.Invoke("暂无可用广告，请检查网络后稍后重试。");
+                });
+        }
+
+        void PresentRewardAd(DirichletRewardVideoAd ad, Action onRewarded, Action<string> onFailedOrCancelled)
+        {
+            if (ad == null)
+            {
+                onFailedOrCancelled?.Invoke("广告加载异常，请稍后重试。");
+                PreloadTapAdnRewardVideo();
+                return;
+            }
+
+            isShowingAd = true;
+            bool rewardGranted = false;
+            bool settled = false;
+
+            ad.RewardVerified += args =>
+            {
+                if (args != null && args.IsVerified)
+                    rewardGranted = true;
+            };
+
+            ad.Closed += () =>
+            {
+                isShowingAd = false;
+                try { ad.Destroy(); } catch { }
+                PreloadTapAdnRewardVideo();
+
+                if (settled) return;
+                settled = true;
+                if (rewardGranted)
+                    onRewarded?.Invoke();
+                else
+                    onFailedOrCancelled?.Invoke("未完整观看激励视频，暂未解锁本关提示。");
+            };
+
+            bool shown = ad.Show();
+            if (!shown)
+            {
+                isShowingAd = false;
+                try { ad.Destroy(); } catch { }
+                PreloadTapAdnRewardVideo();
+                if (!settled)
+                {
+                    settled = true;
+                    onFailedOrCancelled?.Invoke("广告展示失败，请稍后重试。");
+                }
+            }
         }
 #endif
 

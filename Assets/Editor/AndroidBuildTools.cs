@@ -27,6 +27,7 @@ namespace WaterTurn.Editor
             PlayerSettings.bundleVersion = "1.0.0";
             PlayerSettings.Android.bundleVersionCode = 1;
             PlayerSettings.SetApplicationIdentifier(android, PackageId);
+            EnsureScriptingDefine(android, "TAPADN_ENABLED");
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
@@ -73,6 +74,15 @@ namespace WaterTurn.Editor
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new BuildFailedException($"Android build {report.summary.result} with {report.summary.totalErrors} errors.");
+        }
+
+        private static void EnsureScriptingDefine(NamedBuildTarget target, string define)
+        {
+            PlayerSettings.GetScriptingDefineSymbols(target, out var defines);
+            if (defines != null && defines.Contains(define)) return;
+            var list = defines != null ? defines.ToList() : new System.Collections.Generic.List<string>();
+            list.Add(define);
+            PlayerSettings.SetScriptingDefineSymbols(target, list.ToArray());
         }
     }
 }
