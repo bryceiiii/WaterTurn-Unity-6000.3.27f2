@@ -18,10 +18,10 @@ namespace WaterTurn
         // TapADN (Dirichlet) 配置：开通 TapADN 后台后填入真实参数，并在
         // PlayerSettings -> Scripting Define Symbols (Android) 添加 TAPADN_ENABLED
         // =====================================================================
-        public const string TapAdnMediaId = "YOUR_MEDIA_ID";
+        public const string TapAdnMediaId = "1119837";
         public const string TapAdnMediaName = "转潮";
-        public const string TapAdnMediaKey = "YOUR_MEDIA_KEY";
-        public const string TapAdnRewardAdUnitId = "YOUR_REWARD_AD_UNIT_ID";
+        public const string TapAdnMediaKey = "bo2hIpE2ZoAGlbmPFQSJgCnBC0ph7wjy2s3jsXYWpLSy9ljfJiCnjMrV4mc7T96n";
+        public const string TapAdnRewardAdUnitId = "1084794";
 
         /// <summary>
         /// In Unity Editor, set to true to preview the rewarded-ad unlock flow locally.
