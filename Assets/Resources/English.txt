@@ -318,7 +318,59 @@ WASD / 方向键	WASD / Arrows
 接应之后	After the Crossing
 过桥后先找下一格能载你去出口的水。离开接应水后，试着把它交给海绵。	Find a ride to the exit. Feed the water you left behind to the sponge.
 English	中文
-??????	Tap to continue
-???????????	Tap again or hold to skip
-????	Hold Undo
-?????	Tap Enter
+开始游戏	Start Game
+点击开始游戏或轻触屏幕继续	Tap Start or anywhere to continue
+点击开始游戏或按任意键继续	Click Start or press any key to continue
+轻触屏幕继续	Tap to continue
+再次轻触或长按屏幕跳过	Tap again or hold to skip
+按住撤销	Hold Undo
+连续撤销	Hold to Undo
+门前点进入	Tap Enter
+进入关卡	Enter Stage
+查看下一步	Next Move
+左侧方向键	Left D-Pad
+旋转房间	Rotate Room
+左转	Turn Left
+右转	Turn Right
+↺ 左转	↺ Left
+↻ 右转	↻ Right
+重置	Reset
+重玩	Replay
+触控	Touch
+按键大小	Button Size
+小	S
+中	M
+大	L
+按键透明度	Button Opacity
+点	Tap
+游到南侧大门附近，点	At the south gate, tap
+对准东侧传送门点	Face the east portal and tap
+从出生点向上游到 00 门下，点「进入」开始基础操作教程。	Swim up from spawn to Gate 00 and tap Enter to start the basics tutorial.
+沿大厅静水游进西南竖井，点一次「右转」让左侧的水压住时效格 s 开闸 D，再游到门前静水格进入 02。	Swim into the SW shaft, tap Turn Right so left water presses sensor s to open gate D, then swim to 02.
+五座宫殿环绕潮汐大厅。点「潮汐图」返回探索，或点击下方 1–5 切换提示。	Five palaces surround Tide Hall. Tap Tide Map to return, or tap 1–5 below for hints.
+点「进入」前往{0}。	Tap Enter for {0}.
+当前水路无法到达{0}。点「撤销」回退或点「重置」。	Cannot reach {0} from here. Tap Undo or Reset.
+卡关时点「提示」\n查看下一步	Stuck? Tap Hint\nfor next move
+再次点「提示」或空白处收起	Tap Hint or outside to close
+无法读取当前局面，建议点「撤销」或点「重开」。	Cannot read current state. Try Undo or Restart.
+当前局面较复杂，推演超时。建议点「撤销」几步，或点「重开」本关。	Search timed out. Try Undo a few moves or Restart.
+当前局面已无解。建议点「撤销」上一步，或点「重开」本关。	No solution from here. Try Undo or Restart.
+向上游一格	Swim up 1 tile
+向右游一格	Swim right 1 tile
+向下游一格	Swim down 1 tile
+向左游一格	Swim left 1 tile
+点「右转」	Tap Turn Right
+点「左转」	Tap Turn Left
+撤销一步	Undo
+当前局面无解 · 可点「撤销」或「重开」	No solution · Tap Undo or Restart
+游到潮心旁，点「进入」共鸣。	Swim beside the Tide Core and tap Enter to resonate.
+潮心就在旁边。点「进入」共鸣。	Tide Core nearby. Tap Enter to resonate.
+轻触屏幕重玩本章	Tap to replay chapter
+轻触屏幕继续本章	Tap to continue chapter
+按返回键回到中央大厅	Press Back to return to Hub
+看视频解锁本关提示 (2/2)	Watch Ad to Unlock Level Hints (2/2)
+推演当前下一步（已解锁）	Solve Next Move (Unlocked)
+推演当前下一步（首步免费）	Solve Next Move (1st Free)
+本关免费首步提示已使用。观看一段激励视频，即可永久解锁本关全部步数提示。	Free first hint used. Watch a short video ad to unlock all hints for this level.
+观看激励视频 · 解锁本关提示	Watch Video · Unlock Level Hints
+未完成观看，暂未解锁本关提示，可重试。	Ad not completed. Hints remain locked—try again.
