@@ -24,24 +24,23 @@ namespace WaterTurn
         static void Bootstrap()
         {
 #if UNITY_ANDROID && !UNITY_EDITOR
-            const bool requireConsent = true;
+            // On Android, native PrivacySplashActivity enforces explicit user consent BEFORE
+            // UnityPlayerActivity is ever launched, so reaching here guarantees consent was granted.
+            AdService.InitializeAfterPrivacyConsent();
+            return;
 #elif UNITY_EDITOR
-            bool requireConsent = ShowInEditorForPreview;
-#else
-            const bool requireConsent = false;
-#endif
-            if (!requireConsent)
-                return;
-
+            if (!ShowInEditorForPreview) return;
             if (HasConsented)
             {
                 AdService.InitializeAfterPrivacyConsent();
                 return;
             }
-
             var go = new GameObject("WaterTurn_PrivacyConsentDialog");
             DontDestroyOnLoad(go);
             go.AddComponent<PrivacyConsentDialog>();
+#else
+            return;
+#endif
         }
 
         void Start()

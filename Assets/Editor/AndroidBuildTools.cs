@@ -24,12 +24,13 @@ namespace WaterTurn.Editor
             var android = NamedBuildTarget.Android;
             PlayerSettings.companyName = CompanyNameCn;
             PlayerSettings.productName = ProductNameCn;
-            PlayerSettings.bundleVersion = "1.0.0";
-            PlayerSettings.Android.bundleVersionCode = 1;
+            PlayerSettings.bundleVersion = "1.0.2";
+            PlayerSettings.Android.bundleVersionCode = 3;
+            PlayerSettings.accelerometerFrequency = 0;
             PlayerSettings.SetApplicationIdentifier(android, PackageId);
             EnsureScriptingDefine(android, "TAPADN_ENABLED");
             PlayerSettings.SetScriptingBackend(android, ScriptingImplementation.IL2CPP);
-            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
+            PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             PlayerSettings.defaultInterfaceOrientation = UIOrientation.AutoRotation;
             PlayerSettings.allowedAutorotateToLandscapeLeft = true;
             PlayerSettings.allowedAutorotateToLandscapeRight = true;
@@ -64,7 +65,7 @@ namespace WaterTurn.Editor
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
 
             Directory.CreateDirectory("Builds/Android");
-            var outputPath = "Builds/Android/TideTurn_TapTap_v1.0.0.apk";
+            var outputPath = "Builds/Android/TideTurn_TapTap_v1.0.2.apk";
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray(),

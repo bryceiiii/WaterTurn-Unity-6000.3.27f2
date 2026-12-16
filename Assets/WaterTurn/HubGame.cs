@@ -362,6 +362,7 @@ namespace WaterTurn
         int startMenuClosedFrame = -1;
         Transform hudCanvas;
         CanvasGroup startMenu;
+        CanvasGroup startGameButtonGroup;
         Text titleSubtitle, titlePrompt;
         RectTransform languageButton;
         Image startWaterBaseImage;
@@ -2763,8 +2764,18 @@ namespace WaterTurn
             float langX = WebRuntimeBridge.IsWeChatMiniGame ? 960 : 1116;
             languageButton = (RectTransform)ForgeUi.Button(title, "English", 19, Control, Paper,
                 langX, 30, 132, 44, LocalizedLabel.Toggle).transform;
-            titlePrompt = ForgeUi.Label(title, WebRuntimeBridge.UseTouchControls ? "轻触屏幕继续" : "按任意键继续", 22, Color.white,
-                TextAnchor.MiddleCenter, 320, 650, 640, 42);
+
+            var startBtn = ForgeUi.Button(title, "开始游戏", 28, new Color32(26, 118, 128, 245), Color.white,
+                480, 562, 320, 68, EnterFromStartMenu);
+            startGameButtonGroup = startBtn.gameObject.AddComponent<CanvasGroup>();
+            var startOutline = startBtn.gameObject.AddComponent<Outline>();
+            startOutline.effectColor = new Color32(142, 252, 244, 190);
+            startOutline.effectDistance = new Vector2(2f, -2f);
+            var startLabel = startBtn.GetComponentInChildren<Text>();
+            if (startLabel != null) startLabel.fontStyle = FontStyle.Bold;
+
+            titlePrompt = ForgeUi.Label(title, WebRuntimeBridge.UseTouchControls ? "点击开始游戏或轻触屏幕继续" : "点击开始游戏或按任意键继续", 20, Color.white,
+                TextAnchor.MiddleCenter, 320, 644, 640, 40);
         }
 
         void EnterFromStartMenu()
@@ -2816,12 +2827,15 @@ namespace WaterTurn
                     titleSubtitle.color = new Color(subStart.r, subStart.g, subStart.b, subStart.a * textFade);
                 if (titlePrompt != null)
                     titlePrompt.color = new Color(promptStart.r, promptStart.g, promptStart.b, promptStart.a * textFade);
+                if (startGameButtonGroup != null)
+                    startGameButtonGroup.alpha = textFade;
                 if (t >= 0.55f && (startTitleWater == null || startTitleWater.IsFlowComplete))
                     break;
                 yield return null;
             }
             if (titleSubtitle != null) titleSubtitle.color = new Color(subStart.r, subStart.g, subStart.b, 0f);
             if (titlePrompt != null) titlePrompt.color = new Color(promptStart.r, promptStart.g, promptStart.b, 0f);
+            if (startGameButtonGroup != null) startGameButtonGroup.alpha = 0f;
             yield return new WaitForSecondsRealtime(0.15f);
 
             // 2. Fade out the water surface to pure dark before transitioning out.
@@ -4402,10 +4416,13 @@ namespace WaterTurn
             {
                 if (!startMenuDismissing)
                 {
-                    float value = .47f + .15f * Mathf.Sin(Time.unscaledTime * 2.8f);
-                    titlePrompt.color = new Color(value, value, value);
+                    float value = .74f + .18f * Mathf.Sin(Time.unscaledTime * 2.8f);
+                    titlePrompt.color = new Color(value * 0.85f, value, value);
                     var keyboard = Keyboard.current;
-                    if (MobileControls.Tapped || keyboard?.spaceKey.isPressed == true ||
+                    var pointer = Pointer.current;
+                    bool pointerTap = pointer != null && pointer.press.wasPressedThisFrame &&
+                        !RectTransformUtility.RectangleContainsScreenPoint(languageButton, pointer.position.ReadValue());
+                    if (MobileControls.Tapped || pointerTap || keyboard?.spaceKey.isPressed == true ||
                         keyboard?.anyKey.wasPressedThisFrame == true ||
                         (Mouse.current?.leftButton.wasPressedThisFrame == true &&
                          !RectTransformUtility.RectangleContainsScreenPoint(languageButton, Mouse.current.position.ReadValue())))
