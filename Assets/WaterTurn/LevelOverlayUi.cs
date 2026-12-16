@@ -31,18 +31,21 @@ namespace WaterTurn
         readonly RectTransform root, main, confirm, beadRow;
         readonly RectTransform audioPage, displayPage, controlsPage;
         readonly Button audioTab, displayTab, controlsTab, screenMode, vsync;
+        readonly Button[] touchSizeButtons;
         readonly Image audioTabWaterline, displayTabWaterline, controlsTabWaterline;
         readonly Button[] beadButtons;
         readonly Image[] beadSockets, beadCores;
         readonly Image beadActiveGlow, beadHoverRing;
         readonly bool[] beadCleared, beadUnlocked;
-        readonly Text confirmMessage, musicReadout, effectsReadout;
-        readonly Slider music, effects;
+        readonly Text confirmMessage, musicReadout, effectsReadout, touchOpacityReadout;
+        readonly Slider music, effects, touchOpacitySlider;
         readonly Sprite buttonArt, tideCrestArt, tideFillArt;
+        readonly bool isTouchMode;
         int beadCount, beadCurrentStep = -1, hoveredBead = -1;
         Action<int> onBeadSelect;
         Coroutine beadAnimRoutine;
         Action confirmed;
+        bool closeOnCancel;
 
         public bool IsOpen => root.gameObject.activeSelf;
 
@@ -67,12 +70,16 @@ namespace WaterTurn
             var panel = Forge.ForgeUi.Place(Forge.ForgeUi.Node(bezel, "Console"), 8, 8, 504, height - 16);
             Forge.ForgeUi.Box(panel, "Header Edge", ButtonBlue, 20, 50, 464, 1);
             Forge.ForgeUi.Label(panel.transform, "暂停", 24, Paper, TextAnchor.MiddleLeft, 20, 0, 120, 50);
+            isTouchMode = WebRuntimeBridge.UseTouchControls;
             var back = PixelButton(panel.transform, "返回", 15, ButtonBlue, Paper, 380, 8, 104, 35, Back);
-            Forge.ForgeUi.Place(Forge.ForgeUi.TextOf(back).rectTransform, 44, 0, 52, 35);
-            var keycap = Forge.ForgeUi.Box(back.transform, "Esc Keycap", Color.white, 6, 6, 36, 24);
-            keycap.sprite = Resources.Load<Sprite>("Art/Tutorial/WideKeycap");
-            if (keycap.sprite == null) keycap.color = ButtonBlue;
-            Forge.ForgeUi.Label(keycap.transform, "Esc", 13, Paper, TextAnchor.MiddleCenter, 0, 0, 36, 19, false);
+            if (!isTouchMode)
+            {
+                Forge.ForgeUi.Place(Forge.ForgeUi.TextOf(back).rectTransform, 44, 0, 52, 35);
+                var keycap = Forge.ForgeUi.Box(back.transform, "Esc Keycap", Color.white, 6, 6, 36, 24);
+                keycap.sprite = Resources.Load<Sprite>("Art/Tutorial/WideKeycap");
+                if (keycap.sprite == null) keycap.color = ButtonBlue;
+                Forge.ForgeUi.Label(keycap.transform, "Esc", 13, Paper, TextAnchor.MiddleCenter, 0, 0, 36, 19, false);
+            }
 
             main = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(panel.transform, "Actions"));
             int maxBeads = Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount);
@@ -119,7 +126,7 @@ namespace WaterTurn
             beadHoverRing.transform.SetAsLastSibling();
             beadRow.gameObject.SetActive(false);
             audioTab = PixelButton(main, "音量", 17, ButtonBlue, Paper, 20, 62, 148, 38, () => ShowPage(Page.Audio));
-            displayTab = PixelButton(main, "画面", 17, ButtonBlue, Paper, 178, 62, 148, 38, () => ShowPage(Page.Display));
+            displayTab = PixelButton(main, isTouchMode ? "触控" : "画面", 17, ButtonBlue, Paper, 178, 62, 148, 38, () => ShowPage(Page.Display));
             controlsTab = PixelButton(main, "操作说明", 17, ButtonBlue, Paper, 336, 62, 148, 38, () => ShowPage(Page.Controls));
             audioTabWaterline = AddTabWaterline(audioTab);
             displayTabWaterline = AddTabWaterline(displayTab);
@@ -128,22 +135,43 @@ namespace WaterTurn
             displayPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Display"));
             controlsPage = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(main, "Controls"));
             bool inHall = leave == null;
-            bool touch = WebRuntimeBridge.UseTouchControls;
+            bool touch = isTouchMode;
             AddControl(touch ? "左侧方向键" : "WASD / 方向键", "游动", 0);
-            AddControl("Q / E", inHall && GameSession.NeedsTutorial ? "教程后解锁旋转" : "左转 / 右转", 1);
+            AddControl(touch ? "左转 / 右转" : "Q / E",
+                inHall && GameSession.NeedsTutorial ? "教程后解锁旋转" : (touch ? "旋转房间" : "左转 / 右转"), 1);
             AddControl(touch ? "按住撤销" : "Z", touch ? "连续撤销" : "撤销", 2);
             AddControl(touch ? (inHall ? "重置" : "重开") : "R", inHall ? "重置大厅" : "重开本关", 3);
-            AddControl(touch ? (inHall ? "门前点进入" : "提示") : "H", touch && inHall ? "进入关卡" : "提示", 4);
+            AddControl(touch ? (inHall ? "门前点进入" : "提示") : "H", touch ? (inHall ? "进入关卡" : "查看下一步") : "提示", 4);
             AddControl(touch ? (inHall ? "潮汐图" : "暂停") : (inHall ? "Tab" : "Esc"), inHall ? "切换潮汐图" : "暂停 / 返回", 5);
             PixelButton(panel.transform, "English", 15, ButtonBlue, Paper, 268, 8, 104, 35, LocalizedLabel.Toggle);
             music = AddVolume("背景音乐", 117, true, out musicReadout);
             effects = AddVolume("游戏音效", 168, false, out effectsReadout);
-            Forge.ForgeUi.Label(displayPage, "显示模式", 16, Paper, TextAnchor.MiddleLeft, 26, 117, 160, 40);
-            screenMode = PixelButton(displayPage, "", 16, ButtonBlue, Paper, 320, 117, 164, 40, ToggleFullscreen);
-            if (!WebRuntimeBridge.IsWebGLBuild)
+            if (isTouchMode)
             {
-                Forge.ForgeUi.Label(displayPage, "垂直同步", 16, Paper, TextAnchor.MiddleLeft, 26, 168, 160, 40);
-                vsync = PixelButton(displayPage, "", 16, ButtonBlue, Paper, 320, 168, 164, 40, ToggleVSync);
+                Forge.ForgeUi.Label(displayPage, "按键大小", 16, Paper, TextAnchor.MiddleLeft, 26, 117, 150, 40);
+                string[] sizeLabels = { "小", "中", "大" };
+                touchSizeButtons = new Button[3];
+                for (int i = 0; i < 3; i++)
+                {
+                    int preset = i;
+                    touchSizeButtons[i] = PixelButton(displayPage, sizeLabels[i], 16, ButtonBlue, Paper,
+                        236 + i * 84, 117, 76, 40, () =>
+                        {
+                            MobileControls.SetScalePreset(preset);
+                            RefreshTouchControlsPage();
+                        });
+                }
+                touchOpacitySlider = AddTouchOpacitySlider("按键透明度", 168, out touchOpacityReadout);
+            }
+            else
+            {
+                Forge.ForgeUi.Label(displayPage, "显示模式", 16, Paper, TextAnchor.MiddleLeft, 26, 117, 160, 40);
+                screenMode = PixelButton(displayPage, "", 16, ButtonBlue, Paper, 320, 117, 164, 40, ToggleFullscreen);
+                if (!WebRuntimeBridge.IsWebGLBuild)
+                {
+                    Forge.ForgeUi.Label(displayPage, "垂直同步", 16, Paper, TextAnchor.MiddleLeft, 26, 168, 160, 40);
+                    vsync = PixelButton(displayPage, "", 16, ButtonBlue, Paper, 320, 168, 164, 40, ToggleVSync);
+                }
             }
 
             Forge.ForgeUi.Box(main, "Action Separator", ButtonBlue, 20, 226, 464, 1);
@@ -258,6 +286,72 @@ namespace WaterTurn
             return slider;
         }
 
+        Slider AddTouchOpacitySlider(string caption, int y, out Text readout)
+        {
+            var recess = Forge.ForgeUi.Box(displayPage, "Touch Opacity Recess", Plate, 20, y - 2, 464, 42);
+            ApplySkin(recess, buttonArt);
+            Forge.ForgeUi.Label(displayPage, caption, 16, Paper, TextAnchor.MiddleLeft, 34, y, 112, 38);
+            var track = Forge.ForgeUi.Box(displayPage, caption, ButtonBlue, 152, y + 9, 264, 20, raycast: true);
+            ApplySkin(track, buttonArt);
+            track.pixelsPerUnitMultiplier = 9f;
+            var fillArea = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(track.transform, "Fill Rail"));
+            const float inset = 17f;
+            fillArea.offsetMin = new Vector2(inset, 4);
+            fillArea.offsetMax = new Vector2(-inset, -4);
+            var fill = Forge.ForgeUi.Box(fillArea, "Opacity Fill", Aqua, 0, 0, 0, 0);
+            Forge.ForgeUi.Fill(fill.rectTransform);
+            if (tideFillArt != null)
+            {
+                fill.sprite = tideFillArt;
+                fill.type = Image.Type.Tiled;
+                fill.pixelsPerUnitMultiplier = 6.25f;
+                fill.color = Color.white;
+            }
+            var handleRail = Forge.ForgeUi.Fill(Forge.ForgeUi.Node(track.transform, "Handle Rail"));
+            handleRail.offsetMin = new Vector2(inset, 0);
+            handleRail.offsetMax = new Vector2(-inset, 0);
+            var handleArt = tideCrestArt ?? Resources.Load<Sprite>("Art/Pause/ConsoleKnob");
+            var handle = HubUi.NewImage(handleRail, "Tide Crest", Vector2.up, Vector2.one * 24f, handleArt, Color.white);
+            handle.preserveAspect = true;
+            handle.raycastTarget = true;
+            var slider = track.gameObject.AddComponent<Slider>();
+            slider.minValue = 0.30f;
+            slider.maxValue = 1.00f;
+            slider.targetGraphic = handle;
+            slider.fillRect = fill.rectTransform;
+            slider.handleRect = handle.rectTransform;
+            readout = Forge.ForgeUi.Label(displayPage, "", 16, Aqua, TextAnchor.MiddleRight, 424, y, 48, 38, false);
+            var label = readout;
+            slider.value = MobileControls.Opacity;
+            label.text = Percent(slider.value);
+            slider.onValueChanged.AddListener(value =>
+            {
+                MobileControls.SetOpacity(value);
+                label.text = Percent(value);
+            });
+            return slider;
+        }
+
+        void RefreshTouchControlsPage()
+        {
+            if (touchSizeButtons != null)
+            {
+                int current = MobileControls.ScalePreset;
+                for (int i = 0; i < touchSizeButtons.Length; i++)
+                {
+                    bool selected = i == current;
+                    SetButtonTone(touchSizeButtons[i], selected ? TabActive : ButtonBlue);
+                    Forge.ForgeUi.TextOf(touchSizeButtons[i]).color = selected ? Aqua : Paper;
+                }
+            }
+            if (touchOpacitySlider != null)
+            {
+                touchOpacitySlider.SetValueWithoutNotify(MobileControls.Opacity);
+                if (touchOpacityReadout != null)
+                    touchOpacityReadout.text = Percent(touchOpacitySlider.value);
+            }
+        }
+
         static string Percent(float value) => $"{Mathf.RoundToInt(value * 100f)}%";
 
         void SelectTab(Button tab, Image waterline, bool selected)
@@ -276,6 +370,11 @@ namespace WaterTurn
             SelectTab(displayTab, displayTabWaterline, page == Page.Display);
             SelectTab(controlsTab, controlsTabWaterline, page == Page.Controls);
             if (page != Page.Display) return;
+            if (isTouchMode)
+            {
+                RefreshTouchControlsPage();
+                return;
+            }
             Forge.ForgeUi.SetLabel(screenMode, FullscreenEnabled ? "全屏" : "窗口");
             if (vsync != null)
                 Forge.ForgeUi.SetLabel(vsync, QualitySettings.vSyncCount > 0 ? "开启" : "关闭");
@@ -468,6 +567,7 @@ namespace WaterTurn
         {
             EventSystem.current?.SetSelectedGameObject(null);
             confirmed = null;
+            closeOnCancel = false;
             hoveredBead = -1;
             confirm.gameObject.SetActive(false);
             main.gameObject.SetActive(true);
@@ -475,6 +575,7 @@ namespace WaterTurn
             effects.SetValueWithoutNotify(AudioMixConfig.EffectsVolume);
             musicReadout.text = Percent(music.value);
             effectsReadout.text = Percent(effects.value);
+            if (isTouchMode) RefreshTouchControlsPage();
             ShowPage(Page.Audio);
             root.SetAsLastSibling();
             root.gameObject.SetActive(true);
@@ -489,11 +590,27 @@ namespace WaterTurn
             }
         }
 
+        public void OpenQuitConfirm()
+        {
+            StopBeadAnimation();
+            if (beadRow != null) beadRow.gameObject.SetActive(false);
+            closeOnCancel = true;
+            root.SetAsLastSibling();
+            root.gameObject.SetActive(true);
+            Ask("确定结束游戏？", Quit);
+        }
+
         public void Back()
         {
             if (!confirm.gameObject.activeSelf)
             {
                 Close();
+                return;
+            }
+            if (closeOnCancel)
+            {
+                closeOnCancel = false;
+                Close(notifyClosed: false);
                 return;
             }
             EventSystem.current?.SetSelectedGameObject(null);
@@ -594,8 +711,11 @@ namespace WaterTurn
         readonly Func<int> getLevelIndex;
         readonly Func<bool> getIsTutorial;
         readonly Func<int> getTutorialStep;
+        readonly Func<float> getBoardRightCanvasX;
 
         RectTransform controls;
+        RectTransform rightThumbUndoHost;
+        RectTransform mobileTopBar;
         Button undoButton;
         Button restartButton;
         Button hintButton;
@@ -606,6 +726,10 @@ namespace WaterTurn
         Image hintButtonBg;
         Outline hintButtonGlow;
         CanvasGroup undoButtonGroup;
+        bool canUndoState;
+        Rect lastFitSafeArea;
+        Vector2 lastHintCanvasSize;
+        bool hintLayoutDirty;
 
         // Subtle one-shot breathing glow on the ? icon
         Coroutine hintGlowRoutine;
@@ -640,9 +764,12 @@ namespace WaterTurn
         Coroutine hintCalloutRoutine;
 
         // 3-stage Hint dropdown (top-right, below ? button)
+        RectTransform hintBackdrop;
         RectTransform hintPanel;
         CanvasGroup hintPanelGroup;
         Text hintHeaderText;
+        ScrollRect hintScrollRect;
+        LayoutElement hintScrollLayout;
         RectTransform hintContentRoot;
         RectTransform stage1Section;
         RectTransform stage3Section;
@@ -682,7 +809,8 @@ namespace WaterTurn
             Action onRestartClick,
             Action onReturnHubClick,
             Action onExitTutorialClick,
-            Action<int> onSelectChapterStep = null)
+            Action<int> onSelectChapterStep = null,
+            Func<float> getBoardRightCanvasX = null)
         {
             this.host = host;
             this.canvasRoot = canvasRoot;
@@ -702,12 +830,35 @@ namespace WaterTurn
             this.onReturnHubClick = onReturnHubClick;
             this.onExitTutorialClick = onExitTutorialClick;
             this.onSelectChapterStep = onSelectChapterStep;
+            this.getBoardRightCanvasX = getBoardRightCanvasX;
 
             BuildControls();
             BuildChapterBeads();
             BuildHintDropdown();
             BuildPauseMenu();
             audio?.BindButtons(controls);
+            MobileControls.PreferencesChanged += OnTouchPreferencesChanged;
+        }
+
+        public void Dispose()
+        {
+            MobileControls.PreferencesChanged -= OnTouchPreferencesChanged;
+        }
+
+        void OnTouchPreferencesChanged()
+        {
+            ApplyTouchUndoStyle();
+            hintLayoutDirty = true;
+            if (IsHintOpen) LayoutHintPanel();
+        }
+
+        void ApplyTouchUndoStyle()
+        {
+            if (!WebRuntimeBridge.UseTouchControls) return;
+            if (rightThumbUndoHost != null)
+                rightThumbUndoHost.localScale = Vector3.one * MobileControls.EffectiveClusterScale(canvasRoot);
+            if (undoButtonGroup != null)
+                undoButtonGroup.alpha = (canUndoState ? 1f : 0.52f) * MobileControls.Opacity;
         }
 
         public void OnLevelLoaded()
@@ -729,8 +880,12 @@ namespace WaterTurn
 
         public void RefreshUndoInteractable(bool canUndo)
         {
+            canUndoState = canUndo;
             if (undoButton != null) undoButton.interactable = canUndo;
-            if (undoButtonGroup != null) undoButtonGroup.alpha = canUndo ? 1f : 0.68f;
+            if (undoButtonGroup != null)
+                undoButtonGroup.alpha = WebRuntimeBridge.UseTouchControls
+                    ? (canUndo ? 1f : 0.52f) * MobileControls.Opacity
+                    : (canUndo ? 1f : 0.68f);
         }
 
         public void OnBoardStateChanged()
@@ -776,6 +931,9 @@ namespace WaterTurn
             stage1Section.gameObject.SetActive(true);
             ApplyHintStageVisibility();
             hintPanel.gameObject.SetActive(true);
+            LayoutHintPanel();
+            if (hintBackdrop != null && controls != null)
+                hintBackdrop.SetSiblingIndex(controls.GetSiblingIndex());
             hintPanel.SetAsLastSibling();
             if (controls != null) controls.SetAsLastSibling();
             ApplyHintButtonVisual(active: true);
@@ -788,6 +946,7 @@ namespace WaterTurn
             StopSolver();
             hintStage = 0;
             if (hintPanel != null) hintPanel.gameObject.SetActive(false);
+            if (hintBackdrop != null) hintBackdrop.gameObject.SetActive(false);
             ApplyHintButtonVisual(active: false);
         }
 
@@ -832,6 +991,73 @@ namespace WaterTurn
             controls = NewAnchoredRect(canvasRoot, "Level Controls", Vector2.zero, Vector2.one,
                 Vector2.one * .5f, Vector2.zero, Vector2.zero);
 
+            bool touch = WebRuntimeBridge.UseTouchControls;
+            if (touch)
+            {
+                rightThumbUndoHost = NewAnchoredRect(controls, "RightThumbUndoHost",
+                    Vector2.right, Vector2.right, Vector2.right, Vector2.zero, Vector2.zero);
+                var undoPlate = MobileControls.ActionPlate(rightThumbUndoHost, "Btn_Undo", "撤销",
+                    MobileControls.UndoPosition, MobileControls.UndoSize);
+                undoPlate.rectTransform.anchorMin = undoPlate.rectTransform.anchorMax = Vector2.right;
+                undoButton = MobileControls.TouchButton(undoPlate);
+                undoButton.onClick.AddListener(() =>
+                {
+                    ClearSelection();
+                    onUndoClick?.Invoke();
+                });
+                undoButtonGroup = undoButton.gameObject.AddComponent<CanvasGroup>();
+                var trigger = undoButton.gameObject.AddComponent<EventTrigger>();
+                AddPointerEvent(trigger, EventTriggerType.PointerDown, onUndoDown);
+                AddPointerEvent(trigger, EventTriggerType.PointerExit, onUndoExit);
+                AddPointerEvent(trigger, EventTriggerType.PointerUp, onUndoUp);
+
+                float refScale = MobileControls.ReferenceScale(canvasRoot);
+                mobileTopBar = NewAnchoredRect(controls, "MobileTopBar",
+                    Vector2.up, Vector2.up, Vector2.up, new Vector2(20f, -20f), new Vector2(316f, 58f));
+                mobileTopBar.localScale = Vector3.one * refScale;
+
+                BuildMobileTopButton(mobileTopBar, "Btn_Pause", "暂停", 0f, 98f, OpenPause);
+                restartButton = BuildMobileTopButton(mobileTopBar, "Btn_Restart", "重开", 108f, 98f, () =>
+                {
+                    ClearSelection();
+                    onRestartClick?.Invoke();
+                });
+                hintKeyButton = BuildMobileTopButton(mobileTopBar, "Btn_HintKey", "提示", 216f, 98f, ToggleQuickHint);
+                hintKeyBg = hintKeyButton.GetComponent<Image>();
+                hintKeyGlow = hintKeyButton.gameObject.AddComponent<Outline>();
+                hintKeyGlow.effectColor = new Color32(126, 238, 232, 0);
+                hintKeyGlow.effectDistance = new Vector2(1.5f, 1.5f);
+
+                float hintOffsetX = -(20f + MobileControls.WeChatCapsuleRightInset());
+                var qRect = NewAnchoredRect(controls, "Btn_Hint",
+                    Vector2.one, Vector2.one, Vector2.one,
+                    new Vector2(hintOffsetX, -20f), new Vector2(58f, 58f));
+                qRect.localScale = Vector3.one * refScale;
+                hintButtonBg = qRect.gameObject.AddComponent<Image>();
+                hintButtonBg.sprite = rounded;
+                hintButtonBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
+                PausePanel.ApplySkin(hintButtonBg, hintButtonArt);
+                hintButtonBg.color = GlassBg;
+                hintButtonGlow = qRect.gameObject.AddComponent<Outline>();
+                hintButtonGlow.effectColor = BorderTint;
+                hintButtonGlow.effectDistance = new Vector2(1.5f, 1.5f);
+                hintButtonGroup = qRect.gameObject.AddComponent<CanvasGroup>();
+
+                hintButton = qRect.gameObject.AddComponent<Button>();
+                hintButton.targetGraphic = hintButtonBg;
+                ConfigureButtonTransition(hintButton);
+                hintButton.onClick.AddListener(ToggleHint);
+
+                var qText = HubUi.NewText(qRect, "QuestionMark", "?", 28, AccentCyan,
+                    TextAnchor.MiddleCenter, new Vector2(0f, 1f), new Vector2(54f, 54f));
+                qText.fontStyle = FontStyle.Bold;
+                AddShadowOutline(qText);
+
+                ApplyTouchUndoStyle();
+                FitTouchControls();
+                return;
+            }
+
             undoButton = BuildActionButton(controls, "Btn_Undo", "Z", 2, "撤销",
                 new Vector2(24f, 24f), new Vector2(112f, 48f), () =>
                 {
@@ -839,10 +1065,10 @@ namespace WaterTurn
                     onUndoClick?.Invoke();
                 });
             undoButtonGroup = undoButton.gameObject.AddComponent<CanvasGroup>();
-            var trigger = undoButton.gameObject.AddComponent<EventTrigger>();
-            AddPointerEvent(trigger, EventTriggerType.PointerDown, onUndoDown);
-            AddPointerEvent(trigger, EventTriggerType.PointerExit, onUndoExit);
-            AddPointerEvent(trigger, EventTriggerType.PointerUp, onUndoUp);
+            var pcTrigger = undoButton.gameObject.AddComponent<EventTrigger>();
+            AddPointerEvent(pcTrigger, EventTriggerType.PointerDown, onUndoDown);
+            AddPointerEvent(pcTrigger, EventTriggerType.PointerExit, onUndoExit);
+            AddPointerEvent(pcTrigger, EventTriggerType.PointerUp, onUndoUp);
 
             restartButton = BuildActionButton(controls, "Btn_Restart", "R", 7, "重开",
                 new Vector2(146f, 24f), new Vector2(112f, 48f), () =>
@@ -863,51 +1089,71 @@ namespace WaterTurn
             HubGame.HubKeyButton(pauseAnchor, "Esc", "暂停", 0, 91, OpenPause);
 
             // Question-mark icon button (?)
-            float hintOffsetX = WebRuntimeBridge.IsWeChatMiniGame ? -210f : -24f;
-            var qRect = NewAnchoredRect(controls, "Btn_Hint",
+            var qRectPc = NewAnchoredRect(controls, "Btn_Hint",
                 Vector2.one, Vector2.one, Vector2.one,
-                new Vector2(hintOffsetX, -28f), new Vector2(38f, 36f));
-            hintButtonBg = qRect.gameObject.AddComponent<Image>();
+                new Vector2(-24f, -28f), new Vector2(38f, 36f));
+            hintButtonBg = qRectPc.gameObject.AddComponent<Image>();
             hintButtonBg.sprite = rounded;
             hintButtonBg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
             PausePanel.ApplySkin(hintButtonBg, hintButtonArt);
             hintButtonBg.color = GlassBg;
-            hintButtonGlow = qRect.gameObject.AddComponent<Outline>();
+            hintButtonGlow = qRectPc.gameObject.AddComponent<Outline>();
             hintButtonGlow.effectColor = BorderTint;
             hintButtonGlow.effectDistance = new Vector2(1.5f, 1.5f);
-            hintButtonGroup = qRect.gameObject.AddComponent<CanvasGroup>();
+            hintButtonGroup = qRectPc.gameObject.AddComponent<CanvasGroup>();
 
-            hintButton = qRect.gameObject.AddComponent<Button>();
+            hintButton = qRectPc.gameObject.AddComponent<Button>();
             hintButton.targetGraphic = hintButtonBg;
             ConfigureButtonTransition(hintButton);
             hintButton.onClick.AddListener(ToggleHint);
 
-            var qText = HubUi.NewText(qRect, "QuestionMark", "?", 21, AccentCyan,
+            var qTextPc = HubUi.NewText(qRectPc, "QuestionMark", "?", 21, AccentCyan,
                 TextAnchor.MiddleCenter, new Vector2(0f, 1f), new Vector2(36f, 34f));
-            qText.fontStyle = FontStyle.Bold;
-            AddShadowOutline(qText);
-            if (WebRuntimeBridge.UseTouchControls)
-            {
-                pauseAnchor.localScale = qRect.localScale = Vector3.one * 1.6f;
-                FitTouchControls();
-            }
+            qTextPc.fontStyle = FontStyle.Bold;
+            AddShadowOutline(qTextPc);
         }
 
-        public void FitTouchControls() => MobileControls.FitSafeArea(controls);
+        Button BuildMobileTopButton(RectTransform parent, string name, string caption, float x, float width, Action onClick)
+        {
+            var rect = NewAnchoredRect(parent, name,
+                Vector2.up, Vector2.up, Vector2.up, new Vector2(x, 0f), new Vector2(width, 58f));
+            var bg = rect.gameObject.AddComponent<Image>();
+            bg.sprite = rounded;
+            bg.type = rounded != null ? Image.Type.Sliced : Image.Type.Simple;
+            PausePanel.ApplySkin(bg, hintButtonArt);
+            bg.color = HintButtonTone(new Color32(28, 60, 76, 236));
+            var btn = MobileControls.TouchButton(bg);
+            if (onClick != null) btn.onClick.AddListener(() => onClick());
+            var label = HubUi.NewText(rect, "Label", caption, 23, PaperText,
+                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(width - 8f, 54f));
+            label.fontStyle = FontStyle.Bold;
+            AddShadowOutline(label);
+            return btn;
+        }
+
+        public void FitTouchControls()
+        {
+            MobileControls.FitSafeArea(controls);
+            lastFitSafeArea = Screen.safeArea;
+        }
+
+        public void RefreshHintLayoutIfNeeded()
+        {
+            var canvasRect = canvasRoot as RectTransform;
+            Vector2 canvasSize = canvasRect != null ? canvasRect.rect.size : Vector2.zero;
+            bool changed = Screen.safeArea != lastFitSafeArea || canvasSize != lastHintCanvasSize || hintLayoutDirty;
+            if (!changed) return;
+            if (WebRuntimeBridge.UseTouchControls) FitTouchControls();
+            lastHintCanvasSize = canvasSize;
+            hintLayoutDirty = false;
+            if (IsHintOpen) LayoutHintPanel();
+        }
 
         Button BuildActionButton(RectTransform parent, string name, string keyLabel, int keyIndex, string actionLabel,
             Vector2 offset, Vector2 size, Action onClick, Texture2D keyTexture = null)
         {
-            // Put the action row beside pause, away from the left thumb.
-            if (WebRuntimeBridge.UseTouchControls)
-            {
-                offset = new Vector2(offset.x + 160f, -24f);
-                size.y = 66f;
-            }
             var rect = NewAnchoredRect(parent, name,
                 Vector2.zero, Vector2.zero, Vector2.zero, offset, size);
-            if (WebRuntimeBridge.UseTouchControls)
-                rect.anchorMin = rect.anchorMax = rect.pivot = Vector2.up;
             var bg = rect.gameObject.AddComponent<Image>();
             bg.color = new Color32(16, 28, 43, 230);
 
@@ -997,7 +1243,10 @@ namespace WaterTurn
                     hintKeyPulseRoutine = null;
                 }
                 if (hintKeyButton != null) hintKeyButton.transform.localScale = Vector3.one;
-                if (hintKeyBg != null) hintKeyBg.color = new Color32(16, 28, 43, 230);
+                if (hintKeyBg != null)
+                    hintKeyBg.color = WebRuntimeBridge.UseTouchControls
+                        ? HintButtonTone(new Color32(28, 60, 76, 236))
+                        : (Color)new Color32(16, 28, 43, 230);
                 if (hintKeyGlow != null)
                 {
                     hintKeyGlow.effectColor = new Color32(126, 238, 232, 0);
@@ -1017,7 +1266,10 @@ namespace WaterTurn
                 if (IsAnyOverlayOpen)
                 {
                     if (hintKeyButton != null) hintKeyButton.transform.localScale = Vector3.one;
-                    if (hintKeyBg != null) hintKeyBg.color = new Color32(16, 28, 43, 230);
+                    if (hintKeyBg != null)
+                        hintKeyBg.color = WebRuntimeBridge.UseTouchControls
+                            ? HintButtonTone(new Color32(28, 60, 76, 236))
+                            : (Color)new Color32(16, 28, 43, 230);
                     if (hintKeyGlow != null) hintKeyGlow.effectColor = new Color32(126, 238, 232, 0);
                     yield return null;
                     continue;
@@ -1028,7 +1280,15 @@ namespace WaterTurn
                 if (hintKeyButton != null)
                     hintKeyButton.transform.localScale = Vector3.one * Mathf.Lerp(1f, 1.075f, k);
                 if (hintKeyBg != null)
-                    hintKeyBg.color = Color32.Lerp(new Color32(16, 28, 43, 230), new Color32(34, 82, 98, 245), k);
+                {
+                    Color idle = WebRuntimeBridge.UseTouchControls
+                        ? HintButtonTone(new Color32(28, 60, 76, 236))
+                        : (Color)new Color32(16, 28, 43, 230);
+                    Color active = WebRuntimeBridge.UseTouchControls
+                        ? HintButtonTone(new Color32(46, 112, 128, 245))
+                        : (Color)new Color32(34, 82, 98, 245);
+                    hintKeyBg.color = Color.Lerp(idle, active, k);
+                }
                 if (hintKeyGlow != null)
                 {
                     hintKeyGlow.effectColor = new Color32(126, 238, 232, (byte)Mathf.RoundToInt(Mathf.Lerp(70f, 235f, k)));
@@ -1352,20 +1612,31 @@ namespace WaterTurn
             bg.color = new Color32(14, 33, 44, 240);
             bg.raycastTarget = false;
 
-            var hintTex = Resources.Load<Texture2D>("Art/Tutorial/HintKey");
-            if (hintTex != null)
+            if (WebRuntimeBridge.UseTouchControls)
             {
-                var keyRect = HubUi.NewRect(hintCallout, "H", new Vector2(-104f, 0f), Vector2.one * 60f);
-                var keyImage = keyRect.gameObject.AddComponent<RawImage>();
-                keyImage.texture = hintTex;
-                keyImage.raycastTarget = false;
+                var txt = HubUi.NewText(hintCallout, "Caption", "卡关时点「提示」\n查看下一步", 23, Color.white,
+                    TextAnchor.MiddleCenter, Vector2.zero, new Vector2(264f, 66f));
+                var outline = txt.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color32(3, 12, 18, 255);
+                outline.effectDistance = new Vector2(2f, -2f);
             }
+            else
+            {
+                var hintTex = Resources.Load<Texture2D>("Art/Tutorial/HintKey");
+                if (hintTex != null)
+                {
+                    var keyRect = HubUi.NewRect(hintCallout, "H", new Vector2(-104f, 0f), Vector2.one * 60f);
+                    var keyImage = keyRect.gameObject.AddComponent<RawImage>();
+                    keyImage.texture = hintTex;
+                    keyImage.raycastTarget = false;
+                }
 
-            var txt = HubUi.NewText(hintCallout, "Caption", "卡关时可按\n查看下一步提示", 23, Color.white,
-                TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(210f, 66f));
-            var outline = txt.gameObject.AddComponent<Outline>();
-            outline.effectColor = new Color32(3, 12, 18, 255);
-            outline.effectDistance = new Vector2(2f, -2f);
+                var txt = HubUi.NewText(hintCallout, "Caption", "卡关时可按\n查看下一步提示", 23, Color.white,
+                    TextAnchor.MiddleCenter, new Vector2(26f, 0f), new Vector2(210f, 66f));
+                var outline = txt.gameObject.AddComponent<Outline>();
+                outline.effectColor = new Color32(3, 12, 18, 255);
+                outline.effectDistance = new Vector2(2f, -2f);
+            }
 
             hintCalloutRoutine = host.StartCoroutine(
                 AnimateTransientBanner(hintCallout, hintCalloutGroup, 0.25f, 4.2f, 0.55f, destroyOnEnd: true));
@@ -1461,6 +1732,17 @@ namespace WaterTurn
 
         void BuildHintDropdown()
         {
+            hintBackdrop = NewAnchoredRect(canvasRoot, "HintBackdrop",
+                Vector2.zero, Vector2.one, Vector2.one * .5f, Vector2.zero, Vector2.zero);
+            var backdropImg = hintBackdrop.gameObject.AddComponent<Image>();
+            backdropImg.color = new Color(0f, 0f, 0f, 0f);
+            backdropImg.raycastTarget = true;
+            var backdropBtn = hintBackdrop.gameObject.AddComponent<Button>();
+            backdropBtn.transition = Selectable.Transition.None;
+            backdropBtn.navigation = new Navigation { mode = Navigation.Mode.None };
+            backdropBtn.onClick.AddListener(CloseHint);
+            hintBackdrop.gameObject.SetActive(false);
+
             hintPanel = NewAnchoredRect(canvasRoot, "HintDropdown",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
                 new Vector2(-20f, -66f), new Vector2(HintWidth, 180f));
@@ -1499,16 +1781,40 @@ namespace WaterTurn
 
             hintHeaderText = CreateFlowText(header, "Title", "提示 · 1 / 2", 22, PaperText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(hintHeaderText.gameObject, 140f, 32f, flexibleWidth: 1f);
+            AddLayoutSize(hintHeaderText.gameObject, 100f, 32f, flexibleWidth: 1f);
 
             var closeBtn = CreateInlineButton(header, "Close", "×", 20, new Color32(28, 56, 68, 220),
                 PaperText, 32f, 30f, CloseHint);
             AddLayoutSize(closeBtn.gameObject, 32f, 30f, flexibleWidth: 0f);
 
-            // Dynamic content container
-            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup));
+            // Scrollable content area so narrow/short spaces never collide with bottom-right Undo
+            var scrollGo = new GameObject("HintScroll", typeof(RectTransform), typeof(ScrollRect), typeof(LayoutElement));
+            var scrollRectTransform = (RectTransform)scrollGo.transform;
+            scrollRectTransform.SetParent(hintPanel, false);
+            hintScrollLayout = scrollGo.GetComponent<LayoutElement>();
+            hintScrollLayout.minHeight = 60f;
+            hintScrollLayout.preferredHeight = 120f;
+            hintScrollLayout.flexibleWidth = 1f;
+
+            var viewportGo = new GameObject("Viewport", typeof(RectTransform), typeof(RectMask2D), typeof(Image));
+            var viewportRect = (RectTransform)viewportGo.transform;
+            viewportRect.SetParent(scrollRectTransform, false);
+            viewportRect.anchorMin = Vector2.zero;
+            viewportRect.anchorMax = Vector2.one;
+            viewportRect.offsetMin = Vector2.zero;
+            viewportRect.offsetMax = Vector2.zero;
+            var viewportImg = viewportGo.GetComponent<Image>();
+            viewportImg.color = new Color(0f, 0f, 0f, 0f);
+            viewportImg.raycastTarget = true;
+
+            var contentGo = new GameObject("Content", typeof(RectTransform), typeof(VerticalLayoutGroup), typeof(ContentSizeFitter));
             hintContentRoot = (RectTransform)contentGo.transform;
-            hintContentRoot.SetParent(hintPanel, false);
+            hintContentRoot.SetParent(viewportRect, false);
+            hintContentRoot.anchorMin = new Vector2(0f, 1f);
+            hintContentRoot.anchorMax = new Vector2(1f, 1f);
+            hintContentRoot.pivot = new Vector2(0.5f, 1f);
+            hintContentRoot.anchoredPosition = Vector2.zero;
+            hintContentRoot.sizeDelta = Vector2.zero;
             var contentLayout = contentGo.GetComponent<VerticalLayoutGroup>();
             contentLayout.spacing = 8f;
             contentLayout.childAlignment = TextAnchor.UpperLeft;
@@ -1516,16 +1822,28 @@ namespace WaterTurn
             contentLayout.childControlHeight = true;
             contentLayout.childForceExpandWidth = true;
             contentLayout.childForceExpandHeight = false;
+            var contentFitter = contentGo.GetComponent<ContentSizeFitter>();
+            contentFitter.horizontalFit = ContentSizeFitter.FitMode.Unconstrained;
+            contentFitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            hintScrollRect = scrollGo.GetComponent<ScrollRect>();
+            hintScrollRect.viewport = viewportRect;
+            hintScrollRect.content = hintContentRoot;
+            hintScrollRect.horizontal = false;
+            hintScrollRect.vertical = false;
+            hintScrollRect.movementType = ScrollRect.MovementType.Clamped;
+            hintScrollRect.scrollSensitivity = 24f;
 
             // Footer advance button
             hintAdvanceButton = CreateInlineButton(hintPanel, "AdvanceHint", "推演当前下一步 (2/2)", 18,
-                BtnPrimary, PaperText, HintWidth - 28f, 40f, AdvanceHintStage);
-            AddLayoutSize(hintAdvanceButton.gameObject, HintWidth - 28f, 40f, flexibleWidth: 1f);
+                BtnPrimary, PaperText, 200f, 40f, AdvanceHintStage);
+            AddLayoutSize(hintAdvanceButton.gameObject, 120f, 40f, flexibleWidth: 1f);
             hintAdvanceLabel = hintAdvanceButton.GetComponentInChildren<Text>(true);
 
-            var footerHint = CreateFlowText(hintPanel, "KeyCue", "按 H / Esc 收起提示", 15, MutedText,
-                TextAnchor.MiddleCenter, FontStyle.Normal);
-            AddLayoutSize(footerHint.gameObject, HintWidth - 28f, 24f, flexibleWidth: 1f);
+            var footerHint = CreateFlowText(hintPanel, "KeyCue",
+                WebRuntimeBridge.UseTouchControls ? "再次点「提示」或空白处收起" : "按 H / Esc 收起提示",
+                15, MutedText, TextAnchor.MiddleCenter, FontStyle.Normal);
+            AddLayoutSize(footerHint.gameObject, 120f, 24f, flexibleWidth: 1f);
 
             audio?.BindButtons(hintPanel);
             hintPanel.gameObject.SetActive(false);
@@ -1554,24 +1872,23 @@ namespace WaterTurn
             var goalText = CreateFlowText(goalRow, "GoalText",
                 level.Pearl >= 0 ? "先取珍珠，再送小鱼进出口" : "送小鱼到达出口",
                 18, PaperText, TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(goalText.gameObject, 140f, 36f, flexibleWidth: 1f);
+            AddLayoutSize(goalText.gameObject, 100f, 36f, flexibleWidth: 1f);
 
             // Mechanism rows: [Mechanism Sprite Icon] + concise rule text
             var mechanisms = LevelHints.CollectMechanisms(level);
             for (int i = 0; i < mechanisms.Count; i++)
             {
                 var spec = mechanisms[i];
-                string plainDesc = spec.Name + "：" + spec.Description;
                 string richDesc = $"<color=#FFE28A>{spec.Name}：</color>{spec.Description}";
-                int estLines = Mathf.Max(1, Mathf.CeilToInt(plainDesc.Length / 17f));
-                float rowH = Mathf.Max(44f, estLines * 24f + 8f);
-                var mRow = CreateLayoutRow(stage1, "Mech_" + spec.Kind, rowH, 8f);
+                var mRow = CreateAutoHeightRow(stage1, "Mech_" + spec.Kind, 38f, 8f);
                 var icon = LevelHints.CreateMechanismIcon(mRow, spec.Kind, 32f, board, rounded);
                 AddLayoutSize(icon.gameObject, 32f, 32f, flexibleWidth: 0f);
                 var desc = CreateFlowText(mRow, "Desc", richDesc,
                     17, PaperText, TextAnchor.MiddleLeft, FontStyle.Normal);
                 desc.lineSpacing = 1.18f;
-                AddLayoutSize(desc.gameObject, 200f, rowH, flexibleWidth: 1f);
+                var descLe = desc.gameObject.AddComponent<LayoutElement>();
+                descLe.minWidth = 80f;
+                descLe.flexibleWidth = 1f;
             }
 
             // ----- Stage 2: Live Solver Next Move -----
@@ -1642,7 +1959,9 @@ namespace WaterTurn
             var snapshot = getLivePosition();
             if (level == null || snapshot == null)
             {
-                RenderStage3DeadEnd("无法读取当前局面，建议按 Z 撤销或按 R 重开。");
+                RenderStage3DeadEnd(WebRuntimeBridge.UseTouchControls
+                    ? "无法读取当前局面，建议点「撤销」或点「重开」。"
+                    : "无法读取当前局面，建议按 Z 撤销或按 R 重开。");
                 return;
             }
 
@@ -1650,7 +1969,7 @@ namespace WaterTurn
             {
                 var done = CreateFlowText(stage3Body, "Done", "小鱼已经到达出口。", 18, AccentCyan,
                     TextAnchor.MiddleLeft, FontStyle.Bold);
-                AddLayoutSize(done.gameObject, 240f, 26f, flexibleWidth: 1f);
+                AddLayoutSize(done.gameObject, 120f, 26f, flexibleWidth: 1f);
                 ForceHintLayoutRebuild();
                 return;
             }
@@ -1667,7 +1986,7 @@ namespace WaterTurn
 
             var searching = CreateFlowText(stage3Body, "Searching", "正在推演当前局面…", 17, MutedText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(searching.gameObject, 240f, 26f, flexibleWidth: 1f);
+            AddLayoutSize(searching.gameObject, 120f, 26f, flexibleWidth: 1f);
             ForceHintLayoutRebuild();
 
             solverRoutine = host.StartCoroutine(SolveCurrentPositionRoutine(level, snapshot));
@@ -1714,16 +2033,20 @@ namespace WaterTurn
             {
                 var done = CreateFlowText(stage3Body, "Done", "小鱼已经到达出口。", 18, AccentCyan,
                     TextAnchor.MiddleLeft, FontStyle.Bold);
-                AddLayoutSize(done.gameObject, 240f, 26f, flexibleWidth: 1f);
+                AddLayoutSize(done.gameObject, 120f, 26f, flexibleWidth: 1f);
             }
             else if (timedOut)
             {
-                RenderStage3DeadEnd("当前局面较复杂，推演超时。建议按 Z 撤销几步，或按 R 重开本关。");
+                RenderStage3DeadEnd(WebRuntimeBridge.UseTouchControls
+                    ? "当前局面较复杂，推演超时。建议点「撤销」几步，或点「重开」本关。"
+                    : "当前局面较复杂，推演超时。建议按 Z 撤销几步，或按 R 重开本关。");
             }
             else
             {
                 hintedStates.Add(Puzzle.Key(snapshot));
-                RenderStage3DeadEnd("当前局面已无解。建议按 Z 撤销上一步，或按 R 重开本关。");
+                RenderStage3DeadEnd(WebRuntimeBridge.UseTouchControls
+                    ? "当前局面已无解。建议点「撤销」上一步，或点「重开」本关。"
+                    : "当前局面已无解。建议按 Z 撤销上一步，或按 R 重开本关。");
             }
 
             ForceHintLayoutRebuild();
@@ -1732,6 +2055,7 @@ namespace WaterTurn
         void RenderStage3NextMove(Move nextMove)
         {
             var row = CreateLayoutRow(stage3Body, "MoveRow", 38f, 8f);
+            bool touch = WebRuntimeBridge.UseTouchControls;
 
             int keycapIndex = nextMove == Move.TurnLeft ? 0
                 : nextMove == Move.Turn ? 1
@@ -1741,7 +2065,7 @@ namespace WaterTurn
                 : 6; // Right = D (index 6)
 
             var tex = TutorialKeycaps.Texture;
-            if (tex != null)
+            if (!touch && tex != null)
             {
                 var capHolder = HubUi.NewRect(row, "Keycap", Vector2.zero, Vector2.one * 32f);
                 AddLayoutSize(capHolder.gameObject, 32f, 32f, flexibleWidth: 0f);
@@ -1752,12 +2076,12 @@ namespace WaterTurn
             int arrowIndex = -1;
             switch (nextMove)
             {
-                case Move.Up: symbol = "↑"; arrowIndex = 0; label = "向上游一格 (W / ↑)"; break;
-                case Move.Right: symbol = "→"; arrowIndex = 1; label = "向右游一格 (D / →)"; break;
-                case Move.Down: symbol = "↓"; arrowIndex = 2; label = "向下游一格 (S / ↓)"; break;
-                case Move.Left: symbol = "←"; arrowIndex = 3; label = "向左游一格 (A / ←)"; break;
-                case Move.Turn: symbol = "↻"; label = "顺时针旋转房间 (E / 空格)"; break;
-                default: symbol = "↺"; label = tex != null ? "逆时针旋转房间" : "逆时针旋转房间 (Q)"; break;
+                case Move.Up: symbol = "↑"; arrowIndex = 0; label = touch ? "向上游一格" : "向上游一格 (W / ↑)"; break;
+                case Move.Right: symbol = "→"; arrowIndex = 1; label = touch ? "向右游一格" : "向右游一格 (D / →)"; break;
+                case Move.Down: symbol = "↓"; arrowIndex = 2; label = touch ? "向下游一格" : "向下游一格 (S / ↓)"; break;
+                case Move.Left: symbol = "←"; arrowIndex = 3; label = touch ? "向左游一格" : "向左游一格 (A / ←)"; break;
+                case Move.Turn: symbol = "↻"; label = touch ? "点「右转」" : "顺时针旋转房间 (E / 空格)"; break;
+                default: symbol = "↺"; label = touch ? "点「左转」" : (tex != null ? "逆时针旋转房间" : "逆时针旋转房间 (Q)"); break;
             }
 
             var arrowTex = arrowIndex >= 0 ? TutorialKeycaps.ArrowTexture : null;
@@ -1782,7 +2106,7 @@ namespace WaterTurn
 
             var moveTxt = CreateFlowText(row, "MoveLabel", label, 19, PaperText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(moveTxt.gameObject, 160f, 36f, flexibleWidth: 1f);
+            AddLayoutSize(moveTxt.gameObject, 110f, 36f, flexibleWidth: 1f);
         }
 
         void RenderStage3AdUnlockPrompt(int levelIndex, string statusNote)
@@ -1798,7 +2122,7 @@ namespace WaterTurn
 
             var actions = CreateLayoutRow(stage3Body, "AdActions", 38f, 8f);
             var watchBtn = CreateInlineButton(actions, "WatchRewardAd", "观看激励视频 · 解锁本关提示", 16,
-                BtnPrimary, AccentCyan, 260f, 38f, () =>
+                BtnPrimary, AccentCyan, 160f, 38f, () =>
                 {
                     AdService.ShowRewardedHintAd(
                         onRewarded: () =>
@@ -1817,7 +2141,7 @@ namespace WaterTurn
                             }
                         });
                 });
-            AddLayoutSize(watchBtn.gameObject, 260f, 38f, flexibleWidth: 1f);
+            AddLayoutSize(watchBtn.gameObject, 140f, 38f, flexibleWidth: 1f);
             audio?.BindButtons(actions);
         }
 
@@ -1829,8 +2153,9 @@ namespace WaterTurn
 
             var actions = CreateLayoutRow(stage3Body, "DeadEndActions", 36f, 8f);
             bool canUndoNow = undoButton != null && undoButton.interactable;
-            var undoBtn = CreateInlineButton(actions, "UndoNow", "撤销一步 (Z)", 16, BtnIdle, PaperText,
-                140f, 36f, () =>
+            bool touch = WebRuntimeBridge.UseTouchControls;
+            var undoBtn = CreateInlineButton(actions, "UndoNow", touch ? "撤销一步" : "撤销一步 (Z)", 16, BtnIdle, PaperText,
+                100f, 36f, () =>
                 {
                     CloseHint();
                     onUndoClick?.Invoke();
@@ -1841,15 +2166,15 @@ namespace WaterTurn
                 var cg = undoBtn.gameObject.AddComponent<CanvasGroup>();
                 cg.alpha = 0.45f;
             }
-            AddLayoutSize(undoBtn.gameObject, 140f, 36f, flexibleWidth: 1f);
+            AddLayoutSize(undoBtn.gameObject, 96f, 36f, flexibleWidth: 1f);
 
-            var restartBtn = CreateInlineButton(actions, "RestartNow", "重开本关 (R)", 16, BtnDanger, PaperText,
-                140f, 36f, () =>
+            var restartBtn = CreateInlineButton(actions, "RestartNow", touch ? "重开本关" : "重开本关 (R)", 16, BtnDanger, PaperText,
+                100f, 36f, () =>
                 {
                     CloseHint();
                     onRestartClick?.Invoke();
                 });
-            AddLayoutSize(restartBtn.gameObject, 140f, 36f, flexibleWidth: 1f);
+            AddLayoutSize(restartBtn.gameObject, 96f, 36f, flexibleWidth: 1f);
 
             audio?.BindButtons(actions);
         }
@@ -1872,8 +2197,78 @@ namespace WaterTurn
 
         void ForceHintLayoutRebuild()
         {
-            if (hintContentRoot != null) LayoutRebuilder.ForceRebuildLayoutImmediate(hintContentRoot);
-            if (hintPanel != null) LayoutRebuilder.ForceRebuildLayoutImmediate(hintPanel);
+            if (hintPanel == null) return;
+            LayoutHintPanel();
+        }
+
+        void LayoutHintPanel()
+        {
+            if (hintPanel == null) return;
+            var rootRect = canvasRoot as RectTransform;
+            float canvasW = rootRect != null && rootRect.rect.width > 100f ? rootRect.rect.width : 1280f;
+            float canvasH = rootRect != null && rootRect.rect.height > 100f ? rootRect.rect.height : 800f;
+            lastHintCanvasSize = new Vector2(canvasW, canvasH);
+
+            bool touch = WebRuntimeBridge.UseTouchControls;
+            float safeRightMargin = controls != null ? (1f - controls.anchorMax.x) * canvasW : 0f;
+            float safeTopMargin = controls != null ? (1f - controls.anchorMax.y) * canvasH : 0f;
+            float safeBottomMargin = controls != null ? controls.anchorMin.y * canvasH : 0f;
+
+            float rightInset = safeRightMargin + 16f;
+            float refScale = touch ? MobileControls.ReferenceScale(canvasRoot) : 1f;
+            float topInset = safeTopMargin + (touch ? 20f + 58f * refScale + 12f : 66f);
+            float bottomReserved = touch
+                ? safeBottomMargin + MobileControls.RightThumbReservedTop(canvasRoot) + 14f
+                : 24f;
+
+            float panelWidth = HintWidth;
+            bool floatingOverBoard = false;
+            if (touch)
+            {
+                float safeRightX = canvasW * 0.5f - rightInset;
+                float boardRightX = getBoardRightCanvasX != null ? getBoardRightCanvasX() : canvasW * 0.25f;
+                float availableWidth = safeRightX - (boardRightX + 14f);
+                if (availableWidth >= 240f)
+                {
+                    panelWidth = Mathf.Clamp(availableWidth, 240f, HintWidth);
+                }
+                else
+                {
+                    floatingOverBoard = true;
+                    panelWidth = Mathf.Clamp(canvasW * 0.44f, 250f, 340f);
+                }
+            }
+
+            if (hintPanelGroup != null)
+                hintPanelGroup.alpha = floatingOverBoard ? 0.90f : 1f;
+            if (hintBackdrop != null)
+                hintBackdrop.gameObject.SetActive(IsHintOpen && floatingOverBoard);
+
+            hintPanel.sizeDelta = new Vector2(panelWidth, hintPanel.sizeDelta.y);
+            hintPanel.anchoredPosition = new Vector2(-rightInset, -topInset);
+
+            if (hintContentRoot != null)
+            {
+                LayoutRebuilder.ForceRebuildLayoutImmediate(hintContentRoot);
+                float contentH = Mathf.Max(40f, LayoutUtility.GetPreferredHeight(hintContentRoot));
+                float maxPanelHeight = Mathf.Max(180f, canvasH - topInset - bottomReserved);
+                // Padding (24) + Header (34) + KeyCue (24) + Advance (40 if active) + spacings
+                float chromeH = 24f + 34f + 24f + 16f
+                    + (hintAdvanceButton != null && hintAdvanceButton.gameObject.activeSelf ? 48f : 0f);
+                float maxViewportH = Mathf.Max(72f, maxPanelHeight - chromeH);
+                if (hintScrollLayout != null)
+                    hintScrollLayout.preferredHeight = Mathf.Min(contentH, maxViewportH);
+                if (hintScrollRect != null)
+                {
+                    bool overflow = contentH > maxViewportH + 2f;
+                    hintScrollRect.vertical = overflow;
+                    if (!overflow) hintScrollRect.verticalNormalizedPosition = 1f;
+                }
+            }
+
+            LayoutRebuilder.ForceRebuildLayoutImmediate(hintPanel);
+            if (hintContentRoot != null)
+                LayoutRebuilder.ForceRebuildLayoutImmediate(hintContentRoot);
         }
 
         // ----------------------------------------------------------- Pause menu
@@ -1910,7 +2305,24 @@ namespace WaterTurn
 
             var titleText = CreateFlowText(rt, "SectionTitle", title, 18, AccentGold,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
-            AddLayoutSize(titleText.gameObject, 260f, 26f, flexibleWidth: 1f);
+            AddLayoutSize(titleText.gameObject, 120f, 26f, flexibleWidth: 1f);
+            return rt;
+        }
+
+        static RectTransform CreateAutoHeightRow(Transform parent, string name, float minHeight, float spacing)
+        {
+            var go = new GameObject(name, typeof(RectTransform), typeof(HorizontalLayoutGroup));
+            var rt = (RectTransform)go.transform;
+            rt.SetParent(parent, false);
+            var hlg = go.GetComponent<HorizontalLayoutGroup>();
+            hlg.spacing = spacing;
+            hlg.childAlignment = TextAnchor.MiddleLeft;
+            hlg.childControlWidth = true;
+            hlg.childControlHeight = true;
+            hlg.childForceExpandWidth = false;
+            hlg.childForceExpandHeight = false;
+            var le = go.AddComponent<LayoutElement>();
+            le.minHeight = minHeight;
             return rt;
         }
 

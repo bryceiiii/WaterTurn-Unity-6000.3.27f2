@@ -102,7 +102,10 @@ namespace WaterTurn
                     ? new Color32(120, 239, 234, 255)
                     : new Color(1f, 1f, 1f, .18f);
             }
-            LocalizedLabel.Set(prompt, cleared >= Campaign.LevelsPerChapter ? "E / Enter   重玩本章" : "E / Enter   继续本章");
+            bool touch = WebRuntimeBridge.UseTouchControls;
+            LocalizedLabel.Set(prompt, touch
+                ? (cleared >= Campaign.LevelsPerChapter ? "轻触屏幕重玩本章" : "轻触屏幕继续本章")
+                : (cleared >= Campaign.LevelsPerChapter ? "E / Enter   重玩本章" : "E / Enter   继续本章"));
         }
 
         void EnsureVisuals()
@@ -149,7 +152,8 @@ namespace WaterTurn
                 new Color32(255, 208, 132, 255), TextAnchor.MiddleCenter,
                 new Vector2(0f, -150f), new Vector2(680f, 32f));
             prompt.fontStyle = FontStyle.Bold;
-            HubUi.NewText(panel.transform, "Back", "Esc 返回中央大厅", 13,
+            HubUi.NewText(panel.transform, "Back",
+                WebRuntimeBridge.UseTouchControls ? "按返回键回到中央大厅" : "Esc 返回中央大厅", 13,
                 new Color(0.65f, 0.76f, 0.76f, .72f), TextAnchor.MiddleCenter,
                 new Vector2(0f, -184f), new Vector2(680f, 24f));
 

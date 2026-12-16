@@ -360,7 +360,7 @@ namespace WaterTurn
             replayBtn.navigation = new Navigation { mode = Navigation.Mode.None };
             replayBtn.onClick.AddListener(() => cardOutcome = ClearCardOutcome.Replay);
             InteractionAudio.BindButton(replayBtn);
-            NewText(replayImage.rectTransform, "Label", "重玩  R", 24, valCol,
+            NewText(replayImage.rectTransform, "Label", WebRuntimeBridge.UseTouchControls ? "重玩" : "重玩  R", 24, valCol,
                 new Vector2(0f, 0f), new Vector2(170f, 46f), TextAnchor.MiddleCenter, font);
 
             var continueImage = CardImage("Continue", new Vector2(99f, -152f), new Vector2(250f, 52f),

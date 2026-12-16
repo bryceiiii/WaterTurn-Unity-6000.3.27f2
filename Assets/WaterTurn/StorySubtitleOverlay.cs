@@ -248,9 +248,9 @@ namespace WaterTurn
             string suffix = LocalizedLabel.Translate(line.Suffix);
             Text prefixText = CreateStyledText(holderRect, "Prefix", prefix, line.TextColor);
             Text suffixText = null;
-            RawImage keycapImage = null;
+            MaskableGraphic keycapImage = null;
             Texture2D keycapTex = line.HasKeycap ? TutorialKeycaps.Texture : null;
-            bool useKeycap = line.HasKeycap && keycapTex != null;
+            bool useKeycap = line.HasKeycap && (WebRuntimeBridge.UseTouchControls || keycapTex != null);
 
             float contentWidth;
             if (useKeycap)
@@ -259,22 +259,24 @@ namespace WaterTurn
                 suffixText = CreateStyledText(holderRect, "Suffix", suffix, line.TextColor);
                 float suffixW = suffixText.preferredWidth;
 
-                contentWidth = prefixW + KeycapSideGap + KeycapSize + KeycapSideGap + suffixW;
+                keycapImage = TutorialKeycaps.CreateAdaptive(holderRect, "InlineKeycap",
+                    Vector2.zero, KeycapSize, line.KeycapIndex, keycapTex);
+                var keyRect = keycapImage.rectTransform;
+                float keyWidth = Mathf.Max(KeycapSize, keyRect.sizeDelta.x);
+
+                contentWidth = prefixW + KeycapSideGap + keyWidth + KeycapSideGap + suffixW;
                 float cursor = -contentWidth * 0.5f;
 
                 prefixText.rectTransform.sizeDelta = new Vector2(prefixW + 8f, 48f);
                 prefixText.rectTransform.anchoredPosition = new Vector2(cursor + prefixW * 0.5f, TextCenterY);
                 cursor += prefixW + KeycapSideGap;
 
-                keycapImage = TutorialKeycaps.Create(holderRect, "InlineKeycap",
-                    new Vector2(cursor + KeycapSize * 0.5f, TextCenterY), KeycapSize, line.KeycapIndex, keycapTex);
-                var keyRect = keycapImage.rectTransform;
                 keyRect.anchorMin = keyRect.anchorMax = new Vector2(0.5f, 0f);
                 keyRect.pivot = new Vector2(0.5f, 0.5f);
-                keyRect.anchoredPosition = new Vector2(cursor + KeycapSize * 0.5f, TextCenterY);
-                keycapImage.color = new Color(1f, 1f, 1f, 0f);
+                keyRect.anchoredPosition = new Vector2(cursor + keyWidth * 0.5f, TextCenterY);
+                TutorialKeycaps.TintAdaptive(keycapImage, new Color(1f, 1f, 1f, 0f));
                 keyRect.localScale = Vector3.one * 0.55f;
-                cursor += KeycapSize + KeycapSideGap;
+                cursor += keyWidth + KeycapSideGap;
 
                 suffixText.rectTransform.sizeDelta = new Vector2(suffixW + 8f, 48f);
                 suffixText.rectTransform.anchoredPosition = new Vector2(cursor + suffixW * 0.5f, TextCenterY);
@@ -431,7 +433,7 @@ namespace WaterTurn
             return source.Substring(0, visibleChars) + "<color=#00000000>" + source.Substring(visibleChars) + "</color>";
         }
 
-        static void UpdateInlineKeycap(RawImage keycapImage, Line line, ref float popElapsed, float dt)
+        static void UpdateInlineKeycap(MaskableGraphic keycapImage, Line line, ref float popElapsed, float dt)
         {
             if (keycapImage == null || popElapsed < 0f) return;
             popElapsed += dt;
@@ -451,8 +453,8 @@ namespace WaterTurn
             }
 
             keycapImage.rectTransform.localScale = Vector3.one * scale;
-            keycapImage.uvRect = TutorialKeycaps.Frame(line.KeycapIndex, pressed);
-            keycapImage.color = new Color(1f, 1f, 1f, Mathf.Clamp01(p * 1.6f));
+            TutorialKeycaps.SetAdaptiveFrame(keycapImage, line.KeycapIndex, pressed);
+            TutorialKeycaps.TintAdaptive(keycapImage, new Color(1f, 1f, 1f, Mathf.Clamp01(p * 1.6f)));
         }
 
         void OnDestroy()

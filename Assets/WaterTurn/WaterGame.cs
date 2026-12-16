@@ -429,14 +429,14 @@ namespace WaterTurn
             var clockwise = source.GetComponentInChildren<Text>(true);
             if (clockwise != null)
             {
-                LocalizedLabel.Set(clockwise, "顺时针 空格");
+                LocalizedLabel.Set(clockwise, WebRuntimeBridge.UseTouchControls ? "右转" : "顺时针 空格");
                 clockwise.fontSize = 13;
                 FitTurnLabel(clockwise, half, height);
             }
             var counter = clone.GetComponentInChildren<Text>(true);
             if (counter != null)
             {
-                LocalizedLabel.Set(counter, "逆时针 Q");
+                LocalizedLabel.Set(counter, WebRuntimeBridge.UseTouchControls ? "左转" : "逆时针 Q");
                 counter.fontSize = 13;
                 FitTurnLabel(counter, half, height);
             }
@@ -492,7 +492,8 @@ namespace WaterTurn
                     Restart,
                     ReturnToHub,
                     ExitTutorial,
-                    JumpToChapterStep);
+                    JumpToChapterStep,
+                    GetBoardRightCanvasX);
                 undo = overlay.UndoButton;
                 return;
             }
@@ -537,7 +538,7 @@ namespace WaterTurn
 
         void HandleUndoPointerDown(PointerEventData pointer)
         {
-            if (overlay != null && overlay.IsAnyOverlayOpen) return;
+            if (overlay != null && overlay.IsPauseOpen) return;
             if (undoPointerId.HasValue || undo == null || !undo.IsInteractable()) return;
             undoPointerId = pointer.pointerId;
             undoPointerRepeated = false;
@@ -1290,27 +1291,12 @@ namespace WaterTurn
                 if (overlay.IsHintOpen)
                 {
                     unsolvableElapsed = 0f;
-                    if (overlay.IsQuickHintOpen && keyboard != null &&
-                        (keyboard.wKey.wasPressedThisFrame || keyboard.aKey.wasPressedThisFrame ||
-                         keyboard.sKey.wasPressedThisFrame || keyboard.dKey.wasPressedThisFrame ||
-                         keyboard.qKey.wasPressedThisFrame || keyboard.eKey.wasPressedThisFrame ||
-                         keyboard.upArrowKey.wasPressedThisFrame || keyboard.downArrowKey.wasPressedThisFrame ||
-                         keyboard.leftArrowKey.wasPressedThisFrame || keyboard.rightArrowKey.wasPressedThisFrame ||
-                         keyboard.spaceKey.wasPressedThisFrame || keyboard.zKey.wasPressedThisFrame ||
-                         keyboard.rKey.wasPressedThisFrame))
+                    if (keyboard != null && (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame))
                     {
                         overlay.CloseHint();
-                    }
-                    else
-                    {
-                        CancelUndoHold();
-                        if (keyboard != null &&
-                            (keyboard.escapeKey.wasPressedThisFrame || keyboard.hKey.wasPressedThisFrame))
-                        {
-                            overlay.CloseHint();
-                        }
                         return;
                     }
+                    // Allow gameplay while hint is open; OnBoardStateChanged closes the stale hint after a move.
                 }
                 if (overlay.IsPauseOpen)
                 {
@@ -1384,6 +1370,7 @@ namespace WaterTurn
             if ((!pointerHeld && now < keyboardUndoAt) || now < nextUndoRepeatAt || !CanUndo) return;
             if (pointerHeld) undoPointerRepeated = true;
             nextUndoRepeatAt = now + UndoRepeatInterval;
+            overlay?.OnBoardStateChanged();
             StartCoroutine(AnimateUndo(quick: true));
         }
 
@@ -1403,16 +1390,18 @@ namespace WaterTurn
 
         void LateUpdate()
         {
-            if (mobileControls != null) overlay?.FitTouchControls();
+            overlay?.RefreshHintLayoutIfNeeded();
             mobileControls?.Show(!won && !dying && !respawning && !leaving && !inputLocked &&
                 !WaterFx.Busy && !CutsceneOverlay.Active &&
-                (overlay == null || !overlay.IsAnyOverlayOpen || overlay.IsQuickHintOpen));
+                (overlay == null || !overlay.IsPauseOpen));
             waterSurface?.UpdateTransform(geometry);
             UpdateFishUnderwaterVisuals();
         }
 
         void OnDestroy()
         {
+            mobileControls?.Dispose();
+            overlay?.Dispose();
             waterSurface?.Destroy();
             if (fishUnderwaterMaterial != null)
             {
@@ -1529,7 +1518,9 @@ namespace WaterTurn
                 if (idle != null && idle.Length > 0) fishImage.sprite = idle[0];
             }
             Paint(position, position, position.Turn * 90f, 1);
-            SetHudStatus(hubMode ? "游到潮心旁，按 E / Enter 共鸣。" : "把鱼送到黑色圆角出口。");
+            SetHudStatus(hubMode
+                ? (WebRuntimeBridge.UseTouchControls ? "游到潮心旁，点「进入」共鸣。" : "游到潮心旁，按 E / Enter 共鸣。")
+                : "把鱼送到黑色圆角出口。");
             lastActionTime = Time.unscaledTime;
             consecutiveUndos = 0;
             if (!hubMode && restartStreakLevel != index)
@@ -2422,7 +2413,7 @@ namespace WaterTurn
         void Play(Move move, Key tutorialKey = Key.None)
         {
             if (won || busy || dying || position == null) return;
-            if (!hubMode && overlay != null && overlay.IsAnyOverlayOpen) return;
+            if (!hubMode && overlay != null && overlay.IsPauseOpen) return;
             lastActionTime = Time.unscaledTime;
             // 静水大厅：转动没有意义（水一格都不会动），直接忽略，免得把地图转歪。
             if (StillWaterRoom && (move == Move.Turn || move == Move.TurnLeft)) return;
@@ -2543,7 +2534,9 @@ namespace WaterTurn
                 int doorIndex = Array.IndexOf(hubDoorCells, position.Fish);
                 if (doorIndex >= 0)
                 {
-                    SetHudStatus("潮心就在旁边。按 E / Enter 共鸣。");
+                    SetHudStatus(WebRuntimeBridge.UseTouchControls
+                        ? "潮心就在旁边。点「进入」共鸣。"
+                        : "潮心就在旁边。按 E / Enter 共鸣。");
                 }
                 else SetHudStatus("水已落定。");
                 NotifyHubFocus();
@@ -2658,25 +2651,31 @@ namespace WaterTurn
             restartTutorial.pivot = new Vector2(.5f, 1f);
             restartTutorial.anchoredPosition = new Vector2(0, -18f);
 
-            var title = HubUi.NewText(restartTutorial, "Title", "当前局面无解", 22,
-                new Color32(252, 226, 156, 255), TextAnchor.MiddleCenter, new Vector2(-128, 0), new Vector2(144, 56));
+            var title = HubUi.NewText(restartTutorial, "Title",
+                WebRuntimeBridge.UseTouchControls ? "当前局面无解 · 可点「撤销」或「重开」" : "当前局面无解", 22,
+                new Color32(252, 226, 156, 255), TextAnchor.MiddleCenter,
+                WebRuntimeBridge.UseTouchControls ? Vector2.zero : new Vector2(-128, 0),
+                WebRuntimeBridge.UseTouchControls ? new Vector2(430, 56) : new Vector2(144, 56));
             var titleOutline = title.gameObject.AddComponent<Outline>();
             titleOutline.effectColor = new Color32(3, 12, 18, 255);
             titleOutline.effectDistance = new Vector2(2, -2);
 
-            TutorialKeycaps.Create(restartTutorial, "Z", new Vector2(-20, 0), 50, 2, TutorialKeycaps.Texture);
-            var undoCaption = HubUi.NewText(restartTutorial, "Undo Caption", "撤回", 22,
-                Color.white, TextAnchor.MiddleCenter, new Vector2(38, 0), new Vector2(56, 56));
-            var undoOutline = undoCaption.gameObject.AddComponent<Outline>();
-            undoOutline.effectColor = new Color32(3, 12, 18, 255);
-            undoOutline.effectDistance = new Vector2(2, -2);
+            if (!WebRuntimeBridge.UseTouchControls)
+            {
+                TutorialKeycaps.Create(restartTutorial, "Z", new Vector2(-20, 0), 50, 2, TutorialKeycaps.Texture);
+                var undoCaption = HubUi.NewText(restartTutorial, "Undo Caption", "撤回", 22,
+                    Color.white, TextAnchor.MiddleCenter, new Vector2(38, 0), new Vector2(56, 56));
+                var undoOutline = undoCaption.gameObject.AddComponent<Outline>();
+                undoOutline.effectColor = new Color32(3, 12, 18, 255);
+                undoOutline.effectDistance = new Vector2(2, -2);
 
-            TutorialKeycaps.Create(restartTutorial, "R", new Vector2(114, 0), 50, 7, TutorialKeycaps.Texture);
-            var restartCaption = HubUi.NewText(restartTutorial, "Restart Caption", "重开", 22,
-                Color.white, TextAnchor.MiddleCenter, new Vector2(172, 0), new Vector2(56, 56));
-            var restartOutline = restartCaption.gameObject.AddComponent<Outline>();
-            restartOutline.effectColor = new Color32(3, 12, 18, 255);
-            restartOutline.effectDistance = new Vector2(2, -2);
+                TutorialKeycaps.Create(restartTutorial, "R", new Vector2(114, 0), 50, 7, TutorialKeycaps.Texture);
+                var restartCaption = HubUi.NewText(restartTutorial, "Restart Caption", "重开", 22,
+                    Color.white, TextAnchor.MiddleCenter, new Vector2(172, 0), new Vector2(56, 56));
+                var restartOutline = restartCaption.gameObject.AddComponent<Outline>();
+                restartOutline.effectColor = new Color32(3, 12, 18, 255);
+                restartOutline.effectDistance = new Vector2(2, -2);
+            }
 
             if (!IsTutorial)
             {
@@ -3306,6 +3305,13 @@ namespace WaterTurn
             }
         }
 
+        float GetBoardRightCanvasX()
+        {
+            if (current == null || boardCenter == null || cell <= 0f) return 0f;
+            float settledHalfW = current.Width * cell * boardCenter.localScale.x * 0.5f;
+            return boardCenter.anchoredPosition.x + settledHalfW;
+        }
+
         float ComputeCenteredBoardScale(Vector2 canvasSize)
         {
             if (current == null || cell <= 0f) return 1f;
@@ -3503,7 +3509,7 @@ namespace WaterTurn
         }
 #endif
 
-        bool CanUndo => !busy && !leaving && !dying && history.Count > 0 && (hubMode || overlay == null || !overlay.IsAnyOverlayOpen);
+        bool CanUndo => !busy && !leaving && !dying && history.Count > 0 && (hubMode || overlay == null || !overlay.IsPauseOpen);
 
         void Undo()
         {

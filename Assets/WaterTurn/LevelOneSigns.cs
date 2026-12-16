@@ -20,6 +20,7 @@ namespace WaterTurn
         readonly KeySign right;
         readonly KeySign undo;
         readonly KeySign swim;
+        readonly bool isTouch;
 
         bool usedQ;
         bool usedE;
@@ -29,18 +30,39 @@ namespace WaterTurn
 
         public LevelOneSigns(RectTransform boardFrame, Sprite rounded)
         {
+            isTouch = WebRuntimeBridge.UseTouchControls;
             var texture = TutorialKeycaps.Texture;
             var parent = HubUi.NewRect(boardFrame, "Level One Teaching Signs", Vector2.zero, Vector2.zero);
-            left = new KeySign(parent, "Q", "↺", "逆时针", new Vector2(-440, 26), 0, texture, rounded);
-            right = new KeySign(parent, "E", "↻", "顺时针", new Vector2(440, 26), 1, texture, rounded);
-            undo = new KeySign(parent, "Z", "", "撤销", new Vector2(440, -96), 2, texture, rounded);
-            swim = new KeySign(parent, "W", "↑", "向上游", new Vector2(-440, -120), 3, texture, rounded);
+            if (isTouch)
+            {
+                left = new KeySign(parent, 0, rounded);
+                right = new KeySign(parent, 1, rounded);
+                undo = new KeySign(parent, 2, rounded);
+                swim = new KeySign(parent, 3, rounded);
+            }
+            else
+            {
+                left = new KeySign(parent, "Q", "↺", "逆时针", new Vector2(-440, 26), 0, texture, rounded);
+                right = new KeySign(parent, "E", "↻", "顺时针", new Vector2(440, 26), 1, texture, rounded);
+                undo = new KeySign(parent, "Z", "", "撤销", new Vector2(440, -96), 2, texture, rounded);
+                swim = new KeySign(parent, "W", "↑", "向上游", new Vector2(-440, -120), 3, texture, rounded);
+            }
+            SetHorizontalOffset(440f);
             Reset();
         }
 
         public void SetHorizontalOffset(float offsetX)
         {
             float clamped = Mathf.Max(310f, offsetX);
+            if (isTouch)
+            {
+                // Keep tutorial plaques in the upper flanks above the bottom D-Pad and right-thumb Turn/Undo controls.
+                left.SetPosition(new Vector2(-clamped, 165f));
+                right.SetPosition(new Vector2(clamped, 165f));
+                undo.SetPosition(new Vector2(clamped, 55f));
+                swim.SetPosition(new Vector2(-clamped, 55f));
+                return;
+            }
             left.SetPosition(new Vector2(-clamped, 26f));
             right.SetPosition(new Vector2(clamped, 26f));
             undo.SetPosition(new Vector2(clamped, -96f));
@@ -74,7 +96,8 @@ namespace WaterTurn
         public void Update(Keyboard keyboard, bool dimmed = false)
         {
             float fade = Time.unscaledDeltaTime * 6f;
-            float scale = dimmed ? 0.25f : 1f;
+            float scale = dimmed ? (isTouch ? 0f : 0.25f) : 1f;
+            if (isTouch && dimmed) fade = 1f;
             left.Alpha = Mathf.MoveTowards(left.Alpha, usedQ ? 0f : scale, fade);
             right.Alpha = Mathf.MoveTowards(right.Alpha, usedE ? 0f : scale, fade);
             undo.Alpha = Mathf.MoveTowards(undo.Alpha, firstMove && !undid ? scale : 0f, fade);
@@ -91,9 +114,10 @@ namespace WaterTurn
         {
             readonly RectTransform rect;
             readonly CanvasGroup group;
-            readonly RawImage cap;
+            readonly MaskableGraphic cap;
             readonly Outline glow;
             readonly int keyIndex;
+            readonly bool touchPlate;
 
             public float Alpha
             {
@@ -104,6 +128,36 @@ namespace WaterTurn
             public void SetPosition(Vector2 position)
             {
                 if (rect != null) rect.anchoredPosition = position;
+            }
+
+            public KeySign(RectTransform parent, int row, Sprite rounded)
+            {
+                keyIndex = row;
+                touchPlate = true;
+                if (row == 3)
+                {
+                    var plaque = HubUi.NewImage(parent, "Swim Sign", Vector2.zero,
+                        new Vector2(214, 88), rounded, new Color32(14, 33, 44, 225));
+                    rect = plaque.rectTransform;
+                    plaque.type = Image.Type.Sliced;
+                    cap = TutorialKeycaps.CreateArrow(rect, "SwimArrow", new Vector2(-58, 0), 72,
+                        0, TutorialKeycaps.ArrowTexture);
+                    Label(rect, "Caption", "向上游", 30, new Vector2(38, 0), new Vector2(124, 78)).fontStyle = FontStyle.Bold;
+                }
+                else
+                {
+                    string caption = row == 0 ? "↺ 左转" : (row == 1 ? "↻ 右转" : "撤销");
+                    Vector2 size = row == 2 ? new Vector2(156, 76) : new Vector2(188, 88);
+                    var plate = MobileControls.ActionPlate(parent, "Touch Sign " + row, caption, Vector2.zero, size,
+                        row == 2 ? 26 : 30);
+                    cap = plate;
+                    rect = plate.rectTransform;
+                }
+                group = rect.gameObject.AddComponent<CanvasGroup>();
+                group.interactable = group.blocksRaycasts = false;
+                glow = cap.gameObject.AddComponent<Outline>();
+                glow.effectDistance = new Vector2(2, 2);
+                Paint(false, 0);
             }
 
             public KeySign(RectTransform parent, string key, string arrow, string label, Vector2 position,
@@ -128,6 +182,7 @@ namespace WaterTurn
                 glow = cap.gameObject.AddComponent<Outline>();
                 glow.effectDistance = new Vector2(2, 2);
                 keyIndex = row;
+                touchPlate = false;
 
                 var text = Label(plaque.rectTransform, "Caption", label, small ? 29 : 40,
                     new Vector2(small ? 32 : 63, 0), new Vector2(small ? 98 : 132, capSize));
@@ -145,7 +200,22 @@ namespace WaterTurn
 
             public void Paint(bool pressed, float pulse)
             {
-                cap.uvRect = TutorialKeycaps.Frame(keyIndex, pressed);
+                if (touchPlate)
+                {
+                    if (keyIndex == 3 && cap is RawImage arrowRaw)
+                    {
+                        arrowRaw.uvRect = TutorialKeycaps.ArrowFrame(0, pressed);
+                        arrowRaw.color = Color.Lerp(new Color(.82f, .92f, .96f), Color.white, pressed ? 1f : pulse * .55f);
+                    }
+                    else
+                    {
+                        cap.color = pressed ? new Color32(46, 126, 138, 245) : new Color32(35, 79, 96, 224);
+                    }
+                    glow.effectColor = new Color(.36f, .85f, 1f, pressed ? .85f : pulse * .35f);
+                    return;
+                }
+                if (cap is RawImage raw)
+                    raw.uvRect = TutorialKeycaps.Frame(keyIndex, pressed);
                 cap.color = Color.Lerp(new Color(.76f, .87f, .94f), Color.white, pressed ? 1f : pulse * .60f);
                 glow.effectColor = new Color(.36f, .85f, 1f, pressed ? .85f : pulse * .32f);
             }
@@ -236,6 +306,82 @@ namespace WaterTurn
             image.uvRect = ArrowFrame(index, false);
             image.raycastTarget = false;
             return image;
+        }
+
+        static readonly string[] TouchLabels = { "左转", "右转", "撤销", "↑", "←", "↓", "→", "重开", "进入" };
+        static readonly Color TouchPlateTone = new Color32(35, 79, 96, 255);
+
+        public static string TouchCaption(int index) =>
+            index >= 0 && index < TouchLabels.Length ? TouchLabels[index] : string.Empty;
+
+        static int DirectionArrowIndex(int keycapIndex) =>
+            keycapIndex == 3 ? 0 : keycapIndex == 6 ? 1 : keycapIndex == 5 ? 2 : 3;
+
+        public static MaskableGraphic CreateAdaptive(RectTransform parent, string name, Vector2 position, float size,
+            int index, Texture2D keyTexture = null)
+        {
+            if (!WebRuntimeBridge.UseTouchControls)
+            {
+                var tex = keyTexture ?? Texture;
+                return Create(parent, name, position, size, index, tex);
+            }
+            if (index >= 3 && index <= 6)
+                return CreateArrow(parent, name, position, size, DirectionArrowIndex(index), ArrowTexture);
+
+            var rect = HubUi.NewRect(parent, name, position,
+                new Vector2(Mathf.Max(68f, size * 1.45f), Mathf.Max(38f, size * 0.78f)));
+            var plate = rect.gameObject.AddComponent<Image>();
+            PausePanel.ApplySkin(plate, Resources.Load<Sprite>("Art/Pause/RoundedPauseButton"));
+            plate.raycastTarget = false;
+            plate.color = TouchPlateTone;
+            var label = HubUi.NewText(rect, "TouchAction", TouchCaption(index),
+                Mathf.Max(16, Mathf.RoundToInt(size * 0.42f)),
+                new Color32(214, 255, 246, 255), TextAnchor.MiddleCenter, Vector2.zero, rect.sizeDelta);
+            label.fontStyle = FontStyle.Bold;
+            label.raycastTarget = false;
+            return plate;
+        }
+
+        public static void SetAdaptiveFrame(MaskableGraphic graphic, int index, bool pressed)
+        {
+            if (graphic == null) return;
+            if (!WebRuntimeBridge.UseTouchControls)
+            {
+                if (graphic is RawImage pcRaw) pcRaw.uvRect = Frame(index, pressed);
+                return;
+            }
+            if (index >= 3 && index <= 6 && graphic is RawImage arrowRaw)
+            {
+                arrowRaw.uvRect = ArrowFrame(DirectionArrowIndex(index), pressed);
+                return;
+            }
+            if (graphic.transform.childCount > 0)
+            {
+                var label = graphic.transform.GetChild(0).GetComponent<Text>();
+                if (label != null)
+                {
+                    string expected = LocalizedLabel.Translate(TouchCaption(index));
+                    if (label.text != expected) LocalizedLabel.Set(label, TouchCaption(index));
+                }
+            }
+        }
+
+        public static void TintAdaptive(MaskableGraphic graphic, Color tint)
+        {
+            if (graphic == null) return;
+            if (graphic is Image)
+            {
+                graphic.color = new Color(TouchPlateTone.r * tint.r, TouchPlateTone.g * tint.g,
+                    TouchPlateTone.b * tint.b, tint.a);
+                if (graphic.transform.childCount > 0)
+                {
+                    var label = graphic.transform.GetChild(0).GetComponent<Text>();
+                    if (label != null)
+                        label.color = new Color(214f / 255f, 1f, 246f / 255f, tint.a);
+                }
+                return;
+            }
+            graphic.color = tint;
         }
     }
 }

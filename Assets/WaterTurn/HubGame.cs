@@ -308,9 +308,9 @@ namespace WaterTurn
         Button overviewButton;
         Text title, goal, status, sceneTitle;
         SpriteRenderer guideRing;
-        RawImage tutorialMoveKey;
-        RawImage hubRotateKey;
-        RawImage hubCratePushKey;
+        MaskableGraphic tutorialMoveKey;
+        MaskableGraphic hubRotateKey;
+        MaskableGraphic hubCratePushKey;
         Coroutine rotatePromptRoutine;
         int hubRotateKeyIndex = -1;
         Key hubRotateKeyCode = Key.None;
@@ -318,7 +318,7 @@ namespace WaterTurn
         const float RotatePromptDelaySeconds = 0.8f;
         const float RotatePromptFadeSeconds = 0.25f;
         RectTransform palaceEnterPrompt, palaceLevelPicker;
-        RawImage palaceEnterKey;
+        MaskableGraphic palaceEnterKey;
         readonly Button[] palaceLevelButtons = new Button[Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount)];
         readonly Image[] palaceBeadCores = new Image[Mathf.Max(Campaign.LevelsPerChapter, GameSession.TutorialCount)];
         Image palaceBeadActiveGlow, palaceBeadActiveRing;
@@ -672,6 +672,7 @@ namespace WaterTurn
 
         void OnDestroy()
         {
+            mobileControls?.Dispose();
             waterSurface?.Destroy();
             if (fishUnderwaterMaterial != null)
             {
@@ -1304,11 +1305,19 @@ namespace WaterTurn
         internal static Button HubKeyButton(Transform parent, string key, string label, int x, int width, Action click)
         {
             const int height = 36;
-            var button = ForgeUi.Button(parent, label, 16, new Color32(19, 37, 58, 222), Paper, x, 0, width, height, click);
+            bool touch = WebRuntimeBridge.UseTouchControls;
+            var button = ForgeUi.Button(parent, label, touch ? 18 : 16, new Color32(19, 37, 58, 222), Paper, x, 0, width, height, click);
             button.navigation = new Navigation { mode = Navigation.Mode.None };
-            ForgeUi.Place(ForgeUi.TextOf(button).rectTransform, 43, 0, width - 50, height);
             var trim = ForgeUi.Box(button.transform, "Top Edge", new Color32(115, 151, 182, 145), 0, 0, width, 2);
             trim.raycastTarget = false;
+            if (touch)
+            {
+                var labelText = ForgeUi.TextOf(button);
+                ForgeUi.Place(labelText.rectTransform, 4, 0, width - 8, height);
+                labelText.fontStyle = FontStyle.Bold;
+                return button;
+            }
+            ForgeUi.Place(ForgeUi.TextOf(button).rectTransform, 43, 0, width - 50, height);
             var cap = ForgeUi.Box(button.transform, "Keycap", new Color32(195, 214, 225, 255), 7, 6, 36, 24);
             cap.sprite = Resources.Load<Sprite>("Art/Tutorial/WideKeycap");
             if (cap.sprite == null) cap.color = new Color32(51, 57, 65, 255);
@@ -1346,6 +1355,7 @@ namespace WaterTurn
         }
 
         MobileControls mobileControls;
+        RectTransform hubControlsSafeArea;
 
         void BuildHud()
         {
@@ -1357,17 +1367,18 @@ namespace WaterTurn
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280, 720);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
-            if (TutorialKeycaps.Texture is Texture2D keyTexture)
+            if (WebRuntimeBridge.UseTouchControls || TutorialKeycaps.Texture != null)
             {
-                tutorialMoveKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Tutorial W",
+                var keyTexture = TutorialKeycaps.Texture;
+                tutorialMoveKey = TutorialKeycaps.CreateAdaptive((RectTransform)hudCanvas, "Tutorial W",
                     Vector2.zero, 42, 3, keyTexture);
                 tutorialMoveKey.gameObject.SetActive(false);
 
-                hubRotateKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Hub Rotate Key",
+                hubRotateKey = TutorialKeycaps.CreateAdaptive((RectTransform)hudCanvas, "Hub Rotate Key",
                     Vector2.zero, 42, 0, keyTexture);
                 hubRotateKey.gameObject.SetActive(false);
 
-                hubCratePushKey = TutorialKeycaps.Create((RectTransform)hudCanvas, "Hub Push Crate Key",
+                hubCratePushKey = TutorialKeycaps.CreateAdaptive((RectTransform)hudCanvas, "Hub Push Crate Key",
                     Vector2.zero, 42, 6, keyTexture);
                 hubCratePushKey.gameObject.SetActive(false);
             }
@@ -1381,14 +1392,25 @@ namespace WaterTurn
             hud.sizeDelta = scaler.referenceResolution;
             hudGroup = hud.gameObject.AddComponent<CanvasGroup>();
             BuildPalaceEntryUi(hud);
-            var controls = ForgeUi.Place(ForgeUi.Node(hud, "Hub Controls"), 32, 28, 216, 36);
-            overviewButton = HubKeyButton(controls, "Tab", "潮汐图", 0, 118, ToggleOverview);
-            HubKeyButton(controls, "Esc", "暂停", 125, 91, OpenPause);
             if (WebRuntimeBridge.UseTouchControls)
             {
-                controls.localScale = Vector3.one * 1.45f;
+                hubControlsSafeArea = ForgeUi.Fill(ForgeUi.Node(canvas.transform, "Hub Safe Controls"));
+                var controls = ForgeUi.Place(ForgeUi.Node(hubControlsSafeArea, "Hub Controls"), 20, 20, 388, 36);
+                overviewButton = HubKeyButton(controls, "Tab", "潮汐图", 0, 102, ToggleOverview);
+                HubKeyButton(controls, "Esc", "暂停", 110, 86, OpenPause);
+                HubKeyButton(controls, "R", "重置", 204, 86, () => { if (!overview) ResetRoom(); });
+                HubKeyButton(controls, "H", "提示", 298, 86, Hint);
+                controls.localScale = Vector3.one * 1.4f;
                 palaceLevelPicker.localScale = Vector3.one * 1.8f;
+                MobileControls.FitSafeArea(hubControlsSafeArea);
+                hubControlsSafeArea.gameObject.SetActive(false);
                 mobileControls = new MobileControls(canvas.transform, true);
+            }
+            else
+            {
+                var controls = ForgeUi.Place(ForgeUi.Node(hud, "Hub Controls"), 32, 28, 216, 36);
+                overviewButton = HubKeyButton(controls, "Tab", "潮汐图", 0, 118, ToggleOverview);
+                HubKeyButton(controls, "Esc", "暂停", 125, 91, OpenPause);
             }
 
             var objective = ForgeUi.Box(hud, "Objective", Glass, 25, 88, 326, 186);
@@ -3035,7 +3057,7 @@ namespace WaterTurn
                     textColor: new Color32(244, 251, 255, 255),
                     accentColor: new Color32(103, 225, 203, 185)),
                 new StorySubtitleOverlay.Line(
-                    prefix: "按",
+                    prefix: WebRuntimeBridge.UseTouchControls ? "点" : "按",
                     keycapIndex: 3,
                     keycapKey: Key.W,
                     suffix: "向上游进第00章",
@@ -3348,14 +3370,14 @@ namespace WaterTurn
                         holdSeconds: 4.4f, textColor: guideText, accentColor: guideAccent);
                 case 1:
                     return new StorySubtitleOverlay.Line(
-                        prefix: "游到南侧大门附近，按",
+                        prefix: WebRuntimeBridge.UseTouchControls ? "游到南侧大门附近，点" : "游到南侧大门附近，按",
                         keycapIndex: 1,
                         keycapKey: Key.E,
                         suffix: "旋转房间让水压住按钮打开闸门",
                         holdSeconds: 6.2f, textColor: guideText, accentColor: guideAccent);
                 case 2:
                     return new StorySubtitleOverlay.Line(
-                        prefix: "对准东侧传送门按",
+                        prefix: WebRuntimeBridge.UseTouchControls ? "对准东侧传送门点" : "对准东侧传送门按",
                         keycapIndex: 1,
                         keycapKey: Key.E,
                         suffix: "乘着水传送过去",
@@ -3492,9 +3514,9 @@ namespace WaterTurn
             tutorialMoveKey.rectTransform.anchoredPosition = anchor;
             bool pressed = Keyboard.current?.wKey.isPressed == true;
             float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
-            tutorialMoveKey.uvRect = TutorialKeycaps.Frame(3, pressed);
+            TutorialKeycaps.SetAdaptiveFrame(tutorialMoveKey, 3, pressed);
             tutorialMoveKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
-            tutorialMoveKey.color = new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse));
+            TutorialKeycaps.TintAdaptive(tutorialMoveKey, new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse)));
         }
 
         void ClearHubRotatePrompt()
@@ -3729,10 +3751,10 @@ namespace WaterTurn
             bool pressed = hubRotateKeyCode != Key.None &&
                 Keyboard.current != null && Keyboard.current[hubRotateKeyCode].isPressed;
             float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
-            hubRotateKey.uvRect = TutorialKeycaps.Frame(hubRotateKeyIndex, pressed);
+            TutorialKeycaps.SetAdaptiveFrame(hubRotateKey, hubRotateKeyIndex, pressed);
             hubRotateKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
             float alpha = (pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse)) * fade;
-            hubRotateKey.color = new Color(1f, 1f, 1f, alpha);
+            TutorialKeycaps.TintAdaptive(hubRotateKey, new Color(1f, 1f, 1f, alpha));
         }
 
         bool TryFindHubPushCratePrompt(out int crateCell, out int keyIndex, out Key keyCode)
@@ -3816,30 +3838,38 @@ namespace WaterTurn
             bool pressed = keyCode != Key.None &&
                 Keyboard.current != null && Keyboard.current[keyCode].isPressed;
             float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
-            hubCratePushKey.uvRect = TutorialKeycaps.Frame(keyIndex, pressed);
+            TutorialKeycaps.SetAdaptiveFrame(hubCratePushKey, keyIndex, pressed);
             hubCratePushKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
-            hubCratePushKey.color = new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.78f, 1f, pulse));
+            TutorialKeycaps.TintAdaptive(hubCratePushKey, new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.78f, 1f, pulse)));
         }
 
         void BuildPalaceEntryUi(RectTransform hud)
         {
             palaceEnterPrompt = HubUi.NewRect(hud, "Palace Entry", Vector2.zero, new Vector2(78, 42));
-            var keyTexture = Resources.Load<Texture2D>("Art/Tutorial/EnterKey");
-            if (keyTexture != null)
+            if (WebRuntimeBridge.UseTouchControls)
             {
-                var cap = HubUi.NewRect(palaceEnterPrompt, "F Keycap", new Vector2(-18, 0), Vector2.one * 42);
-                palaceEnterKey = cap.gameObject.AddComponent<RawImage>();
-                palaceEnterKey.texture = keyTexture;
-                palaceEnterKey.raycastTarget = false;
+                palaceEnterKey = TutorialKeycaps.CreateAdaptive(palaceEnterPrompt, "Enter", Vector2.zero, 46, 8);
             }
             else
-                HubUi.NewText(palaceEnterPrompt, "F", "F", 18, Paper,
-                    TextAnchor.MiddleCenter, new Vector2(-18, 0), Vector2.one * 30);
-            var caption = HubUi.NewText(palaceEnterPrompt, "Enter", "进入", 18, new Color32(250, 253, 255, 255),
-                TextAnchor.MiddleLeft, new Vector2(24, 0), new Vector2(56, 30));
-            var outline = caption.gameObject.AddComponent<Outline>();
-            outline.effectColor = Ink;
-            outline.effectDistance = new Vector2(1, -1);
+            {
+                var keyTexture = Resources.Load<Texture2D>("Art/Tutorial/EnterKey");
+                if (keyTexture != null)
+                {
+                    var cap = HubUi.NewRect(palaceEnterPrompt, "F Keycap", new Vector2(-18, 0), Vector2.one * 42);
+                    var raw = cap.gameObject.AddComponent<RawImage>();
+                    raw.texture = keyTexture;
+                    raw.raycastTarget = false;
+                    palaceEnterKey = raw;
+                }
+                else
+                    HubUi.NewText(palaceEnterPrompt, "F", "F", 18, Paper,
+                        TextAnchor.MiddleCenter, new Vector2(-18, 0), Vector2.one * 30);
+                var caption = HubUi.NewText(palaceEnterPrompt, "Enter", "进入", 18, new Color32(250, 253, 255, 255),
+                    TextAnchor.MiddleLeft, new Vector2(24, 0), new Vector2(56, 30));
+                var outline = caption.gameObject.AddComponent<Outline>();
+                outline.effectColor = Ink;
+                outline.effectDistance = new Vector2(1, -1);
+            }
 
             palaceLevelPicker = HubUi.NewRect(hud, "Palace Quick Select", Vector2.zero, new Vector2(180, 36));
             var ripple = Resources.Load<Sprite>("Art/Hub/Fx/Ripple/ripple_3");
@@ -3962,9 +3992,12 @@ namespace WaterTurn
             float pulse = pressed ? 0f : .5f - .5f * Mathf.Cos(Time.unscaledTime * 4.5f);
             if (palaceEnterKey != null)
             {
-                palaceEnterKey.uvRect = new Rect(pressed ? .5f : 0f, 0f, .5f, 1f);
+                if (!WebRuntimeBridge.UseTouchControls && palaceEnterKey is RawImage rawEnter)
+                    rawEnter.uvRect = new Rect(pressed ? .5f : 0f, 0f, .5f, 1f);
+                else
+                    TutorialKeycaps.SetAdaptiveFrame(palaceEnterKey, 8, pressed);
                 palaceEnterKey.rectTransform.localScale = Vector3.one * Mathf.Lerp(1f, 1.16f, pulse);
-                palaceEnterKey.color = new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse));
+                TutorialKeycaps.TintAdaptive(palaceEnterKey, new Color(1f, 1f, 1f, pressed ? 1f : Mathf.Lerp(.72f, 1f, pulse)));
             }
 
             if (!showPicker) return;
@@ -4179,17 +4212,25 @@ namespace WaterTurn
 
         void RefreshGuidance()
         {
+            bool touch = WebRuntimeBridge.UseTouchControls;
             if (GameSession.NeedsTutorial)
             {
                 LocalizedLabel.Set(title, "潮汐大厅 · 目标 00");
-                LocalizedLabel.Set(goal, "从出生点向上游到 00 门下，按 F 进入基础操作教程。");
+                LocalizedLabel.Set(goal, touch
+                    ? "从出生点向上游到 00 门下，点「进入」开始基础操作教程。"
+                    : "从出生点向上游到 00 门下，按 F 进入基础操作教程。");
                 return;
             }
             var spec = Palaces[targetChapter];
+            string guide = touch && targetChapter == 1
+                ? "沿大厅静水游进西南竖井，点一次「右转」让左侧的水压住时效格 s 开闸 D，再游到门前静水格进入 02。"
+                : spec.Guide;
             LocalizedLabel.Set(title, $"潮汐大厅 · 目标 {(targetChapter + 1):00}");
             LocalizedLabel.Set(goal, overview
-                ? "五座宫殿环绕潮汐大厅。按 Tab 返回探索，或点击下方 1–5 切换提示。"
-                : spec.Guide);
+                ? (touch
+                    ? "五座宫殿环绕潮汐大厅。点「潮汐图」返回探索，或点击下方 1–5 切换提示。"
+                    : "五座宫殿环绕潮汐大厅。按 Tab 返回探索，或点击下方 1–5 切换提示。")
+                : guide);
         }
 
         void UpdateSpatialGuidance()
@@ -4414,11 +4455,22 @@ namespace WaterTurn
             AnimateHubSpikes();
             if (startMenuOpen)
             {
+                var keyboard = Keyboard.current;
+                if (pausePanel?.IsOpen == true)
+                {
+                    if (keyboard?.escapeKey.wasPressedThisFrame == true) pausePanel.Back();
+                    return;
+                }
                 if (!startMenuDismissing)
                 {
+                    if (keyboard?.escapeKey.wasPressedThisFrame == true)
+                    {
+                        pausePanel ??= new PausePanel(hudCanvas, interactionAudio);
+                        pausePanel.OpenQuitConfirm();
+                        return;
+                    }
                     float value = .74f + .18f * Mathf.Sin(Time.unscaledTime * 2.8f);
                     titlePrompt.color = new Color(value * 0.85f, value, value);
-                    var keyboard = Keyboard.current;
                     var pointer = Pointer.current;
                     bool pointerTap = pointer != null && pointer.press.wasPressedThisFrame &&
                         !RectTransformUtility.RectangleContainsScreenPoint(languageButton, pointer.position.ReadValue());
@@ -4557,6 +4609,13 @@ namespace WaterTurn
 
         void LateUpdate()
         {
+            if (hubControlsSafeArea != null)
+            {
+                bool showHubBar = hudGroup != null && hudGroup.gameObject.activeSelf && hudGroup.alpha > 0.01f &&
+                    !startMenuOpen && !startMenuOverview && !introActive && !CutsceneOverlay.Active;
+                hubControlsSafeArea.gameObject.SetActive(showHubBar);
+                if (showHubBar) MobileControls.FitSafeArea(hubControlsSafeArea);
+            }
             mobileControls?.Show(Room != null && !startMenuOpen && !startMenuOverview && !introActive &&
                 !overview && !dying && !respawning && !WaterFx.Busy && !CutsceneOverlay.Active &&
                 pausePanel?.IsOpen != true, !GameSession.NeedsTutorial, AvailablePalace() != NoPalace);
@@ -4971,11 +5030,12 @@ namespace WaterTurn
                         () => ShouldDismissChapterGuideSubtitle(guideTarget)));
                 }
             }
+            bool touch = WebRuntimeBridge.UseTouchControls;
             int targetExit = tutorial ? TutorialWaterCell : PalaceDoorstepCell(targetChapter);
             string destination = tutorial ? "00 教程" : $"第 {targetChapter + 1} 章";
             if ((tutorial && Room.State.Fish == targetExit) || (!tutorial && PalaceAt(Room.State.Fish) == targetChapter))
             {
-                LocalizedLabel.Set(status, $"按 F 进入{destination}。");
+                LocalizedLabel.Set(status, touch ? $"点「进入」前往{destination}。" : $"按 F 进入{destination}。");
                 return;
             }
             string route = FindSwimRoute(Room.Level, Room.State, targetExit);
@@ -4983,10 +5043,14 @@ namespace WaterTurn
                 route = Puzzle.SolveTo(Room.Level, targetExit, Room.State);
             if (string.IsNullOrEmpty(route))
             {
-                LocalizedLabel.Set(status, $"当前水路无法到达{destination}。按 Z 回退或 R 重置。");
+                LocalizedLabel.Set(status, touch
+                    ? $"当前水路无法到达{destination}。点「撤销」回退或点「重置」。"
+                    : $"当前水路无法到达{destination}。按 Z 回退或 R 重置。");
                 return;
             }
-            string[] keys = { "↑", "→", "↓", "←", "E 顺时针转", "Q 逆时针转" };
+            string[] keys = touch
+                ? new[] { "↑", "→", "↓", "←", "右转", "左转" }
+                : new[] { "↑", "→", "↓", "←", "E 顺时针转", "Q 逆时针转" };
             LocalizedLabel.Set(status, $"去{destination}({route.Length}步)：下一步 {keys[route[0] - '0']}");
         }
 
