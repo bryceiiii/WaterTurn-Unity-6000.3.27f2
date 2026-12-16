@@ -27,7 +27,7 @@ namespace WaterTurn
 
         const int SortingOrder = 4500;
         const float DefaultAspect = 1344f / 768f;
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if (UNITY_WEBGL || UNITY_ANDROID) && !UNITY_EDITOR
         const float PrepareTimeoutSeconds = 10.0f;
         const float StartPlayWaitSeconds = 1.2f;
 #else
@@ -195,7 +195,7 @@ namespace WaterTurn
             player.source = VideoSource.Url;
             player.renderMode = VideoRenderMode.RenderTexture;
 
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if (UNITY_WEBGL || UNITY_ANDROID) && !UNITY_EDITOR
             player.audioOutputMode = VideoAudioOutputMode.Direct;
 #else
             player.audioOutputMode = VideoAudioOutputMode.AudioSource;
@@ -227,7 +227,7 @@ namespace WaterTurn
         {
             missingOnDisk = false;
             string normalized = path.Replace('\\', '/').TrimStart('/');
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if (UNITY_WEBGL || UNITY_ANDROID) && !UNITY_EDITOR
             string baseUrl = Application.streamingAssetsPath.TrimEnd('/');
             return baseUrl + "/" + normalized;
 #else
@@ -303,7 +303,7 @@ namespace WaterTurn
             var mix = AudioMixConfig.Current;
             float baseGain = mix != null ? mix.cutscene : AudioMixConfig.DefaultCutsceneVolume;
             float volume = Mathf.Clamp01(audioFade * baseGain * AudioMixConfig.MusicVolume);
-#if UNITY_WEBGL && !UNITY_EDITOR
+#if (UNITY_WEBGL || UNITY_ANDROID) && !UNITY_EDITOR
             if (player != null && player.isPrepared)
                 player.SetDirectAudioVolume(0, volume);
 #else
