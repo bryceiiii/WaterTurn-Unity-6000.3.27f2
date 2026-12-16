@@ -1612,7 +1612,21 @@ namespace WaterTurn
                 bool canAdvance = hintStage < 2;
                 hintAdvanceButton.gameObject.SetActive(canAdvance);
                 if (canAdvance && hintAdvanceLabel != null)
-                    LocalizedLabel.Set(hintAdvanceLabel, "推演当前下一步 (2/2)");
+                {
+                    var snap = getLivePosition();
+                    bool alreadyHinted = snap != null && hintedStates.Contains(Puzzle.Key(snap));
+                    int lvlIdx = getLevelIndex();
+                    bool isTut = getIsTutorial != null && getIsTutorial();
+                    bool needAd = AdService.ShouldRequireAdForHint(lvlIdx, isTut, alreadyHinted, hintedStates.Count);
+                    if (needAd)
+                        LocalizedLabel.Set(hintAdvanceLabel, "看视频解锁本关提示 (2/2)");
+                    else if (!isTut && AdService.IsAdGatingActive && AdService.IsLevelHintsUnlocked(lvlIdx))
+                        LocalizedLabel.Set(hintAdvanceLabel, "推演当前下一步（已解锁）");
+                    else if (!isTut && AdService.IsAdGatingActive && hintedStates.Count == 0)
+                        LocalizedLabel.Set(hintAdvanceLabel, "推演当前下一步（首步免费）");
+                    else
+                        LocalizedLabel.Set(hintAdvanceLabel, "推演当前下一步 (2/2)");
+                }
             }
 
             if (hintStage < 2) StopSolver();
@@ -1637,6 +1651,16 @@ namespace WaterTurn
                 var done = CreateFlowText(stage3Body, "Done", "小鱼已经到达出口。", 18, AccentCyan,
                     TextAnchor.MiddleLeft, FontStyle.Bold);
                 AddLayoutSize(done.gameObject, 240f, 26f, flexibleWidth: 1f);
+                ForceHintLayoutRebuild();
+                return;
+            }
+
+            int levelIndex = getLevelIndex();
+            bool isTutorial = getIsTutorial != null && getIsTutorial();
+            bool alreadyHintedThisState = hintedStates.Contains(Puzzle.Key(snapshot));
+            if (AdService.ShouldRequireAdForHint(levelIndex, isTutorial, alreadyHintedThisState, hintedStates.Count))
+            {
+                RenderStage3AdUnlockPrompt(levelIndex, null);
                 ForceHintLayoutRebuild();
                 return;
             }
@@ -1759,6 +1783,42 @@ namespace WaterTurn
             var moveTxt = CreateFlowText(row, "MoveLabel", label, 19, PaperText,
                 TextAnchor.MiddleLeft, FontStyle.Normal);
             AddLayoutSize(moveTxt.gameObject, 160f, 36f, flexibleWidth: 1f);
+        }
+
+        void RenderStage3AdUnlockPrompt(int levelIndex, string statusNote)
+        {
+            ClearStage3Body();
+            string msg = string.IsNullOrEmpty(statusNote)
+                ? "本关免费首步提示已使用。观看一段激励视频，即可永久解锁本关全部步数提示。"
+                : statusNote;
+            var info = CreateFlowText(stage3Body, "AdPrompt", msg, 18,
+                string.IsNullOrEmpty(statusNote) ? PaperText : AccentAmber,
+                TextAnchor.UpperLeft, FontStyle.Normal);
+            info.lineSpacing = 1.24f;
+
+            var actions = CreateLayoutRow(stage3Body, "AdActions", 38f, 8f);
+            var watchBtn = CreateInlineButton(actions, "WatchRewardAd", "观看激励视频 · 解锁本关提示", 16,
+                BtnPrimary, AccentCyan, 260f, 38f, () =>
+                {
+                    AdService.ShowRewardedHintAd(
+                        onRewarded: () =>
+                        {
+                            AdService.UnlockLevelHints(levelIndex);
+                            if (IsHintOpen) StartLiveSolverForStage3();
+                        },
+                        onFailedOrCancelled: err =>
+                        {
+                            if (IsHintOpen)
+                            {
+                                RenderStage3AdUnlockPrompt(levelIndex, string.IsNullOrEmpty(err)
+                                    ? "未完成观看，暂未解锁本关提示，可重试。"
+                                    : err);
+                                ForceHintLayoutRebuild();
+                            }
+                        });
+                });
+            AddLayoutSize(watchBtn.gameObject, 260f, 38f, flexibleWidth: 1f);
+            audio?.BindButtons(actions);
         }
 
         void RenderStage3DeadEnd(string message)
