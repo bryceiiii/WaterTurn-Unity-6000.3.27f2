@@ -32,8 +32,8 @@ namespace WaterTurn.Editor
             var android = NamedBuildTarget.Android;
             PlayerSettings.companyName = CompanyNameCn;
             PlayerSettings.productName = ProductNameCn;
-            PlayerSettings.bundleVersion = "1.0.2";
-            PlayerSettings.Android.bundleVersionCode = 3;
+            PlayerSettings.bundleVersion = "1.0.3";
+            PlayerSettings.Android.bundleVersionCode = 4;
             PlayerSettings.accelerometerFrequency = 0;
             PlayerSettings.SetApplicationIdentifier(android, PackageId);
             EnsureScriptingDefine(android, "TAPADN_ENABLED");
@@ -73,7 +73,7 @@ namespace WaterTurn.Editor
             EditorUserBuildSettings.exportAsGoogleAndroidProject = false;
 
             Directory.CreateDirectory("Builds/Android");
-            var outputPath = "Builds/Android/TideTurn_TapTap_v1.0.2.apk";
+            var outputPath = "Builds/Android/TideTurn_TapTap_v1.0.3.apk";
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
                 scenes = scenes,
