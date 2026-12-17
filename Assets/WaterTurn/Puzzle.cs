@@ -895,9 +895,9 @@ namespace WaterTurn
             start = start ?? Begin(level);
             if (start == null || OnGate(level, start) || targetExit < 0) yield break;
             var frontier = new Queue<(Position position, string route)>();
-            var seen = new HashSet<string>();
+            var seen = new HashSet<SearchKey>();
             frontier.Enqueue((start, ""));
-            seen.Add(Key(start));
+            seen.Add(new SearchKey(start));
             while (frontier.Count > 0)
             {
                 var (pos, route) = frontier.Dequeue();
@@ -911,8 +911,49 @@ namespace WaterTurn
                 for (int i = 0; i <= (int)Move.TurnLeft; i++)
                 {
                     Position next = Apply(level, pos, (Move)i, out _);
-                    if (next != null && !OnGate(level, next) && seen.Add(Key(next)))
+                    if (next != null && !OnGate(level, next) && seen.Add(new SearchKey(next)))
                         frontier.Enqueue((next, route + i));
+                }
+            }
+        }
+
+        // Same identity as Key, without LINQ or formatted strings. Keep live tile indices intact.
+        readonly struct SearchKey : IEquatable<SearchKey>
+        {
+            readonly int turn, fish, flags;
+            readonly int[] boxes, water;
+
+            public SearchKey(Position p)
+            {
+                turn = p.Turn;
+                fish = p.Fish;
+                flags = (p.Gate ? 1 : 0) | (p.PlateGate ? 2 : 0) | (p.Pearl ? 4 : 0);
+                boxes = SortedCopy(p.Boxes);
+                water = SortedCopy(p.Water);
+            }
+
+            static int[] SortedCopy(int[] cells)
+            {
+                if (cells.Length == 0) return Array.Empty<int>();
+                var copy = (int[])cells.Clone();
+                Array.Sort(copy);
+                return copy;
+            }
+
+            public bool Equals(SearchKey other) =>
+                turn == other.turn && fish == other.fish && flags == other.flags &&
+                boxes.AsSpan().SequenceEqual(other.boxes) && water.AsSpan().SequenceEqual(other.water);
+
+            public override bool Equals(object obj) => obj is SearchKey other && Equals(other);
+
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = (turn * 397 + fish) * 31 + flags;
+                    foreach (int cell in boxes) hash = hash * 31 + cell;
+                    foreach (int cell in water) hash = hash * 31 + cell;
+                    return hash;
                 }
             }
         }

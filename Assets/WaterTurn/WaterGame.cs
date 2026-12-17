@@ -2628,6 +2628,7 @@ namespace WaterTurn
         {
             yield return null;
             int expanded = 0;
+            double sliceEnd = Time.realtimeSinceStartupAsDouble + 0.002;
             foreach (string route in Puzzle.SearchRoutes(current, current.Exit, snapshot, stopAtOtherExits: false))
             {
                 if (position != snapshot || busy || dying || leaving || won || route != null)
@@ -2635,7 +2636,12 @@ namespace WaterTurn
                     restartTutorialSearch = null;
                     yield break;
                 }
-                if (++expanded % 24 == 0) yield return null;
+                if (++expanded >= 24 || Time.realtimeSinceStartupAsDouble >= sliceEnd)
+                {
+                    yield return null;
+                    expanded = 0;
+                    sliceEnd = Time.realtimeSinceStartupAsDouble + 0.002;
+                }
             }
             restartTutorialSearch = null;
             if (position != snapshot || busy || dying || leaving || won || restartTutorial != null) yield break;
@@ -2713,6 +2719,7 @@ namespace WaterTurn
         {
             yield return null;
             int expanded = 0;
+            double sliceEnd = Time.realtimeSinceStartupAsDouble + 0.002;
             foreach (string route in Puzzle.SearchRoutes(current, current.Exit, snapshot, stopAtOtherExits: false))
             {
                 if (position != snapshot || busy || dying || leaving || won)
@@ -2728,7 +2735,12 @@ namespace WaterTurn
                     overlay?.SetUnsolvableHintPulse(false);
                     yield break;
                 }
-                if (++expanded % 24 == 0) yield return null;
+                if (++expanded >= 24 || Time.realtimeSinceStartupAsDouble >= sliceEnd)
+                {
+                    yield return null;
+                    expanded = 0;
+                    sliceEnd = Time.realtimeSinceStartupAsDouble + 0.002;
+                }
             }
             deadEndCheckRoutine = null;
             if (position != snapshot || busy || dying || leaving || won) yield break;

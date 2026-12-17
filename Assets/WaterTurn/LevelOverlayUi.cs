@@ -1998,6 +1998,7 @@ namespace WaterTurn
             int expanded = 0;
             string foundRoute = null;
             bool timedOut = false;
+            double sliceEnd = Time.realtimeSinceStartupAsDouble + 0.004;
 
             foreach (string route in Puzzle.SearchRoutes(level, level.Exit, snapshot, stopAtOtherExits: false))
             {
@@ -2017,7 +2018,11 @@ namespace WaterTurn
                     timedOut = true;
                     break;
                 }
-                if (expanded % 40 == 0) yield return null;
+                if (expanded % 40 == 0 || Time.realtimeSinceStartupAsDouble >= sliceEnd)
+                {
+                    yield return null;
+                    sliceEnd = Time.realtimeSinceStartupAsDouble + 0.004;
+                }
             }
 
             solverRoutine = null;
