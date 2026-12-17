@@ -21,6 +21,14 @@ namespace WaterTurn.Editor
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android)
                 throw new BuildFailedException("Start Unity with -buildTarget Android.");
 
+            var scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray();
+            for (int i = 0; i < LevelManager.LevelCount; i++)
+            {
+                string path = $"Assets/Scenes/{LevelManager.SceneName(i)}.unity";
+                if (scenes.Count(scene => scene == path) != 1 || !File.Exists(path))
+                    throw new BuildFailedException($"Expected exactly one enabled scene for {path}. Check scene GUIDs in Build Settings.");
+            }
+
             var android = NamedBuildTarget.Android;
             PlayerSettings.companyName = CompanyNameCn;
             PlayerSettings.productName = ProductNameCn;
@@ -68,7 +76,7 @@ namespace WaterTurn.Editor
             var outputPath = "Builds/Android/TideTurn_TapTap_v1.0.2.apk";
             var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
             {
-                scenes = EditorBuildSettings.scenes.Where(scene => scene.enabled).Select(scene => scene.path).ToArray(),
+                scenes = scenes,
                 target = BuildTarget.Android,
                 locationPathName = outputPath,
                 options = BuildOptions.None
