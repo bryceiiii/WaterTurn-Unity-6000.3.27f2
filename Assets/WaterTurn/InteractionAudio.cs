@@ -179,7 +179,7 @@ namespace WaterTurn
 
         public static void BindButton(Button button)
         {
-            if (button == null) return;
+            if (button == null || button.TryGetComponent<MobileControls.TouchPressFeedback>(out _)) return;
             var hook = button.GetComponent<UiButtonAudio>();
             if (hook == null)
                 hook = button.gameObject.AddComponent<UiButtonAudio>();

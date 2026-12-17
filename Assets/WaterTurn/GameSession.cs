@@ -234,6 +234,11 @@ namespace WaterTurn
 
         public static bool InPalaceRun => inPalaceRun;
 
+#if UNITY_ANDROID && !UNITY_EDITOR
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        static void ConfigureFrameRate() => Application.targetFrameRate = 60;
+#endif
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         public static void RestartPalaceRoute()
         {

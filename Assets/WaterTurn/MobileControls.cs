@@ -140,7 +140,6 @@ namespace WaterTurn
             button.colors = colors;
             if (image.GetComponent<TouchPressFeedback>() == null)
                 image.gameObject.AddComponent<TouchPressFeedback>();
-            InteractionAudio.BindButton(button);
             return button;
         }
 
@@ -186,9 +185,9 @@ namespace WaterTurn
         {
             if (root == null) return;
             float scale = EffectiveClusterScale(canvas);
-            if (leftCluster != null) leftCluster.localScale = Vector3.one * scale;
-            if (rightCluster != null) rightCluster.localScale = Vector3.one * scale;
-            if (rootGroup != null) rootGroup.alpha = Opacity;
+            if (leftCluster != null && leftCluster.localScale.x != scale) leftCluster.localScale = Vector3.one * scale;
+            if (rightCluster != null && rightCluster.localScale.x != scale) rightCluster.localScale = Vector3.one * scale;
+            if (rootGroup != null && rootGroup.alpha != Opacity) rootGroup.alpha = Opacity;
         }
 
         void Arrow(RectTransform parent, string key, int index, float x, float y)
@@ -213,6 +212,8 @@ namespace WaterTurn
             var safe = Screen.safeArea;
             if (safe.width <= 0f || safe.height <= 0f) return;
             var size = new Vector2(Screen.width, Screen.height);
+            if (rect.anchorMin == safe.min / size && rect.anchorMax == safe.max / size &&
+                rect.offsetMin == Vector2.zero && rect.offsetMax == Vector2.zero) return;
             rect.anchorMin = safe.min / size;
             rect.anchorMax = safe.max / size;
             rect.offsetMin = Vector2.zero;
@@ -232,7 +233,7 @@ namespace WaterTurn
             root.gameObject.SetActive(visible);
         }
 
-        sealed class TouchPressFeedback : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
+        internal sealed class TouchPressFeedback : MonoBehaviour, IPointerDownHandler, IPointerUpHandler, IPointerExitHandler
         {
             const float PressedScale = 0.93f;
             float targetScale = 1f;
