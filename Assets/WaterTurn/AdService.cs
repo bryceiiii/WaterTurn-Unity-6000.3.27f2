@@ -107,6 +107,10 @@ namespace WaterTurn
             if (alreadyHintedThisState) return false;
             if (IsLevelHintsUnlocked(levelIndex)) return false;
             if (usedHintsInLevel <= 0) return false;
+#if TAPADN_ENABLED && UNITY_ANDROID && !UNITY_EDITOR
+            if (instance != null && instance.ShouldBypassAdDueToNoFill())
+                return false;
+#endif
             return true;
         }
 
@@ -151,6 +155,32 @@ namespace WaterTurn
         DirichletRewardVideoAd cachedRewardAd;
         bool isLoadingRewardAd;
         bool sdkInitInProgress;
+        bool adFillUnavailable;
+        float lastRetryPreloadTime = -999f;
+        const float PreloadRetryCooldownSeconds = 30f;
+
+        bool ShouldBypassAdDueToNoFill()
+        {
+            if (cachedRewardAd != null && cachedRewardAd.IsLoaded)
+            {
+                adFillUnavailable = false;
+                return false;
+            }
+
+            if (!adFillUnavailable) return false;
+
+            // Periodically retry preloading in background so turning ads back on in console takes effect.
+            if (Time.unscaledTime - lastRetryPreloadTime >= PreloadRetryCooldownSeconds)
+            {
+                lastRetryPreloadTime = Time.unscaledTime;
+                if (DirichletAdSdk.IsInitialized)
+                    PreloadTapAdnRewardVideo();
+                else
+                    InitTapAdnSdk();
+            }
+
+            return true;
+        }
 
         void InitTapAdnSdk()
         {
@@ -177,6 +207,8 @@ namespace WaterTurn
                 onFailure: error =>
                 {
                     sdkInitInProgress = false;
+                    adFillUnavailable = true;
+                    lastRetryPreloadTime = Time.unscaledTime;
                     Debug.LogError($"[AdService] Dirichlet SDK init failed: {error?.Code} {error?.Message}");
                 });
         }
@@ -193,7 +225,11 @@ namespace WaterTurn
         void PreloadTapAdnRewardVideo()
         {
             if (!DirichletAdSdk.IsInitialized || isLoadingRewardAd) return;
-            if (cachedRewardAd != null && cachedRewardAd.IsLoaded) return;
+            if (cachedRewardAd != null && cachedRewardAd.IsLoaded)
+            {
+                adFillUnavailable = false;
+                return;
+            }
 
             if (adNative == null)
                 adNative = DirichletAdManager.CreateAdNative();
@@ -205,12 +241,15 @@ namespace WaterTurn
                 {
                     isLoadingRewardAd = false;
                     cachedRewardAd = ad;
+                    adFillUnavailable = false;
                     Debug.Log("[AdService] Rewarded video preloaded.");
                 },
                 onFailure: error =>
                 {
                     isLoadingRewardAd = false;
-                    Debug.LogWarning($"[AdService] Rewarded video preload failed: {error?.Code} {error?.Message}");
+                    adFillUnavailable = true;
+                    lastRetryPreloadTime = Time.unscaledTime;
+                    Debug.LogWarning($"[AdService] Rewarded video preload failed (fallback enabled): {error?.Code} {error?.Message}");
                 });
         }
 
@@ -219,7 +258,10 @@ namespace WaterTurn
             if (!DirichletAdSdk.IsInitialized)
             {
                 InitTapAdnSdk();
-                onFailedOrCancelled?.Invoke("广告组件正在初始化，请稍后再试。");
+                adFillUnavailable = true;
+                lastRetryPreloadTime = Time.unscaledTime;
+                Debug.LogWarning("[AdService] SDK not initialized, granting fallback hint unlock.");
+                onRewarded?.Invoke();
                 return;
             }
 
@@ -227,6 +269,7 @@ namespace WaterTurn
             {
                 var adToShow = cachedRewardAd;
                 cachedRewardAd = null;
+                adFillUnavailable = false;
                 PresentRewardAd(adToShow, onRewarded, onFailedOrCancelled);
                 return;
             }
@@ -240,13 +283,16 @@ namespace WaterTurn
                 onLoaded: ad =>
                 {
                     isShowingAd = false;
+                    adFillUnavailable = false;
                     PresentRewardAd(ad, onRewarded, onFailedOrCancelled);
                 },
                 onFailure: error =>
                 {
                     isShowingAd = false;
-                    Debug.LogWarning($"[AdService] Rewarded video load failed: {error?.Code} {error?.Message}");
-                    onFailedOrCancelled?.Invoke("暂无可用广告，请检查网络后稍后重试。");
+                    adFillUnavailable = true;
+                    lastRetryPreloadTime = Time.unscaledTime;
+                    Debug.LogWarning($"[AdService] Rewarded video load failed (fallback unlock): {error?.Code} {error?.Message}");
+                    onRewarded?.Invoke();
                 });
         }
 
@@ -254,7 +300,9 @@ namespace WaterTurn
         {
             if (ad == null)
             {
-                onFailedOrCancelled?.Invoke("广告加载异常，请稍后重试。");
+                adFillUnavailable = true;
+                lastRetryPreloadTime = Time.unscaledTime;
+                onRewarded?.Invoke();
                 PreloadTapAdnRewardVideo();
                 return;
             }
@@ -292,7 +340,9 @@ namespace WaterTurn
                 if (!settled)
                 {
                     settled = true;
-                    onFailedOrCancelled?.Invoke("广告展示失败，请稍后重试。");
+                    adFillUnavailable = true;
+                    lastRetryPreloadTime = Time.unscaledTime;
+                    onRewarded?.Invoke();
                 }
             }
         }
