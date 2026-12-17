@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>《转潮》隐私政策</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      background: #07141e;
+      color: #e4f2f8;
+      font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      line-height: 1.75;
+    }
+    main {
+      max-width: 820px;
+      margin: 0 auto;
+      background: #0e2433;
+      border: 1px solid #1b435c;
+      border-radius: 12px;
+      padding: 28px 24px;
+      box-sizing: border-box;
+    }
+    h1 {
+      margin-top: 0;
+      color: #8efcf4;
+      font-size: 1.6rem;
+      text-align: center;
+    }
+    h2 {
+      color: #ffe28a;
+      font-size: 1.15rem;
+      margin-top: 1.6em;
+      border-bottom: 1px solid #1b435c;
+      padding-bottom: 6px;
+    }
+    .meta {
+      background: #091924;
+      border-radius: 8px;
+      padding: 12px 16px;
+      font-size: 0.95rem;
+      margin-bottom: 18px;
+    }
+    .sdk-card {
+      background: #091924;
+      border-radius: 8px;
+      padding: 14px 16px;
+      margin: 12px 0;
+    }
+    .sdk-card h3 {
+      margin: 0 0 8px;
+      color: #8efcf4;
+      font-size: 1.02rem;
+    }
+    ul { padding-left: 20px; margin: 6px 0; }
+    a { color: #8efcf4; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>《转潮》隐私政策</h1>
+    <div class="meta">
+      <div><strong>更新日期：</strong>2026年12月16日</div>
+      <div><strong>生效日期：</strong>2026年12月16日</div>
+      <div><strong>开发者名称：</strong>lkkkll的工作室（个人开发者）</div>
+      <div><strong>联系邮箱：</strong><a href="mailto:3512145578@qq.com">3512145578@qq.com</a></div>
+    </div>
+
+    <p>欢迎游玩《转潮》！我们高度重视您的个人信息与隐私保护。本隐私政策适用于《转潮》移动端及各平台版本，旨在向您清晰说明我们如何收集、使用、存储和保护您的信息。</p>
+
+    <h2>一、我们如何收集和使用您的个人信息</h2>
+    <p>《转潮》是一款单机像素解谜游戏，不需要您注册账号，我们不会主动收集您的姓名、身份证号、手机号、通讯录、相册或精确位置信息。您的关卡进度、步数评级与游戏设置仅保存在您的本地设备中。</p>
+    <p>在您首次启动并明确点击【同意并继续】前，本应用不会启动 Unity 引擎传感器检测，也不会初始化任何第三方广告或统计 SDK。</p>
+
+    <h2>二、接入第三方 SDK 情况说明</h2>
+    <p>为保障游戏稳定运行以及提供自愿观看的激励视频提示功能，在您明确同意本隐私政策后，本应用将接入以下第三方 SDK：</p>
+
+    <div class="sdk-card">
+      <h3>1. Unity3D 引擎框架</h3>
+      <ul>
+        <li><strong>开发者名称：</strong>Unity Technologies（优美缔软件（上海）有限公司）</li>
+        <li><strong>使用目的：</strong>游戏核心图形渲染、音频播放、横屏显示及基础运行环境适配</li>
+        <li><strong>使用场景：</strong>游戏启动后全程运行</li>
+        <li><strong>调用权限说明：</strong>无敏感系统权限（仅读取基础网络状态与设备显示参数）</li>
+        <li><strong>个人信息收集类型及方式：</strong>通过系统 API 自动读取设备型号、操作系统版本、屏幕分辨率及基础传感器列表（仅用于引擎初始化与屏幕方向适配，不会上传或用于追踪）</li>
+        <li><strong>收集频次与时机：</strong>仅在您同意本隐私政策并启动游戏引擎时初始化读取一次</li>
+        <li><strong>隐私政策链接：</strong><a href="https://unity.com/legal/privacy-policy" target="_blank" rel="noopener">https://unity.com/legal/privacy-policy</a></li>
+      </ul>
+    </div>
+
+    <div class="sdk-card">
+      <h3>2. TapADN（Dirichlet）广告联盟 SDK</h3>
+      <ul>
+        <li><strong>开发者名称：</strong>易玩（上海）网络科技有限公司</li>
+        <li><strong>使用目的：</strong>为您提供自愿观看的激励视频广告（观看后解锁当前关卡全部提示）及广告反作弊</li>
+        <li><strong>使用场景：</strong>仅在您同意隐私政策后初始化预加载，并在您主动点击“观看激励视频·解锁本关提示”时展示广告</li>
+        <li><strong>调用权限说明：</strong>访问网络（INTERNET）、获取网络状态（ACCESS_NETWORK_STATE）、获取 Wi-Fi 状态（ACCESS_WIFI_STATE）</li>
+        <li><strong>个人信息收集类型及方式：</strong>通过 SDK 自动收集设备基础信息（设备品牌、型号、系统版本、分辨率、匿名设备标识符 OAID）、网络类型及广告交互记录（展示、点击），用于广告投放、频次控制与反作弊</li>
+        <li><strong>收集频次与时机：</strong>仅在您同意本隐私政策后初始化，以及您请求/观看激励视频广告时触发</li>
+        <li><strong>隐私政策链接：</strong><a href="https://ssp.dirichlet.cn/docs/" target="_blank" rel="noopener">https://ssp.dirichlet.cn/docs/</a></li>
+      </ul>
+    </div>
+
+    <h2>三、您的权利与联系方式</h2>
+    <p>您可以通过卸载应用清除全部本地存档数据，也可以在系统设置中重置或限制广告标识符（OAID）。如您对本隐私政策有任何疑问、意见或建议，请通过邮箱 <a href="mailto:3512145578@qq.com">3512145578@qq.com</a> 与我们联系，我们将在 15 个工作日内回复处理。</p>
+  </main>
+</body>
+</html>
